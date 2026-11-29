@@ -617,7 +617,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         )
           .map(
             (a) =>
-              `<tr><td>${a.date}<br><small>${m2t(a.start)}</small></td><td>${esc(a.name)}</td><td>${a.svc}</td><td>${te(a.staff)}</td><td>${a.station || "-"}</td><td>${pill(a.status)}${nf(a) ? ' <span class="pill noshow">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed">Paid</span>' : ""}</td><td class="row" style="flex-wrap:nowrap">${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Mark as completed</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">History</button></td></tr>`,
+              `<tr><td>${a.date}<br><small>${m2t(a.start)}</small></td><td>${esc(a.name)}</td><td>${a.svc}</td><td>${te(a.staff)}</td><td>${a.station || "-"}</td><td>${pill(a.status)}${nf(a) ? ' <span class="pill noshow">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed">Paid</span>' : ""}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-start;gap:.4rem">${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Mark as completed</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">History</button></div></td></tr>`,
           )
           .join(
             "",
