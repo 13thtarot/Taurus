@@ -11,8 +11,15 @@ function pckWhen(iso) {
 }
 function pckAgo(iso) {
   var m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
-  return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago";
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  var h = Math.floor(m / 60);
+  if (h < 24) return h + (h === 1 ? " hour ago" : " hours ago");
+  var d = Math.floor(h / 24);
+  return d + (d === 1 ? " day ago" : " days ago");
 }
+// "Nov 28, 9:15 AM" with "1 day ago" underneath.
+function pckSent(iso) { return pckWhen(iso) + '<br><small class="mute">' + pckAgo(iso) + "</small>"; }
 
 async function pckLoad(quiet) {
   if (PCK.loading) return;
@@ -32,7 +39,7 @@ function pckHTML() {
     return '<tr><td>' + esc(a.customer_name) + '<br><small>' + esc(a.code) + ' · ' + esc(a.customer_phone || "") + '</small></td>' +
       '<td>' + esc(svc) + '<br><small>' + pckWhen(a.start_at) + '</small></td>' +
       '<td><b>' + pckMoney(p.amount) + '</b><br><small>' + (p.pay_option === "full" ? "Full payment" : "Down payment") + ' · ' + (p.method === "maya" ? "Maya" : "GCash") + '</small></td>' +
-      '<td><small>' + pckAgo(p.created_at) + '</small></td>' +
+      '<td>' + pckSent(p.created_at) + '</td>' +
       '<td class="row"><button class="btn" onclick="pckView(\'' + p.id + '\')">Check receipt</button></td></tr>';
   }).join("");
   return head + '<div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Booking</th><th>Amount</th><th>Sent</th><th></th></tr>' + rows + '</table></div></div>';
@@ -132,7 +139,7 @@ function rsqHTML() {
       '<td>' + esc(svc) + '</td>' +
       '<td>' + rsqSpan(r.old_start, r.old_end, r.old_tech) + '</td>' +
       '<td>' + rsqSpan(r.new_start, r.new_end, r.new_tech) + '</td>' +
-      '<td><small>' + pckAgo(r.created_at) + '</small></td>' +
+      '<td>' + pckSent(r.created_at) + '</td>' +
       '<td class="row" style="flex-wrap:nowrap"><button class="btn w sm" onclick="rsqDecline(\'' + r.id + '\')">Decline</button><button class="btn sm" onclick="rsqApprove(\'' + r.id + '\')">Approve</button></td></tr>';
   }).join("");
   return head + '<div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Services</th><th>Current time</th><th>Requested time</th><th>Sent</th><th></th></tr>' + rows + '</table></div></div>';
