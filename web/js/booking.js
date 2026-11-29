@@ -51,8 +51,12 @@ export async function payDeposit(appointmentId) {
 }
 
 export async function myAppointments() {
+  // Only the signed-in customer's own bookings, even if the account also has a staff or owner role.
+  const u = await currentUser();
+  if (!u) return [];
   return must(await sb.from("appointments")
     .select("*, appointment_items(*), payments(id,kind,status,amount,method,provider,paid_at,receipt_path,pay_option,reject_reason,created_at), sales(id,receipt_no,total,balance_due,status,paid_at), reschedule_requests(id,status,new_start,new_end,new_tech,reason,created_at)")
+    .eq("customer_id", u.id)
     .order("start_at", { ascending: false }));
 }
 
