@@ -40,7 +40,7 @@ function pckHTML() {
       '<td>' + esc(svc) + '<br><small>' + pckWhen(a.start_at) + '</small></td>' +
       '<td><b>' + pckMoney(p.amount) + '</b><br><small>' + (p.pay_option === "full" ? "Full payment" : "Down payment") + ' · ' + (p.method === "maya" ? "Maya" : "GCash") + '</small></td>' +
       '<td>' + pckSent(p.created_at) + '</td>' +
-      '<td class="row"><button class="btn" onclick="pckView(\'' + p.id + '\')">Check receipt</button></td></tr>';
+      '<td><div class="row" style="justify-content:flex-start;gap:.4rem"><button class="btn" onclick="pckView(\'' + p.id + '\')">Check receipt</button></div></td></tr>';
   }).join("");
   return head + '<div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Booking</th><th>Amount</th><th>Sent</th><th></th></tr>' + rows + '</table></div></div>';
 }
@@ -140,7 +140,7 @@ function rsqHTML() {
       '<td>' + rsqSpan(r.old_start, r.old_end, r.old_tech) + '</td>' +
       '<td>' + rsqSpan(r.new_start, r.new_end, r.new_tech) + '</td>' +
       '<td>' + pckSent(r.created_at) + '</td>' +
-      '<td class="row" style="flex-wrap:nowrap"><button class="btn w sm" onclick="rsqDecline(\'' + r.id + '\')">Decline</button><button class="btn sm" onclick="rsqApprove(\'' + r.id + '\')">Approve</button></td></tr>';
+      '<td><div class="row" style="flex-wrap:nowrap;justify-content:flex-start;gap:.4rem"><button class="btn w sm" onclick="rsqDecline(\'' + r.id + '\')">Decline</button><button class="btn sm" onclick="rsqApprove(\'' + r.id + '\')">Approve</button></div></td></tr>';
   }).join("");
   return head + '<div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Services</th><th>Current time</th><th>Requested time</th><th>Sent</th><th></th></tr>' + rows + '</table></div></div>';
 }
