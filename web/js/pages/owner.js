@@ -223,23 +223,34 @@
           return fmt(d);
         },
         inR = (a, f, t) => a.date >= f && a.date <= t;
+      // Dashboard: "Performance overview" follows the chosen period; "Today's operations" is always about today.
       function odash() {
-        const f = dAgo(PD - 1),
-          L = DB.appts.filter((a) => inR(a, f, today())),
-          D = L.filter((a) => a.status === "completed"),
-          ns = L.filter((a) => a.status === "noshow").length,
-          pop = {},
-          hr = {};
-        D.forEach((a) => {
+        const t0 = today(), f = PD === 1 ? t0 : dAgo(PD - 1), live = (a) => !["expired", "cancelled", "voided"].includes(a.status),
+          booked = DB.appts.filter((a) => a.booked && a.booked >= f && a.booked <= t0 && a.status !== "expired"), // new bookings made in the period
+          due = DB.appts.filter((a) => inR(a, f, t0) && live(a)), // appointments whose date fell in the period
+          done = due.filter((a) => a.status === "completed"),
+          ns = due.filter((a) => a.status === "noshow").length,
+          pop = {}, hr = {};
+        done.forEach((a) => {
           a.items.forEach((i) => (pop[i] = (pop[i] || 0) + 1));
           const h = Math.floor(a.start / 60);
           hr[h] = (hr[h] || 0) + 1;
         });
         const tp = Object.entries(pop).sort((a, b) => b[1] - a[1])[0],
           bh = Object.entries(hr).sort((a, b) => b[1] - a[1])[0],
-          w = new Date().getDay();
-        return `<div class="row"><h2 style="margin:0">Your salon is blooming.</h2><select style="width:auto" onchange="PD=+this.value;render()">${[7, 30, 90].map((n) => `<option value="${n}" ${PD === n ? "selected" : ""}>Last ${n} days</option>`).join("")}</select></div><div class="stats"><div class="card stat dk"><small>Total sales</small><b>${php(D.reduce((t, a) => t + rev(a), 0))}</b><small>Completed appointments</small></div><div class="card stat"><small>Appointments</small><b>${L.length}</b><small>${D.length} completed</small></div><div class="card stat"><small>Receptionist accounts</small><b>${DB.staff.filter((s) => s.on).length}</b><small>active of ${DB.staff.length}</small></div><div class="card stat"><small>Technicians today</small><b>${TE.filter((t) => t.on !== false && t.off !== w).length}</b><small>of ${TE.filter((t) => t.on !== false).length} on roster</small></div></div>
-<div class="card"><div class="row"><b>Reporting snapshot</b><a class="pr" style="cursor:pointer" onclick="go('rep')">Open reports →</a></div><p class="mute" style="margin:.4rem 0 0">Top service: <b>${tp ? (DB.SV.find((s) => s.id == tp[0]) || { n: "(removed)" }).n : "-"}</b> · Busiest hour: <b>${bh ? m2t(bh[0] * 60) : "-"}</b> · No-show rate: <b>${((ns / (L.length || 1)) * 100).toFixed(1)}%</b></p></div>`;
+          w = new Date().getDay(),
+          pct = (n, d) => (d ? Math.round((n / d) * 100) : 0) + "%",
+          per = PD === 1 ? "today" : "in the last " + PD + " days",
+          todays = DB.appts.filter((a) => a.date === t0 && live(a)),
+          now = todays.filter((a) => ["waiting", "service"].includes(a.status)).length,
+          techs = TE.filter((t) => t.on !== false);
+        const card = (cls, label, big, small) => `<div class="card stat ${cls}"><small>${label}</small><b>${big}</b><small>${small}</small></div>`;
+        return `<div class="dhead"><div><h2 style="margin:0">Your salon is blooming.</h2></div></div>
+<section class="dsec"><div class="row dsec-h"><h3>Performance overview</h3><select aria-label="Period" style="width:auto" onchange="PD=+this.value;render()">${[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([n, l]) => `<option value="${n}" ${PD === n ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+<div class="stats">${card("dk", "Total revenue", php(done.reduce((t, a) => t + rev(a), 0)), "From completed appointments " + per)}${card("", "Appointments", booked.length, "Booked " + per)}${card("", "Completed", done.length, pct(done.length, due.length) + " completion rate")}${card("", "No-show rate", pct(ns, due.length), ns + " no-show" + (ns === 1 ? "" : "s") + " " + per)}</div>
+<div class="card"><div class="row"><b>Reporting snapshot</b><a class="pr" style="cursor:pointer" onclick="go('rep')">Open reports →</a></div><p class="mute" style="margin:.4rem 0 0">Top service: <b>${tp ? esc((DB.SV.find((s) => s.id == tp[0]) || { n: "(removed)" }).n) : "-"}</b> · Busiest hour: <b>${bh ? m2t(bh[0] * 60) : "-"}</b></p></div></section>
+<section class="dsec"><div class="row dsec-h"><h3>Today's operations</h3><small class="mute">Always shows today</small></div>
+<div class="stats">${card("", "Appointments today", todays.length, now + " waiting or in service now")}${card("", "Technicians working", techs.filter((t) => t.off !== w).length + "/" + techs.length, "On today's roster")}${card("", "Receptionists", DB.staff.filter((s) => s.on).length, "Active accounts of " + DB.staff.length)}</div></section>`;
       }
       function orep() {
         RG = RG || { f: dAgo(29), t: today() };
@@ -782,6 +793,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           items: (lines.length ? lines.map((l) => l.sid) : it.map((i) => i.service_id)).filter((x) => x != null),
           svc: (lines.length ? lines.map((l) => l.n) : it.map((i) => i.name)).join(", "),
           date: `${p.year}-${p.month}-${p.day}`, start: +p.hour * 60 + +p.minute, dur,
+          booked: r.created_at ? (() => { const q = Object.fromEntries(manila.formatToParts(new Date(r.created_at)).map((x) => [x.type, x.value])); return `${q.year}-${q.month}-${q.day}`; })() : "",
           price: lo, sub: sale ? +sale.subtotal : undefined, total: sale ? +sale.total : undefined,
           status: r.status === "held" ? "pending" : r.status, staff: r.technician_id || 0, station: r.station_id || 0,
           lines, rno: sale ? sale.receipt_no : "", saleId: sale ? sale.id : null, saleStatus: sale ? sale.status : "",

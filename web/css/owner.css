@@ -541,3 +541,8 @@
 .pb .chip { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 99px; padding: .3rem .8rem; cursor: pointer; }
 .pb .chip.on { background: var(--deep, #4e6240); color: #fff; border-color: var(--deep, #4e6240); }
 .mc:has(.pb) { max-width: 640px; }
+/* Dashboard: period-based performance and today's operations as separate sections */
+.dhead { margin-bottom: 1rem; }
+.dsec { margin: 0 0 1.6rem; }
+.dsec-h { align-items: center; margin-bottom: .6rem; }
+.dsec-h h3 { margin: 0; }
