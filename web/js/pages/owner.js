@@ -830,7 +830,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const nm = o ? OWNR().name || OWNR().user : ST.name,
           pg = (PG()[P] || PG().dash)();
         $("#app").innerHTML =
-          `<div class="shell"><aside class="noprint">${logo}<small style="margin:1rem 0 .4rem;letter-spacing:.12em">${o ? "OWNER" : "STAFF"} PORTAL</small>${NAVS[V].map(([k, l]) => `<div class="nv ${P === k ? "on" : ""}" onclick="go('${k}')">${l}${navCount(k)}</div>`).join("")}<div class="me"><span class="lg" style="font:600 .8rem Poppins">${nm
+          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">☰ Menu</button><small style="margin:1rem 0 .4rem;letter-spacing:.12em">${o ? "OWNER" : "STAFF"} PORTAL</small>${NAVS[V].map(([k, l]) => `<div class="nv ${P === k ? "on" : ""}" onclick="go('${k}')">${l}${navCount(k)}</div>`).join("")}<div class="me"><span class="lg" style="font:600 .8rem Poppins">${nm
             .split(" ")
             .map((x) => x[0])
             .join(
