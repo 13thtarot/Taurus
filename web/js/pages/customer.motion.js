@@ -6,7 +6,7 @@
 (() => {
   if (typeof window.render !== "function") return;
   const mq = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: true },
-    SEL = [".hero .wrap > div:first-child > *", ".hp .ph"].join(","),
+    SEL = [".hero .hin > *", ".hm .photo", ".hm .h", ".svc .card", ".strip figure", ".why .it", ".book-card"].join(","),
     still = () => mq.matches || !("IntersectionObserver" in window);
   let lastKey = "", io = null, bar = null;
 
