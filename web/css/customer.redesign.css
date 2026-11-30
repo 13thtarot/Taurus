@@ -234,3 +234,10 @@ main > .sec:first-child { padding-top: 3rem; }
 .jchip:hover { border-color: var(--deep); }
 .jchip.on { background: var(--deep); border-color: var(--deep); color: #fff; }
 @media (max-width: 760px) { .svfam { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .svfam .chip { flex: none; } }
+
+/* ---------- Booking step 1: family chips + type pills (same as Services & Prices) ---------- */
+.bkfam { margin: .8rem 0 .2rem; }
+.bkfam .chip small { opacity: .75; font-size: .72rem; }
+.bkjump { margin: .2rem 0 .6rem; flex-wrap: wrap; }
+.bkgh { font-family: var(--font-h); font-size: 1rem; color: var(--deep); margin: 1.2rem 0 .2rem; }
+@media (max-width: 760px) { .bkjump { flex-wrap: nowrap; } .bkfam { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }

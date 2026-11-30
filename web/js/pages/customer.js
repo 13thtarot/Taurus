@@ -711,15 +711,13 @@ ${fams.map(([name, test, blurb]) => {
           ok = !!sel().length && !onlyAddOns();
           const gs = GR.filter((g) => SVA().some((s) => s.g === g)),
             cat = gs.includes(B.cat) ? B.cat : gs[0];
-          h = `<h3>Select services</h3><small>You can pick more than one.</small><div class="tabs" style="flex-wrap:wrap">${gs.map((g) => `<button class="${cat === g ? "on" : ""}" onclick="B.cat='${g}';render()">${g}</button>`).join("")}</div>${GN[cat] ? `<small>${GN[cat]}</small>` : ""}<div class="sg" style="margin-top:.6rem">${SVA()
-            .filter((s) => s.g === cat)
-            .map(
-              (s) =>
-                `<button class="opt ${(B.sel || []).includes(s.id) ? "on" : ""}" onclick="tg(${s.id})"><span class="svr"><img class="svt" src="${svImg(s)}" alt="" loading="lazy"><span><b>${esc(s.n)}</b><br><small>${dus(s)}</small></span></span><b class="pr">${prs(s)}</b></button>`,
-            )
-            .join(
-              "",
-            )}</div>${sel().some((s) => /Add-Ons/.test(s.g)) ? `<div class="msg ok">The final nail art price is confirmed after the salon reviews your reference design.</div><label>Reference photo (optional)</label><input type="file" accept="image/*" onchange="B.refFile=this.files[0]||null;B.ref=this.files[0]?this.files[0].name:'';render()">${B.ref ? `<small>Selected: ${esc(B.ref)}</small>` : ""}` : ""}`;
+          // Same layout as Services & Prices: pick a family first; under "Services", pills for each type.
+          const fam = famOf(cat),
+            famGs = (f) => gs.filter((g) => famOf(g) === f),
+            picked = (L) => (B.sel || []).filter((id) => { const s = SVA().find((x) => x.id === id); return s && L.includes(s.g); }).length,
+            opt = (s) => `<button class="opt ${(B.sel || []).includes(s.id) ? "on" : ""}" onclick="tg(${s.id})"><span class="svr"><img class="svt" src="${svImg(s)}" alt="" loading="lazy"><span><b>${esc(s.n)}</b><br><small>${dus(s)}</small></span></span><b class="pr">${prs(s)}</b></button>`,
+            showGs = fam === "Services" ? [cat] : famGs(fam);
+          h = `<h3>Select services</h3><small>You can pick more than one.</small><div class="bkfam svfam" role="tablist">${FAM.map((f) => f[0]).filter((f) => famGs(f).length).map((f) => { const n = picked(famGs(f)); return `<button role="tab" class="chip ${fam === f ? "on" : ""}" onclick="B.cat='${famGs(f)[0]}';render()">${f}${n ? ` <small>(${n} picked)</small>` : ""}</button>`; }).join("")}</div>${fam === "Services" ? `<div class="svjump bkjump">${famGs("Services").map((g) => { const n = picked([g]); return `<button class="jchip ${cat === g ? "on" : ""}" onclick="B.cat='${g}';render()">${esc(g)}${n ? ` · ${n}` : ""}</button>`; }).join("")}</div>` : ""}${showGs.map((g) => `${showGs.length > 1 ? `<h4 class="bkgh">${esc(g)}</h4>` : ""}${GN[g] ? `<small>${GN[g]}</small>` : ""}<div class="sg" style="margin-top:.6rem">${SVA().filter((s) => s.g === g).map(opt).join("")}</div>`).join("")}${sel().some((s) => /Add-Ons/.test(s.g)) ? `<div class="msg ok">The final nail art price is confirmed after the salon reviews your reference design.</div><label>Reference photo (optional)</label><input type="file" accept="image/*" onchange="B.refFile=this.files[0]||null;B.ref=this.files[0]?this.files[0].name:'';render()">${B.ref ? `<small>Selected: ${esc(B.ref)}</small>` : ""}` : ""}`;
           if (onlyAddOns()) {
             const base = gs.find((g) => !/add-on/i.test(g)) || gs[0];
             h += `<div class="msg">Nail art and add-ons are done on top of another service. Please add a base service first, such as a manicure, pedicure, gel or extensions.</div><p style="margin:.4rem 0 0"><button class="btn sm w" onclick="B.cat='${esc(base)}';render()">Choose a base service</button></p>`;
