@@ -74,11 +74,33 @@
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120">${art}</svg>`;
         return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
       };
-      const svImg = (s) => {
+      // Real studio photos (web/img/sv/<key>.jpg, square crops) for services they truly show.
+      // Foot, spa, removal and plain cleaning services keep their drawn illustration: there is no honest photo for them.
+      const SVPH = [
+        [/removal|cleaning|paraffin|massage|^footspa$|footspa \+ regular|pedicure$|^gel pedicure|kids pedicure|regular pedicure|classic pedicure/i, ""],
+        [/kids glam|kids manicure/i, "hearts"],
+        [/self-care day/i, "seashell"], [/full glam/i, "berry"], [/luxury set|luxury package/i, "emerald"],
+        [/self-care package/i, "milky"], [/pamper/i, "goldflake"], [/glam package/i, "candy"],
+        [/cat-eye/i, "mauve"], [/french/i, "french"], [/ombre|gradient/i, "ombre"],
+        [/chrome accent/i, "cobalt"], [/chrome|mirror/i, "berry"],
+        [/3d flower|3d floral/i, "florals"], [/glitter/i, "goldflake"],
+        [/rhinestone/i, "milky"], [/charm|embellish/i, "lace"], [/embossed/i, "dark"],
+        [/sticker|decal/i, "star"], [/pet portrait|character|custom/i, "fruit"],
+        [/hand-painted accent|simple nail art/i, "hearts"], [/hand-painted|full nail art/i, "candy"],
+        [/complex/i, "wine"], [/super/i, "holiday"],
+        [/biab/i, "milky"], [/polygel|soft ?gel|extension/i, "emerald"],
+        [/hand spa/i, "ombre"], [/gel mani|gel manicure/i, "blue"],
+        [/manicure|mani \+ pedi/i, "french"],
+      ];
+      const svPhoto = (s, big) => {
+        const hit = SVPH.find(([re]) => re.test(s.n || ""));
+        return hit && hit[1] ? `img/sv/${hit[1]}${big ? "-m" : ""}.jpg` : "";
+      };
+      const svImg = (s, big) => {
         const candidate = s.image_url || s.imageUrl || s.photo_url || s.img || "";
         return typeof candidate === "string" && /^(https?:\/\/|data:image\/)/i.test(candidate)
           ? candidate
-          : svgArt(s);
+          : svPhoto(s, big) || svgArt(s);
       };
       function togglePassword(id, button) {
         const input = document.getElementById(id);
@@ -524,7 +546,7 @@
         `<div class="svrow"><span class="svr"><img class="svt" src="${svImg(s)}" alt="Illustration for ${esc(s.n)}" loading="lazy"><span><b>${esc(s.n)}</b>${s.x ? `<br><small>${esc(s.x)}</small>` : ""}<br><small class="dur">⏱ ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span></span><span class="svbuy"><b class="pr">${prs2(s)}</b><button class="btn sm w" onclick="bookWith(${s.id})">Book</button></span></div>`;
       const pkgCard = (s) => {
         const { items, save } = pkgParts(s.x);
-        return `<div class="pkg"><div class="pkg-top"><span class="pkg-tag">PACKAGE</span>${save ? `<span class="pkg-save">${esc(save)}</span>` : ""}</div><img class="pkg-img" src="${svImg(s)}" alt="" loading="lazy"><h3>${esc(s.n)}</h3>${items.length ? `<ul>${items.map((i) => `<li>✦ ${esc(i)}</li>`).join("")}</ul>` : ""}<div class="pkg-foot"><span><b class="pr big">${prs(s)}</b><br><small>⏱ ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span><button class="btn sm" onclick="bookWith(${s.id})">Book this package</button></div></div>`;
+        return `<div class="pkg"><div class="pkg-top"><span class="pkg-tag">PACKAGE</span>${save ? `<span class="pkg-save">${esc(save)}</span>` : ""}</div><img class="pkg-img" src="${svImg(s, true)}" alt="${esc(s.n)} nails" loading="lazy"><h3>${esc(s.n)}</h3>${items.length ? `<ul>${items.map((i) => `<li>✦ ${esc(i)}</li>`).join("")}</ul>` : ""}<div class="pkg-foot"><span><b class="pr big">${prs(s)}</b><br><small>⏱ ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span><button class="btn sm" onclick="bookWith(${s.id})">Book this package</button></div></div>`;
       };
       const artTile = (s) =>
         `<div class="art"><img class="svt" src="${svImg(s)}" alt="" loading="lazy"><div><b>${esc(s.n)}</b>${s.x ? `<small>${esc(s.x)}</small>` : ""}</div><div class="art-f"><b class="pr">${prs2(s)}</b><button class="btn sm w" onclick="bookWith(${s.id})">Add</button></div></div>`;
