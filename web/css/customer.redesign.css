@@ -214,3 +214,9 @@ main > .sec:first-child { padding-top: 3rem; }
   @keyframes ft-kb { from { scale: 1.08; } to { scale: 1; } }
   .photo-hero .hbg.on img { animation: ft-kb 7s ease-out both; }
 }
+
+/* ---------- Big headings + About banner quote: bold Arial, as rendered on dearaliceph.com ---------- */
+:root { --font-x: Arial, "Helvetica Neue", Helvetica, sans-serif; }
+.h { font-family: var(--font-x); font-weight: 700; letter-spacing: 0; line-height: 1.12; }
+.h .script { font-family: var(--font-s); font-weight: 400; }
+.hero.ab .ab-q { font-family: var(--font-x); font-weight: 700; letter-spacing: 0; }
