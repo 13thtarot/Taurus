@@ -372,50 +372,48 @@
         const c = DB.contact || {}, url = c.facebook ? fbUrl(c.facebook) : c.instagram ? "https://www.instagram.com/" + encodeURIComponent(c.instagram) + "/" : "";
         return url ? `<p style="margin-top:1.6rem"><a class="btn o" style="display:inline-block;text-decoration:none" href="${esc(url)}" target="_blank" rel="noopener">See more on ${c.facebook ? "Facebook" : "Instagram"}</a></p>` : "";
       };
-      const home =
-        () => (phN = 0, `<section class="hero"><div class="wrap two"><div><span class="tag"><span style="color:var(--red)">✦</span> HOME-BASED NAIL STUDIO</span><h1>Nails with a little bit of <em>magic</em>.</h1><p style="max-width:30rem">Gel care, soft-gel extensions and hand-crafted nail art. Choose your services, pick a time, and book your slot online.</p><p><button class="btn o" onclick="go('services')">See services &amp; prices</button></p></div><div class="hp"><div>${ph("florals", "3D florals", "t1")}${ph("lace", "Lace & florals", "t3")}</div><div>${ph("dark", "Dark embellished", "t3")}${ph("emerald", "Emerald & gold", "t1")}</div></div></div></section>${gallery(true)}
-<section class="sec"><div class="wrap"><small>OUR FAVORITES</small><div class="row"><h2>Pick your little luxury</h2><a class="pr" href="#/services" onclick="event.preventDefault();go('services')">View all services →</a></div><div class="cards">${[
-          [
-            "Basic Care",
-            "var(--sage)",
-            "❀",
-            "Basic Care",
-            "The classics, made special",
-          ],
-          [
-            "Gel Services",
-            "var(--pink)",
-            "♡",
-            "Gel Services",
-            "Glossy color that lasts",
-          ],
-          [
-            "Nail Art Add-Ons",
-            "var(--beige)",
-            "✦",
-            "Nail Art Add-Ons",
-            "Tiny works of art, for you",
-          ],
+      // Home page (spa-style redesign): hero, our story, services, studio photos, why us, contact + how booking works.
+      const LEAF = '<path d="M5 110C40 20 140 0 195 15 150 40 110 95 5 110z"/>';
+      const pic = (k, l, hi) =>
+        `<picture><source srcset="img/${k}.webp" type="image/webp"><img src="${IMG[k]}" alt="${l} nail art" ${hi ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></picture>`;
+      const fromPrice = (test) => { const L = SVA().filter((s) => test(s.g) && s.p > 0).map((s) => s.p); return L.length ? "from " + php(Math.min(...L)) : ""; };
+      const home = () => {
+        const c = DB.contact || {};
+        const svc = [
+          ["lace", "Basic care", "Classic and regular manicures and pedicures, kids' sets and nail cleaning.", "Basic Care", (g) => /basic/i.test(g)],
+          ["emerald", "Gel & extensions", "Long-lasting gel colour, BIAB overlays and soft-gel extensions in the shape you love.", "Gel Services", (g) => /gel|extension/i.test(g)],
+          ["fruit", "Nail art & add-ons", "Chrome, ombre, 3D florals, character designs and per-nail accents.", "Nail Art Add-Ons", (g) => /art|add-on/i.test(g)],
+        ];
+        const steps = [
+          "Choose your services",
+          "Pick a technician and a free time",
+          `Send the ₱${DB.deposit} down payment by GCash or Maya`,
+          "We confirm once we've checked your payment",
+        ];
+        const info = [["Studio hours", `${openTxt()}<br>${m2t(DB.hours.o)} to ${m2t(DB.hours.c)} (lunch break ${m2t(DB.hours.ls)} to ${m2t(DB.hours.le)})`]];
+        if (c.address) info.push(["Location", `<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent("Fairytale Nails Salon, " + c.address)}" target="_blank" rel="noopener">${esc(c.address)}</a>`]);
+        if (c.phone) info.push(["Phone", `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ""))}">${esc(c.phone)}</a>`]);
+        if (c.email) info.push(["Email", `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`]);
+        if (c.instagram) info.push(["Instagram", `<a href="https://www.instagram.com/${encodeURIComponent(c.instagram)}/" target="_blank" rel="noopener">@${esc(c.instagram)}</a>`]);
+        if (c.facebook) info.push(["Facebook", `<a href="${esc(fbUrl(c.facebook))}" target="_blank" rel="noopener">Fairytale on Facebook</a>`]);
+        return `<section class="hero"><svg class="leaf" style="left:-40px;top:20px;width:260px;transform:rotate(-20deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-50px;top:90px;width:300px;transform:rotate(160deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:12%;bottom:90px;width:150px;transform:rotate(25deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><h1 class="script">#Nails with a little magic</h1><p>Gel care, soft-gel extensions and hand-crafted nail art, done slowly and beautifully in a cozy studio made for you.</p><div class="ctas"><button class="btn lt" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button><button class="btn ghost" onclick="go('services')">See services &amp; prices</button></div></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C240 120 480 0 720 40s480 70 720 10v60H0z"/></svg></section>
+<section class="hm about"><div class="wrap"><div class="photo">${pic("florals", "Hand-painted 3D floral", true)}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. We take our time with every set, from clean, classic manicures to detailed nail art, so you leave feeling cared for and a little more like yourself.</p><p class="lead">Choose your services, pick a time that fits your day, and book your slot online in a few taps.</p><button class="btn" onclick="go('about')">Read more</button></div></div></section>
+<section class="hm svc"><div class="wrap"><h2 class="h center">Our services</h2><p class="sub center">From everyday care to statement nail art. See every service and price on the full menu.</p><div class="grid">${svc
+          .map(([k, t, d, g, test]) => `<button class="card" onclick="svJump('${g}')">${pic(k, t)}<div><h3>${esc(t)}</h3><p>${d}</p>${fromPrice(test) ? `<b class="from">${fromPrice(test)}</b>` : ""}<span class="more">View prices →</span></div></button>`)
+          .join("")}</div><p class="center" style="margin:2rem 0 0"><button class="btn" onclick="go('services')">See all services &amp; prices</button></p></div></section>
+<section class="hm feed"><div class="wrap"><h2 class="h">From our studio</h2><p class="sub" style="margin:0">Recent sets, hand-made one at a time. Swipe to see more.</p><div class="strip">${(GAL || GAL_DEFAULT)
+          .map((g) => `<figure><img src="${esc(g.url)}" alt="${esc(g.title)} nail art" loading="lazy" style="object-position:center ${g.focus || "center"}"><figcaption>${esc(g.title)}</figcaption></figure>`)
+          .join("")}</div><p style="margin:1.2rem 0 0"><button class="btn o" onclick="go('gallery')">Open the gallery</button></p>${socialBtn()}</div></section>
+<section class="hm why"><div class="wrap"><h2 class="h center">The Fairytale experience</h2><div class="grid">${[
+          ["✿", "Unhurried care", "Every set gets the time it needs, never rushed."],
+          ["♡", "Skilled technicians", "Pick the technician who specializes in what you want."],
+          ["✦", "Hand-made art", "Designs painted and built by hand, just for you."],
+          ["⏱", "Easy online booking", "See real free times and reserve your slot in minutes."],
         ]
-          .map(
-            (c) =>
-              `<button class="fav" style="background:${c[1]}" onclick="svJump('${c[3]}')"><span class="ic">${c[2]}</span><span><h3 style="margin:0">${c[3]}</h3><small>${c[4]}</small><br>${(() => { const L = SVA().filter((s) => s.g === c[3] && s.p > 0).map((s) => s.p); return L.length ? `<b class="pr" style="font-size:.8rem">from ${php(Math.min(...L))}</b>` : ""; })()}</span></button>`,
-          )
+          .map(([i, t, d]) => `<div class="it"><div class="ic">${i}</div><h3>${t}</h3><p>${d}</p></div>`)
           .join("")}</div></div></section>
-<section class="band"><small style="color:#dfe8d4;letter-spacing:.12em">EASY AS 1-2-3-4</small><h2>Your appointment, made simple</h2><div class="wrap steps4">${[
-          ["Choose a service", "Browse services and pick what feels right."],
-          ["Pick a time", "Find a date and slot that fits your day."],
-          [
-            "Pay the ₱" + DB.deposit + " down payment",
-            "Send it by GCash or Maya and upload your receipt.",
-          ],
-          ["Get confirmed", "We confirm your booking once we've checked your payment."],
-        ]
-          .map(
-            (s, i) =>
-              `<div><b>0${i + 1}</b><h3>${s[0]}</h3><p>${s[1]}</p></div>`,
-          )
-          .join("")}</div></section>`);
+<section class="hm reach"><div class="wrap"><div><h2 class="h">We'd love to hear from you</h2><p class="lead">Questions about a design or a booking? Reach us here.</p><dl>${info.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join("")}</dl></div><div class="book-card"><h3>Book your visit online</h3><p class="mute" style="margin:0">It only takes a few minutes:</p><ol>${steps.map((s) => `<li>${s}</li>`).join("")}</ol><button class="btn" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button></div></div></section>`;
+      };
       // Page width: sign-in style forms stay narrow; content pages use more of the screen.
       const W = (x, w = 680) =>
         `<section class="sec"><div class="wrap" style="max-width:${w >= 600 ? Math.round(w * 1.4) : w}px">${x}</div></section>`;
@@ -942,7 +940,9 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       function render() {
         const y = window.scrollY;
         const logo =
-          '<span class="logo" onclick="go(\'home\')"><span class="lg">f</span><span><i>fairytale</i><small>NAILS SALON</small></span></span>';
+          '<span class="logo" onclick="go(\'home\')"><span><i>Fairytale</i><small>NAILS SALON</small></span></span>';
+        const ct = DB.contact || {};
+        const topbar = `<div class="topbar noprint"><span>${ct.address ? "📍 " + esc(ct.address) + " · " : ""}Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span>${ct.phone ? `<a href="tel:${esc(ct.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(ct.phone)}</a>` : ""}</div>`;
         const L = [
           ["home", "Home"],
           ["services", "Services & Prices"],
@@ -955,7 +955,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
             : [["about", "About us"]],
         );
         $("#app").innerHTML =
-          `<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">🔔<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}<button class="btn bookb" onclick="B={step:0};clearDraft();go('book')">Book<span class="hide-sm"> Appointment</span></button>${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">☰</button></header><main>${(PG()[P] || home)()}</main><footer class="foot noprint">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon</small></footer>`;
+          `${topbar}<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">🔔<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}<button class="btn bookb" onclick="B={step:0};clearDraft();go('book')">Book<span class="hide-sm"> Appointment</span></button>${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">☰</button></header><main>${(PG()[P] || home)()}</main><footer class="foot noprint">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon</small></footer>`;
         if (y) window.scrollTo(0, y); // same-page updates keep your place; go() scrolls to top on page changes
         syncUrl();
       }
