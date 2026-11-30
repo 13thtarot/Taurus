@@ -42,6 +42,8 @@ export const upsertStation = (s) => sb.from("stations").upsert(s).select().singl
 // ---- staff accounts (database functions, owner-only; no service-role key involved)
 export const listStaff = () => sb.rpc("owner_list_staff").then(must);
 export const addStaffByEmail = (email) => sb.rpc("owner_add_staff", { p_email: email }).then(must);
+/** Removes a staff account for good (they become a normal customer account again). */
+export const removeStaff = (userId) => sb.rpc("owner_remove_staff", { p_user: userId }).then(must);
 export const setStaffActive = (userId, active) => sb.rpc("owner_set_staff_active", { p_user: userId, p_active: active }).then(must);
 export const renameProfile = (id, fullName) => sb.from("profiles").update({ full_name: fullName }).eq("id", id).then(must);
 
