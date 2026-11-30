@@ -19,7 +19,28 @@
     scrolled = y > 0;
     if (top) top.classList.toggle("scrolled", y > 8);
     if (bar) bar.style.setProperty("--p", Math.min(1, y / Math.max(1, max)).toFixed(3));
+    scrollFx(y);
   }
+  // Scroll-linked touches (home and about only): story photos grow into place as they reach the middle of the screen,
+  // and the hero leaves drift at a slower speed than the page (soft parallax).
+  function scrollFx(y) {
+    if (mq.matches || (P !== "home" && P !== "about")) return;
+    const vh = innerHeight, grow = [...document.querySelectorAll(".hm .photo, .svc .card, .strip figure")].map((el) => [el, el.getBoundingClientRect()]);
+    const leaves = document.querySelectorAll(".hero .leaf");
+    grow.forEach(([el, r]) => {
+      const t = Math.max(0, Math.min(1, (vh - r.top) / (vh * 0.55))); // 0 when it enters at the bottom, 1 near the middle
+      el.style.setProperty("--g", (0.88 + 0.12 * t).toFixed(3));
+    });
+    leaves.forEach((l, i) => l.style.setProperty("--py", (y * (0.12 + (i % 3) * 0.08)).toFixed(1) + "px"));
+  }
+  // Hero messages turn on their own every 6 seconds (paused while the tab is hidden; a click on an arrow restarts the timer).
+  let heroT = null;
+  function heroAuto() {
+    clearInterval(heroT);
+    if (mq.matches || P !== "home" || !document.querySelector(".hslide")) return;
+    heroT = setInterval(() => { if (!document.hidden && typeof heroGo === "function") { heroGo(1); } }, 6000);
+  }
+  addEventListener("ft-hero", heroAuto);
   function celebrate() {
     try { if (!(B && B.done)) return; } catch (e) { return; }
     const box = document.createElement("div"), cols = ["var(--red)", "var(--deep)", "var(--head)"];
@@ -40,6 +61,8 @@
     // Page change: a soft fade for EVERY visitor (opacity only, so it is fine with reduced motion too).
     const app = document.getElementById("app");
     if (app) { app.classList.remove("pg-in"); requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add("pg-in"))); }
+    heroAuto();
+    requestAnimationFrame(() => scrollFx(window.scrollY || 0));
     if (still() || P !== "home") { if (!still()) celebrate(); return; } // scroll reveal only on the home page
     if (io) io.disconnect();
     io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); setTimeout(() => e.target.classList.add("done"), 1100); } }), { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
