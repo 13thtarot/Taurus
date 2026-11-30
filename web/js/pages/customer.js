@@ -488,6 +488,26 @@
       const famOf = (g) => (FAM.find((f) => f[1](g)) || FAM[0])[0];
       const perNail = (s) => /per nail/i.test(s.g || "");
       const prs2 = (s) => prs(s) + (perNail(s) && s.p ? '<small class="unit"> / nail</small>' : "");
+      // Services page: scroll to a service type, leaving room for the sticky header and the jump bar.
+      function svTo(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const off = (($(".top") || {}).offsetHeight || 0) + (($(".svnav") || {}).offsetHeight || 0) + 12;
+        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - off, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      }
+      // Highlights the jump button of the type currently on screen.
+      function svSpy() {
+        const B = [...document.querySelectorAll(".jchip")];
+        if (!B.length) return;
+        document.documentElement.style.setProperty("--hdr", (($(".top") || {}).offsetHeight || 0) + "px"); // jump bar sits right under the header
+        const line = (($(".top") || {}).offsetHeight || 0) + (($(".svnav") || {}).offsetHeight || 0) + 40;
+        let cur = B[0].dataset.g;
+        B.forEach((b) => { const el = document.getElementById(b.dataset.g); if (el && el.getBoundingClientRect().top <= line) cur = b.dataset.g; });
+        B.forEach((b) => b.classList.toggle("on", b.dataset.g === cur));
+        const on = B.find((b) => b.dataset.g === cur), bar = on && on.parentElement;
+        if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: on.offsetLeft - bar.clientWidth / 2 + on.offsetWidth / 2, behavior: "auto" });
+      }
+      addEventListener("scroll", () => requestAnimationFrame(svSpy), { passive: true });
       function svJump(g) { SVT = famOf(g); go("services"); setTimeout(() => { const el = document.getElementById("g-" + g.replace(/\W+/g, "-")); el && el.scrollIntoView({ block: "start" }); }, 60); }
       function bookWith(id) {
         const s = DB.SV.find((x) => x.id === id);
@@ -521,7 +541,7 @@
         const fams = SVT === "All" ? FAM : FAM.filter((f) => f[0] === SVT);
         return W(
           `<h2>Services &amp; Prices</h2><p class="mute">Prices in Philippine pesos and include VAT. A ₱${DB.deposit} down payment (or the full price, if it's lower) holds your slot and is deducted from your bill. Nail art prices are confirmed after the salon reviews your reference design.</p>
-<div class="svnav" role="tablist">${["All", ...FAM.map((f) => f[0])].map((t) => `<button role="tab" class="chip ${SVT === t ? "on" : ""}" onclick="SVT='${t}';render()">${t}${t === "All" ? "" : ` <small>(${SVA().filter((s) => FAM.find((f) => f[0] === t)[1](s.g || "")).length})</small>`}</button>`).join("")}</div>
+<div class="svnav"><div class="svfam" role="tablist">${["All", ...FAM.map((f) => f[0])].map((t) => `<button role="tab" class="chip ${SVT === t ? "on" : ""}" onclick="SVT='${t}';render()">${t}${t === "All" ? "" : ` <small>(${SVA().filter((s) => FAM.find((f) => f[0] === t)[1](s.g || "")).length})</small>`}</button>`).join("")}</div><div class="svjump" aria-label="Jump to a type of service"><span class="mute">Jump to:</span>${fams.flatMap(([, test]) => GR.filter(test)).filter((g) => SVA().some((s) => s.g === g)).map((g) => `<button class="jchip" data-g="g-${g.replace(/\W+/g, "-")}" onclick="svTo(this.dataset.g)">${esc(g)}</button>`).join("")}</div></div>
 ${fams.map(([name, test, blurb]) => {
             const groups = GR.filter(test).map(groupBlock).join("");
             return `<section class="fam"><div class="fam-h"><h2>${name}</h2><small>${blurb}</small></div>${groups || `<div class="card mute">No ${name.toLowerCase()} are listed yet. Please check back soon.</div>`}</section>`;
@@ -982,6 +1002,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           `${topbar}<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">🔔<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">☰</button></header><main>${(PG()[P] || home)()}</main><footer class="foot noprint">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon</small></footer>`;
         if (y) window.scrollTo(0, y); // same-page updates keep your place; go() scrolls to top on page changes
         syncUrl();
+        if (P === "services") requestAnimationFrame(svSpy);
       }
 
       // TC-20: keeps the address bar in step with the screen. New screens add a history entry; corrections replace it.
