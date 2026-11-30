@@ -76,25 +76,24 @@
       };
       // Real studio photos (web/img/sv/<key>.jpg, square crops) for services they truly show.
       // Foot, spa, removal and plain cleaning services keep their drawn illustration: there is no honest photo for them.
+      // Each photo is used for ONE service only (no repeats); every other service keeps its drawing.
       const SVPH = [
-        [/removal|cleaning|paraffin|massage|^footspa$|footspa \+ regular|pedicure$|^gel pedicure|kids pedicure|regular pedicure|classic pedicure/i, ""],
-        [/kids glam|kids manicure/i, "hearts"],
-        [/self-care day/i, "seashell"], [/full glam/i, "berry"], [/luxury set|luxury package/i, "emerald"],
-        [/self-care package/i, "milky"], [/pamper/i, "goldflake"], [/glam package/i, "candy"],
-        [/cat-eye/i, "mauve"], [/french/i, "french"], [/ombre|gradient/i, "ombre"],
-        [/chrome accent/i, "cobalt"], [/chrome|mirror/i, "berry"],
-        [/3d flower|3d floral/i, "florals"], [/glitter/i, "goldflake"],
-        [/rhinestone/i, "milky"], [/charm|embellish/i, "lace"], [/embossed/i, "dark"],
-        [/sticker|decal/i, "star"], [/pet portrait|character|custom/i, "fruit"],
-        [/hand-painted accent|simple nail art/i, "hearts"], [/hand-painted|full nail art/i, "candy"],
-        [/complex/i, "wine"], [/super/i, "holiday"],
-        [/biab/i, "milky"], [/polygel|soft ?gel|extension/i, "emerald"],
-        [/hand spa/i, "ombre"], [/gel mani|gel manicure/i, "blue"],
-        [/manicure|mani \+ pedi/i, "french"],
+        [/^kids manicure$/i, "hearts"], [/^gel french manicure$/i, "french"], [/^gel manicure$/i, "blue"],
+        [/cat-eye/i, "mauve"], [/^soft ?gel extensions$/i, "emerald"], [/^biab builder/i, "milky"],
+        [/^self-care day$/i, "seashell"], [/^full glam$/i, "berry"], [/^glitter accent$/i, "goldflake"],
+        [/^hand-painted design$/i, "candy"], [/^complex$/i, "wine"], [/^super$/i, "holiday"],
+        [/^custom \/ character design$/i, "fruit"], [/^3d florals$/i, "florals"], [/^charms/i, "lace"],
+        [/^3d embossed/i, "dark"], [/^sticker/i, "star"], [/^chrome \/ mirror/i, "cobalt"], [/^ombre/i, "ombre"],
       ];
+      let SVUSE = null; // photo key -> the one service id that shows it (first match in menu order)
       const svPhoto = (s, big) => {
-        const hit = SVPH.find(([re]) => re.test(s.n || ""));
-        return hit && hit[1] ? `img/sv/${hit[1]}${big ? "-m" : ""}.jpg` : "";
+        if (!SVUSE) {
+          const m = {};
+          SVA().forEach((x) => { const h = SVPH.find(([re]) => re.test(x.n || "")); if (h && !(h[1] in m)) m[h[1]] = x.id; });
+          if (SVA().length) SVUSE = m; else return "";
+        }
+        const h = SVPH.find(([re]) => re.test(s.n || ""));
+        return h && SVUSE[h[1]] === s.id ? `img/sv/${h[1]}${big ? "-m" : ""}.jpg` : "";
       };
       const svImg = (s, big) => {
         const candidate = s.image_url || s.imageUrl || s.photo_url || s.img || "";
