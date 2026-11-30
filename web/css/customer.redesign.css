@@ -241,3 +241,8 @@ main > .sec:first-child { padding-top: 3rem; }
 .bkjump { margin: .2rem 0 .6rem; flex-wrap: wrap; }
 .bkgh { font-family: var(--font-h); font-size: 1rem; color: var(--deep); margin: 1.2rem 0 .2rem; }
 @media (max-width: 760px) { .bkjump { flex-wrap: nowrap; } .bkfam { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
+
+/* "Your booking": × removes a service straight from the summary */
+.bkr { display: inline-flex; align-items: center; gap: .5rem; flex: none; }
+.bkx { width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--mute); font-size: 1.05rem; line-height: 1; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.bkx:hover, .bkx:focus-visible { background: var(--red); border-color: var(--red); color: #fff; }

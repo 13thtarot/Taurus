@@ -677,7 +677,7 @@ ${fams.map(([name, test, blurb]) => {
             ? sel()
                 .map(
                   (s) =>
-                    `<div class="row" style="padding:.35rem 0;border-bottom:1px solid var(--line)"><span>${s.n}<br><small>${dus(s)}</small></span><b class="pr">${prs(s)}</b></div>`,
+                    `<div class="row bkitem" style="padding:.35rem 0;border-bottom:1px solid var(--line)"><span>${s.n}<br><small>${dus(s)}</small></span><span class="bkr"><b class="pr">${prs(s)}</b>${!B.done && B.step <= bidx("review") ? `<button class="bkx" type="button" onclick="tg(${s.id})" aria-label="Remove ${esc(s.n)}" title="Remove">×</button>` : ""}</span></div>`,
                 )
                 .join("")
             : '<p class="mute">No services selected yet.</p>'
