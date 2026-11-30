@@ -18,10 +18,11 @@
         const h = Math.floor(m / 60);
         return (h % 12 || 12) + ":" + pad(m % 60) + (h < 12 ? " AM" : " PM");
       };
-      const durT = (m) =>
-        m >= 60
-          ? +(m / 60).toFixed(2) + (m === 60 ? " hr" : " hrs")
-          : m + " min";
+      // "2 hrs 52 mins" instead of "2.86 hrs".
+      const durT = (m) => {
+        const h = Math.floor(m / 60), r = Math.round(m % 60);
+        return h ? h + (h === 1 ? " hr" : " hrs") + (r ? " " + r + " mins" : "") : r + " mins";
+      };
 
       const hsl = (h, s, l) => {
         s /= 100; l /= 100;
@@ -568,6 +569,22 @@ ${fams.map(([name, test, blurb]) => {
         if (SL[k] && SL[k].v === null) return { ok: false, tag: "", why: "" }; // still loading
         return iso === today() ? { ok: false, tag: "Full", why: "no times left today" } : { ok: false, tag: "Full", why: "fully booked" + (t ? " for " + esc(t.n) : "") };
       }
+      // Every start time of the day; the ones that can't be booked are greyed out (already booked, lunch break, passed).
+      function timeChips(date, dur, tid, cur, pick) {
+        const f = free(date, dur, 0, tid), k = date + "|" + dur + "|" + (tid || 0);
+        if (SL[k] && SL[k].v === null) return '<p class="mute">Loading times…</p>';
+        if (!f.length) return '<div class="msg">No times left that day. Pick another day.</div>';
+        const h = DB.hours, all = [], n = new Date(), now = date === today() ? n.getHours() * 60 + n.getMinutes() : -1;
+        for (let t = h.o; t + dur <= h.c; t += 30) all.push(t);
+        const why = (t) => (t < h.le && t + dur > h.ls ? "Lunch break" : t <= now ? "Already passed" : "Already booked");
+        const grp = [["Morning", (x) => x < 720], ["Afternoon", (x) => x >= 720 && x < 1020], ["Evening", (x) => x >= 1020]];
+        return grp.map(([g, fn]) => {
+          const L = all.filter(fn);
+          return L.length ? `<h3 style="font-size:1rem;margin:.8rem 0 .2rem">${g}</h3><div class="chips" style="margin-top:0">${L.map((t) => f.includes(t)
+            ? `<button class="chip ${cur === t ? "on" : ""}" onclick="${pick}${t};render()">${m2t(t)}</button>`
+            : `<button class="chip taken" disabled title="${why(t)}">${m2t(t)}</button>`).join("")}</div>` : "";
+        }).join("") + '<p class="daynote"><small>Greyed-out times are already booked, during the lunch break, or already passed.</small></p>';
+      }
       function dayNote(days, dur, tid) {
         const L = days.map((d) => [d, dayInfo(fmt(d), dur, tid)]).filter(([, i]) => !i.ok && i.why);
         if (!L.length) return "";
@@ -700,15 +717,7 @@ ${fams.map(([name, test, blurb]) => {
               "",
             )}</div>${dayNote(days, dmax(), tid)}${B.warn ? `<div class="msg">${B.warn}</div>` : ""}${
             B.date
-              ? grp
-                  .map(([n, fn]) => {
-                    const L = f.filter(fn);
-                    return L.length
-                      ? `<h3 style="font-size:1rem;margin:.8rem 0 .2rem">${n}</h3><div class="chips" style="margin-top:0">${L.map((t) => `<button class="chip ${B.slot === t ? "on" : ""}" onclick="${rs}B.slot=${t};B.warn='';render()">${m2t(t)}</button>`).join("")}</div>`
-                      : "";
-                  })
-                  .join("") ||
-                '<div class="msg">No times left that day. Pick another day.</div>'
+              ? timeChips(B.date, dmax(), tid, B.slot, `${rs}B.warn='';B.slot=`)
               : '<p class="mute">Pick a day to see the available times.</p>'
           }`;
         }
@@ -941,12 +950,11 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           U
             ? [
                 ["mine", "My Appointments"],
-                ["acct", "Account"],
               ]
             : [["about", "About us"]],
         );
         $("#app").innerHTML =
-          `<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? `<a class="navout" href="#/" onclick="event.preventDefault();askLogout()">Log out</a>` : ""}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">🔔<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}<button class="btn" onclick="B={step:0};clearDraft();go('book')">Book Appointment</button>${U ? "" : ` <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button>`}</header><main>${(PG()[P] || home)()}</main><footer class="foot noprint">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon</small></footer>`;
+          `<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">🔔<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}<button class="btn" onclick="B={step:0};clearDraft();go('book')">Book Appointment</button>${U ? profileBtn() : ` <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button>`}</header><main>${(PG()[P] || home)()}</main><footer class="foot noprint">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon</small></footer>`;
         if (y) window.scrollTo(0, y); // same-page updates keep your place; go() scrolls to top on page changes
         syncUrl();
       }
@@ -1202,6 +1210,12 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           err(m.includes("already registered") || m.includes("already exists") ? "An account with this email already exists. Log in instead." : x.message);
         }
       }
+      // Profile menu in the top right: who's signed in, My Appointments, Account and Log out.
+      function profileBtn() {
+        const nm = (U.name || U.user || "Account").trim(), ini = nm.split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
+        return `<div class="prof"><button class="prof-b" aria-haspopup="true" onclick="event.stopPropagation();this.parentNode.classList.toggle('open')"><span class="av">${esc(ini)}</span><span class="prof-n">${esc(nm.split(/\s+/)[0])}</span><span aria-hidden="true">▾</span></button><div class="prof-m" role="menu"><div class="prof-h"><b>${esc(nm)}</b><br><small>${esc(U.email || "")}</small></div><a role="menuitem" href="#/appointments" onclick="event.preventDefault();go('mine')">My Appointments</a><a role="menuitem" href="#/account" onclick="event.preventDefault();go('acct')">Account</a><a role="menuitem" class="prof-out" href="#/" onclick="event.preventDefault();askLogout()">Log out</a></div></div>`;
+      }
+      document.addEventListener("click", () => document.querySelectorAll(".prof.open").forEach((x) => x.classList.remove("open")));
       // Log out sits away from "Book Appointment" and asks first, so it can't be hit by accident (TC-21).
       const askLogout = () => ask("Log out?", "<p>You'll need to log in again to book or to see your appointments.</p>", "Log out", "modal();doLogout()", "Stay logged in");
       async function doLogout() {
@@ -1294,13 +1308,58 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       // TC-11 / TC-12: only JPG, PNG, WEBP, HEIC or PDF files up to 10 MB. "Send receipt" stays off until a good file is chosen.
       function pickRcpt(el) {
         const f = el.files && el.files[0];
-        PAY.err = ""; PAY.file = null; PAY.fileUrl = null;
+        PAY.err = ""; PAY.file = null; PAY.fileUrl = null; PAY.ocr = "";
         if (f) {
           if (!/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(f.type)) PAY.err = "That file type isn't accepted. Upload a JPG, PNG or WEBP image, or a PDF.";
           else if (f.size > 10 * 1024 * 1024) PAY.err = `That file is ${(f.size / 1048576).toFixed(1)} MB. Receipts must be 10 MB or smaller.`;
           else PAY.file = f;
         }
         render();
+        if (PAY.file && /^image\/(jpeg|png|webp)$/.test(PAY.file.type)) readRef(PAY.file); // PDFs and HEIC: typed by hand
+      }
+      /* ---------- reference number: read from the receipt image on this device, always editable ---------- */
+      const refClean = (v) => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+      const sendReady = () => !!(PAY && PAY.file && refClean(PAY.ref).length >= 6);
+      function refHint() {
+        if (!PAY) return "";
+        if (PAY.ocr === "reading") return "Reading the reference number from your receipt…";
+        if (PAY.ocr === "found" && !PAY.refTyped) return "Filled in from your receipt. Check that it matches, and fix it if needed.";
+        if (PAY.ocr === "none" && !refClean(PAY.ref)) return "We couldn't read it from the receipt. Please type it in.";
+        return "Required. You'll find it on your GCash or Maya receipt (Ref No.).";
+      }
+      // Updates the hint and the Send button without redrawing, so typing isn't interrupted.
+      function refState() {
+        const st = $("#prefst"), b = $("#psend"), r = $("#pready");
+        if (st) st.textContent = refHint();
+        if (b) b.disabled = !!PAY.busy || !sendReady();
+        if (r) r.textContent = sendReady() ? "" : "Upload your receipt and check the reference number to turn on Send receipt.";
+      }
+      // GCash: "Ref No. 9015 123 456789" (13 digits). Maya: "Reference ID / Ref no." followed by digits or letters.
+      function findRef(text) {
+        const s = String(text || "").replace(/[|]/g, "1");
+        const lab = s.match(/ref(?:erence)?\s*\.?\s*(?:no|number|id|#)?\s*\.?\s*[:#]?\s*([0-9][0-9 ]{4,26}[0-9]|[A-Z0-9]{6,24})/i);
+        if (lab) { const c = refClean(lab[1]); if (c.length >= 6 && /\d/.test(c)) return c.slice(0, 30); }
+        const g = s.match(/\b\d{4}\s?\d{3}\s?\d{6}\b/);
+        return g ? g[0].replace(/\s/g, "") : "";
+      }
+      let OCR_LIB = null;
+      const loadOcr = () => OCR_LIB || (OCR_LIB = new Promise((res, rej) => {
+        const sc = document.createElement("script");
+        sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+        sc.onload = () => res(window.Tesseract);
+        sc.onerror = () => { OCR_LIB = null; rej(new Error("ocr unavailable")); };
+        document.head.appendChild(sc);
+      }));
+      async function readRef(file) {
+        const id = (PAY.ocrId = (PAY.ocrId || 0) + 1);
+        PAY.ocr = "reading"; refState();
+        let ref = "";
+        try { const T = await loadOcr(); const r = await T.recognize(file, "eng"); ref = findRef(r && r.data && r.data.text); }
+        catch (e) { /* no reading: the customer types it */ }
+        if (!PAY || PAY.ocrId !== id) return;
+        PAY.ocr = ref ? "found" : "none";
+        if (ref && !PAY.refTyped) { PAY.ref = ref; const el = $("#pref"); if (el) el.value = ref; }
+        refState();
       }
       function payView() {
         const a = DB.appts.find((x) => x.id === PAY.id), done = () => "PAY=null;B={step:0};go('mine')";
@@ -1317,17 +1376,22 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         if (!a || PAY.expired || a.status !== "pending")
           return W(`<h2>Your reserved time ran out</h2><div class="card"><p>We did not receive a receipt within ${DB.hold} minutes, so the time slot was released. Please book again. If you already sent money, contact the salon with your receipt.</p>${contactHtml("stack")}</div><p><button class="btn" onclick="PAY=null;B={step:0};go('book')">Book again</button> <button class="btn w" onclick="${done()}">My appointments</button></p>`);
         if (a.price <= DB.deposit) PAY.opt = "full";
-        const pay = DB.pay || {}, amt = payAmt(a), hasPay = !!(pay.gcashNumber || pay.mayaNumber || pay.qrUrl),
-          acct = (n, nm, num) => (num ? `<div class="payacct"><b>${n}</b>${nm ? `<br><small>Account name: ${esc(nm)}</small>` : ""}<br><span class="paynum">${esc(fmtPhone(num))}</span> <button class="btn sm w" type="button" onclick="copyNum('${esc(num)}',this)">Copy number</button></div>` : ""),
-          details = acct("GCash", pay.gcashName, pay.gcashNumber) + acct("Maya", pay.mayaName, pay.mayaNumber),
+        const pay = DB.pay || {}, amt = payAmt(a), hasPay = !!(pay.gcashNumber || pay.mayaNumber || pay.qrUrl || pay.mayaQrUrl),
           methods = [["gcash", "GCash"], ["maya", "Maya"]].filter(([k]) => !(pay.gcashNumber || pay.mayaNumber) || pay[k + "Number"]);
+        if (!methods.some(([k]) => k === PAY.method)) PAY.method = methods[0][0];
+        const m = PAY.method, ml = m === "maya" ? "Maya" : "GCash",
+          num = m === "maya" ? pay.mayaNumber : pay.gcashNumber, nm = m === "maya" ? pay.mayaName : pay.gcashName,
+          qr = m === "maya" ? pay.mayaQrUrl || pay.qrUrl : pay.qrUrl, // without a Maya QR, the shared QR is shown
+          own = m === "maya" ? !!pay.mayaQrUrl : !!pay.qrUrl;
         return W(`<h2>Pay &amp; upload your receipt</h2>
 <div class="card"><div class="row"><span>Booking <b>${esc(a.code)}</b><br><small>${esc(a.svc)} · ${bfl(a.date)} at ${m2t(a.start)}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small></span><span class="paytimer" aria-live="polite">Time left <b id="paycd">${cdText()}</b></span></div></div>
 <h3 class="payh">1. Amount to pay</h3>${a.price <= DB.deposit
   ? `<div class="card paysum"><div class="row"><span><b>Full payment</b><br><small>Your booking total is less than the ₱${DB.deposit} down payment, so you pay the full amount now.</small></span><b class="pr">${php(fullFor(a.price))}</b></div></div>`
   : `<div class="sg">${payOpt("down", PAY.opt, "Down payment", "Pay the rest at the salon.", downFor(a.price), "PAY.opt")}${payOpt("full", PAY.opt, "Full payment", "Pay the estimated total now.", fullFor(a.price), "PAY.opt")}</div>`}
-<h3 class="payh">2. Send ${php(amt)}</h3>${hasPay ? `<div class="card payto">${pay.qrUrl ? `<img class="payqr" src="${esc(pay.qrUrl)}" alt="Salon payment QR code">` : ""}<div>${details || '<p class="mute" style="margin:0">Scan the QR code with GCash or Maya.</p>'}${pay.note ? `<p class="mute" style="margin:.6rem 0 0">${esc(pay.note)}</p>` : ""}<p class="mute" style="margin:.6rem 0 0">Please put your booking number <b>${esc(a.code)}</b> in the message, if your app allows it.</p></div></div>` : `<div class="msg">The salon hasn't added its GCash or Maya details yet, so please don't send money yet. Contact the salon to arrange your payment.${contactHtml("stack")}</div>`}
-<h3 class="payh">3. Upload your receipt</h3><div class="card"><label for="pm">Paid with</label><select id="pm" onchange="PAY.method=this.value">${methods.map(([k, l]) => `<option value="${k}" ${(PAY.method || methods[0][0]) === k ? "selected" : ""}>${l}</option>`).join("")}</select><label for="pf">Screenshot, photo or PDF of your receipt</label><input id="pf" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" onchange="pickRcpt(this)"><small class="fhint">${PAY.file ? "Selected: " + esc(PAY.file.name) : "JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and reference number are clearly visible."}</small>${PAY.err ? `<div class="msg">${esc(PAY.err)}</div>` : ""}<p style="margin-bottom:0"><button class="btn" ${PAY.busy || !PAY.file ? "disabled" : ""} onclick="sendReceipt()">${PAY.busy ? "Sending..." : "Send receipt"}</button> <button class="btn w" onclick="${done()}">Pay later</button></p>${PAY.file || PAY.busy ? "" : '<small class="mute">Choose your receipt above to turn on Send receipt.</small>'}</div>`, 720);
+${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k, l]) => `<button type="button" class="paymb ${m === k ? "on" : ""}" aria-pressed="${m === k}" onclick="PAY.method='${k}';render()"><span class="plogo ${k}">${k === "maya" ? "maya" : "GCash"}</span><small>Pay with ${l}</small></button>`).join("")}</div>
+<h3 class="payh">3. Send ${php(amt)} by ${ml}</h3><div class="card payto">${qr ? `<figure class="payqrw"><img class="payqr" src="${esc(qr)}" alt="${own ? ml : "Salon"} payment QR code"><figcaption><span class="plogo sm ${own ? m : ""}">${own ? (m === "maya" ? "maya" : "GCash") : "QR"}</span> ${own ? "Scan with " + ml : "Scan with your " + ml + " app"}</figcaption></figure>` : ""}<div>${num ? `<div class="payacct"><span class="plogo sm ${m}">${m === "maya" ? "maya" : "GCash"}</span>${nm ? `<br><small>Account name: ${esc(nm)}</small>` : ""}<br><span class="paynum">${esc(fmtPhone(num))}</span> <button class="btn sm w" type="button" onclick="copyNum('${esc(num)}',this)">Copy number</button></div>` : '<p class="mute" style="margin:0">Scan the QR code with your ' + ml + " app.</p>"}${pay.note ? `<p class="mute" style="margin:.6rem 0 0">${esc(pay.note)}</p>` : ""}<p class="mute" style="margin:.6rem 0 0">Please put your booking number <b>${esc(a.code)}</b> in the message, if your app allows it.</p></div></div>` : `<h3 class="payh">2. Send ${php(amt)}</h3><div class="msg">The salon hasn't added its GCash or Maya details yet, so please don't send money yet. Contact the salon to arrange your payment.${contactHtml("stack")}</div>`}
+<h3 class="payh">${hasPay ? 4 : 3}. Upload your receipt</h3><div class="card"><label for="pf">Screenshot, photo or PDF of your ${ml} receipt</label><input id="pf" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" onchange="pickRcpt(this)"><small class="fhint">${PAY.file ? "Selected: " + esc(PAY.file.name) : "Required. JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and reference number are clearly visible."}</small>
+<label for="pref">Reference number</label><input id="pref" maxlength="30" autocomplete="off" spellcheck="false" placeholder="e.g. 9015123456789" value="${esc(PAY.ref || "")}" oninput="PAY.ref=this.value;PAY.refTyped=true;refState()"><small class="fhint" id="prefst">${refHint()}</small>${PAY.err ? `<div class="msg">${esc(PAY.err)}</div>` : ""}<p style="margin-bottom:0"><button class="btn" id="psend" ${PAY.busy || !sendReady() ? "disabled" : ""} onclick="sendReceipt()">${PAY.busy ? "Sending..." : "Send receipt"}</button> <button class="btn w" onclick="${done()}">Pay later</button></p>${PAY.busy ? "" : `<small class="mute" id="pready">${sendReady() ? "" : "Upload your receipt and check the reference number to turn on Send receipt."}</small>`}</div>`, 720);
       }
       // "m:ss" until a server-set expiry time (the clock survives a refresh because it comes from the database).
       const timeLeft = (iso) => {
@@ -1359,11 +1423,12 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       async function sendReceipt() {
         if (!PAY || PAY.busy) return;
         if (!PAY.file) { PAY.err = "Choose a screenshot or photo of your receipt first."; return render(); }
-        const el = $("#pm"), method = (el && el.value) || "gcash";
-        PAY.method = method;
+        const ref = refClean(PAY.ref);
+        if (ref.length < 6) { PAY.err = "Enter the reference number from your receipt."; return render(); }
+        const method = PAY.method || "gcash";
         PAY.busy = true; PAY.err = ""; render();
         try {
-          await FN.submitReceipt(PAY.id, PAY.file, PAY.opt, method);
+          await FN.submitReceipt(PAY.id, PAY.file, PAY.opt, method, ref);
           PAY.sent = true;
           await loadAppts(true);
         } catch (e) {
@@ -1419,7 +1484,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           grp = [["Morning", (x) => x < 720], ["Afternoon", (x) => x >= 720 && x < 1020], ["Evening", (x) => x >= 1020]];
         return W(`<h2>Reschedule appointment</h2><div class="card"><small>Current booking · ${esc(a.code)}</small><br><b>${esc(a.svc)}</b><br><small>${bfl(a.date)} at ${m2t(a.start)} · ${a.estD}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small></div>
 <label for="rs_t">Technician</label><select id="rs_t" onchange="RSC.tech=+this.value;RSC.slot=null;RSC.warn='';render()"><option value="0">Any available technician</option>${TE.map((t) => `<option value="${t.id}" ${RSC.tech === t.id ? "selected" : ""}>${esc(t.n)} · ${esc(t.sp)}</option>`).join("")}</select>
-<h3 style="margin:1rem 0 .3rem">Pick a new date and time</h3><div class="row" style="margin-top:.6rem"><button class="btn sm w" ${RSC.ds ? "" : "disabled"} onclick="RSC.ds--;render()" aria-label="Previous week">‹</button><b>${bfl(fmt(days[0]))} to ${bfl(fmt(days[6]))}</b><button class="btn sm w" ${RSC.ds >= 7 ? "disabled" : ""} onclick="RSC.ds++;render()" aria-label="Next week">›</button></div><div class="dstrip">${days.map((d) => { const iso = fmt(d), di = dayInfo(iso, a.dur, RSC.tech); return `<button class="chip ${RSC.date === iso ? "on" : ""}" ${di.ok ? "" : "disabled"} ${di.why ? `title="${di.why}"` : ""} onclick="RSC.date='${iso}';RSC.slot=null;RSC.warn='';render()"><small>${DN[d.getDay()]}</small><br><b>${d.getDate()}</b>${di.tag ? `<small class="why">${di.tag}</small>` : ""}</button>`; }).join("")}</div>${dayNote(days, a.dur, RSC.tech)}${RSC.warn ? `<div class="msg">${esc(RSC.warn)}</div>` : ""}${RSC.date ? grp.map(([n, fn]) => { const L = f.filter(fn); return L.length ? `<h3 style="font-size:1rem;margin:.8rem 0 .2rem">${n}</h3><div class="chips" style="margin-top:0">${L.map((t) => `<button class="chip ${RSC.slot === t ? "on" : ""}" onclick="RSC.slot=${t};RSC.warn='';render()">${m2t(t)}</button>`).join("")}</div>` : ""; }).join("") || '<div class="msg">No times left that day. Pick another day.</div>' : '<p class="mute">Pick a day to see the available times.</p>'}
+<h3 style="margin:1rem 0 .3rem">Pick a new date and time</h3><div class="row" style="margin-top:.6rem"><button class="btn sm w" ${RSC.ds ? "" : "disabled"} onclick="RSC.ds--;render()" aria-label="Previous week">‹</button><b>${bfl(fmt(days[0]))} to ${bfl(fmt(days[6]))}</b><button class="btn sm w" ${RSC.ds >= 7 ? "disabled" : ""} onclick="RSC.ds++;render()" aria-label="Next week">›</button></div><div class="dstrip">${days.map((d) => { const iso = fmt(d), di = dayInfo(iso, a.dur, RSC.tech); return `<button class="chip ${RSC.date === iso ? "on" : ""}" ${di.ok ? "" : "disabled"} ${di.why ? `title="${di.why}"` : ""} onclick="RSC.date='${iso}';RSC.slot=null;RSC.warn='';render()"><small>${DN[d.getDay()]}</small><br><b>${d.getDate()}</b>${di.tag ? `<small class="why">${di.tag}</small>` : ""}</button>`; }).join("")}</div>${dayNote(days, a.dur, RSC.tech)}${RSC.warn ? `<div class="msg">${esc(RSC.warn)}</div>` : ""}${RSC.date ? timeChips(RSC.date, a.dur, RSC.tech, RSC.slot, "RSC.warn='';RSC.slot=") : '<p class="mute">Pick a day to see the available times.</p>'}
 <p class="mute">The salon will review your request. Your current time stays booked until they approve it, and your payment and booking number stay the same.</p><p class="row" style="justify-content:flex-start;gap:.6rem"><button class="btn w" onclick="RSC=null;render()">Back</button><button class="btn" ${RSC.slot == null ? 'disabled style="opacity:.4"' : ""} onclick="askResched()">Request new time</button></p>`, 720);
       }
       function askResched() {

@@ -14,7 +14,7 @@ function pbToday() {
 function pbKey() { return (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/-/g, ""); }
 function pbMoney(n) { return "₱" + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 }); }
 function pbTime(m) { var h = Math.floor(m / 60); return (h % 12 || 12) + ":" + String(m % 60).padStart(2, "0") + (h < 12 ? " AM" : " PM"); }
-function pbDur(m) { return m >= 60 ? +(m / 60).toFixed(2) + (m === 60 ? " hr" : " hrs") : m + " min"; }
+function pbDur(m) { var h = Math.floor(m / 60), r = Math.round(m % 60); return h ? h + (h === 1 ? " hr" : " hrs") + (r ? " " + r + " mins" : "") : r + " mins"; }
 function pbDay(d) { return new Date(d + "T00:00").toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric" }); }
 function pbServices() { return (DB.SV || []).filter(function (s) { return s.on !== false; }); }
 function pbTechs() {

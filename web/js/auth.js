@@ -50,10 +50,11 @@ export async function myRoles() {
  */
 export async function requirePortalRole(portal) {
   const roles = await myRoles();
-  const ok = portal === "customer" ? roles.includes("customer")
+  // One account per module: an owner or staff login is not also a customer account.
+  const ok = portal === "customer" ? roles.includes("customer") && !roles.includes("staff") && !roles.includes("owner")
            : portal === "staff"    ? roles.includes("staff") || roles.includes("owner")
            : roles.includes("owner");
-  if (!ok) { await signOut(); return null; }
+  if (!ok) { if (portal !== "customer") await signOut(); return null; } // the customer site leaves a staff session alone (same browser)
   return currentUser();
 }
 

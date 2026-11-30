@@ -35,6 +35,7 @@ export async function loadCatalog() {
       mayaName: settings.pay_maya_name || "", mayaNumber: settings.pay_maya_number || "",
       note: settings.pay_note || "", qrPath: settings.pay_qr_path || "",
       qrUrl: settings.pay_qr_path ? sb.storage.from("salon-gallery").getPublicUrl(settings.pay_qr_path).data.publicUrl : "",
+      mayaQrUrl: settings.pay_maya_qr_path ? sb.storage.from("salon-gallery").getPublicUrl(settings.pay_maya_qr_path).data.publicUrl : "",
     },
     contact: !("salon_address" in settings) ? null : {
       address: settings.salon_address || "", phone: settings.salon_phone || "", email: settings.salon_email || "",

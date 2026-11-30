@@ -38,7 +38,7 @@ function pckHTML() {
     var a = p.appointments, svc = (a.appointment_items || []).map(function (i) { return i.name; }).join(", ");
     return '<tr><td>' + esc(a.customer_name) + '<br><small>' + esc(a.code) + ' · ' + esc(a.customer_phone || "") + '</small></td>' +
       '<td>' + esc(svc) + '<br><small>' + pckWhen(a.start_at) + '</small></td>' +
-      '<td><b>' + pckMoney(p.amount) + '</b><br><small>' + (p.pay_option === "full" ? "Full payment" : "Down payment") + ' · ' + (p.method === "maya" ? "Maya" : "GCash") + '</small></td>' +
+      '<td><b>' + pckMoney(p.amount) + '</b><br><small>' + (p.pay_option === "full" ? "Full payment" : "Down payment") + ' · ' + (p.method === "maya" ? "Maya" : "GCash") + (p.reference_no ? '<br>Ref ' + esc(p.reference_no) : "") + '</small></td>' +
       '<td>' + pckSent(p.created_at) + '</td>' +
       '<td><div class="row" style="justify-content:flex-start;gap:.4rem"><button class="btn" onclick="pckView(\'' + p.id + '\')">Check receipt</button></div></td></tr>';
   }).join("");
@@ -50,8 +50,13 @@ async function pckView(id) {
   if (!p) return;
   var a = p.appointments, url = "", pdf = /\.pdf$/i.test(p.receipt_path || "");
   try { url = await FN.receiptUrl(p.receipt_path); } catch (e) { return toast("Could not open the receipt. Please try again."); }
+  var dup = [];
+  try { if (p.reference_no && FN.sameReference) dup = await (FN.raw || FN).sameReference(p.reference_no, p.id); } catch (e) { /* the check is extra */ }
+  var refLine = p.reference_no
+    ? '<p style="margin:.4rem 0">Reference number: <b>' + esc(p.reference_no) + '</b></p>' + (dup.length ? '<div class="msg">This reference number was already used on ' + dup.map(function (d) { return esc((d.appointments || {}).code || "another payment") + " (" + esc((d.appointments || {}).customer_name || "") + ")"; }).join(", ") + '. Check carefully before approving.</div>' : "")
+    : '<p class="mute" style="margin:.4rem 0">No reference number was given.</p>';
   modal('<h3>Check payment · ' + esc(a.code) + '</h3>' +
-    '<p class="mute" style="margin-top:0">' + esc(a.customer_name) + ' · ' + pckWhen(a.start_at) + '<br>Expected <b>' + pckMoney(p.amount) + '</b> by ' + (p.method === "maya" ? "Maya" : "GCash") + ' (' + (p.pay_option === "full" ? "full payment" : "down payment") + ')</p>' +
+    '<p class="mute" style="margin-top:0">' + esc(a.customer_name) + ' · ' + pckWhen(a.start_at) + '<br>Expected <b>' + pckMoney(p.amount) + '</b> by ' + (p.method === "maya" ? "Maya" : "GCash") + ' (' + (p.pay_option === "full" ? "full payment" : "down payment") + ')</p>' + refLine +
     (pdf
       ? '<iframe src="' + esc(url) + '" title="Payment receipt (PDF)" style="display:block;width:100%;height:60vh;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>' +
         '<p style="margin:.4rem 0"><a class="btn w sm" href="' + esc(url) + '" target="_blank" rel="noopener">Open the PDF in a new tab</a></p>'

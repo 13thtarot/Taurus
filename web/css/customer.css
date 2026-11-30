@@ -938,3 +938,26 @@ input.bad, select.bad { border-color: var(--red); box-shadow: 0 0 0 3px color-mi
 .notes { max-height: 60vh; overflow: auto; }
 .note { border-top: 1px solid var(--line); padding: .6rem 0; }
 .note.new { border-left: 3px solid var(--red); padding-left: .6rem; }
+/* Booking times: taken ones stay visible but greyed out */
+.chips .chip.taken, .chips .chip:disabled { opacity: .38; text-decoration: line-through; cursor: not-allowed; }
+/* Payment: choose GCash or Maya first */
+.paym { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .6rem; }
+.paymb { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; text-align: left; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; cursor: pointer; }
+.paymb.on { border-color: var(--deep); box-shadow: 0 0 0 2px var(--deep); }
+.plogo { display: inline-block; font-weight: 800; letter-spacing: .01em; border-radius: 8px; padding: .2rem .6rem; font-size: 1rem; line-height: 1.3; background: var(--line); color: var(--ink); }
+.plogo.gcash { background: #0a6cff; color: #fff; }
+.plogo.maya { background: #0f0f0f; color: #2fd47b; text-transform: lowercase; }
+.plogo.sm { font-size: .78rem; padding: .1rem .45rem; border-radius: 6px; }
+.payqrw { margin: 0; text-align: center; }
+.payqrw figcaption { margin-top: .4rem; font-size: .8rem; color: var(--mute); }
+/* Profile menu (top right) */
+.prof { position: relative; }
+.prof-b { display: flex; align-items: center; gap: .45rem; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 99px; padding: .25rem .7rem .25rem .25rem; cursor: pointer; font: inherit; font-size: .85rem; }
+.prof-b .av { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; background: var(--deep-bg, var(--deep)); color: #fff; font-weight: 700; font-size: .75rem; }
+.prof-m { display: none; position: absolute; right: 0; top: calc(100% + .4rem); min-width: 220px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.35); padding: .4rem; z-index: 20; }
+.prof.open .prof-m { display: block; }
+.prof-h { padding: .5rem .6rem .6rem; border-bottom: 1px solid var(--line); margin-bottom: .3rem; overflow-wrap: anywhere; }
+.prof-m a { display: block; padding: .5rem .6rem; border-radius: 8px; color: var(--ink); text-decoration: none; }
+.prof-m a:hover { background: var(--line); }
+.prof-m .prof-out { color: var(--red); }
+@media (max-width: 600px) { .prof-n { display: none; } }
