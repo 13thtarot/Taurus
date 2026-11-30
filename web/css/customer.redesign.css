@@ -201,3 +201,16 @@ main > .sec:first-child { padding-top: 3rem; }
   .harr { display: none; }
   .top.scrolled .logo img { height: 36px; }
 }
+
+/* ---------- Home hero: a studio photo behind each message, under a soft green veil ---------- */
+.photo-hero .hbg { position: absolute; inset: 0; z-index: 0; opacity: 0; transition: opacity 1.2s ease; }
+.photo-hero .hbg.on { opacity: 1; }
+.photo-hero .hbg img { width: 100%; height: 100%; object-fit: cover; object-position: center 60%; }
+.photo-hero::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(160deg, rgba(169, 184, 154, .70) 0%, rgba(122, 142, 104, .68) 55%, rgba(95, 116, 80, .78) 100%); }
+.photo-hero .leaf { z-index: 1; }
+.photo-hero .hslides, .photo-hero .ctas, .photo-hero .harr { z-index: 2; }
+.photo-hero .wave { z-index: 2; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ft-kb { from { scale: 1.08; } to { scale: 1; } }
+  .photo-hero .hbg.on img { animation: ft-kb 7s ease-out both; }
+}

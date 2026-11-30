@@ -334,8 +334,11 @@
           "img/fruit.jpg",
         star: "img/star.jpg",
       };
+      // Newer studio photos (Dec 2026). Every key has a .jpg and a smaller .webp in img/.
+      const NEWPICS = [["mauve", "Mauve chrome"], ["seashell", "Seashell & pearls"], ["berry", "Berry chrome"], ["wine", "Wine marble & leaf"], ["goldflake", "Gold flake glitter"], ["candy", "Candy cane art"], ["cobalt", "Cobalt chrome"], ["french", "Classic French"], ["ombre", "Soft ombre"], ["milky", "Milky glazed"], ["hearts", "Tiny hearts"], ["holiday", "Holiday mix"]];
+      NEWPICS.forEach(([k]) => (IMG[k] = `img/${k}.jpg`));
       // Photos come from the owner portal (FN.loadGallery). If that is unavailable, the bundled defaults keep the page working.
-      const GAL_DEFAULT = [["florals", "3D florals"], ["dark", "Dark embellished"], ["lace", "Lace & florals"], ["emerald", "Emerald & gold"], ["blue", "Deep blue"], ["fruit", "Fruit salad"], ["star", "Star nails"]]
+      const GAL_DEFAULT = [...NEWPICS, ["florals", "3D florals"], ["dark", "Dark embellished"], ["lace", "Lace & florals"], ["emerald", "Emerald & gold"], ["blue", "Deep blue"], ["fruit", "Fruit salad"], ["star", "Star nails"]]
         .map(([k, title]) => ({ url: IMG[k], title, focus: "center" }));
       let GAL = null;
       // Home-page collage keeps using the bundled photos directly.
@@ -379,18 +382,19 @@
       const fromPrice = (test) => { const L = SVA().filter((s) => test(s.g) && s.p > 0).map((s) => s.p); return L.length ? "from " + php(Math.min(...L)) : ""; };
       // Home hero messages: arrows step through them; customer.motion.js also turns them every few seconds.
       function heroGo(d) {
-        const L = [...document.querySelectorAll(".hslide")];
+        const L = [...document.querySelectorAll(".hslide")], G = [...document.querySelectorAll(".hbg")];
         if (!L.length) return;
         const i = L.findIndex((s) => s.classList.contains("on")), n = (i + d + L.length) % L.length;
         L.forEach((s, k) => { s.classList.toggle("on", k === n); s.setAttribute("aria-hidden", k === n ? "false" : "true"); });
+        G.forEach((g, k) => g.classList.toggle("on", k === n));
         window.dispatchEvent(new Event("ft-hero"));
       }
       const home = () => {
         const c = DB.contact || {};
         const svc = [
-          ["lace", "Basic care", "Classic and regular manicures and pedicures, kids' sets and nail cleaning.", "Basic Care", (g) => /basic/i.test(g)],
-          ["emerald", "Gel & extensions", "Long-lasting gel colour, BIAB overlays and soft-gel extensions in the shape you love.", "Gel Services", (g) => /gel|extension/i.test(g)],
-          ["fruit", "Nail art & add-ons", "Chrome, ombre, 3D florals, character designs and per-nail accents.", "Nail Art Add-Ons", (g) => /art|add-on/i.test(g)],
+          ["french", "Basic care", "Classic and regular manicures and pedicures, kids' sets and nail cleaning.", "Basic Care", (g) => /basic/i.test(g)],
+          ["mauve", "Gel & extensions", "Long-lasting gel colour, BIAB overlays and soft-gel extensions in the shape you love.", "Gel Services", (g) => /gel|extension/i.test(g)],
+          ["candy", "Nail art & add-ons", "Chrome, ombre, 3D florals, character designs and per-nail accents.", "Nail Art Add-Ons", (g) => /art|add-on/i.test(g)],
         ];
         const steps = [
           "Choose your services",
@@ -404,12 +408,13 @@
         if (c.email) info.push(["Email", `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`]);
         if (c.instagram) info.push(["Instagram", `<a href="https://www.instagram.com/${encodeURIComponent(c.instagram)}/" target="_blank" rel="noopener">@${esc(c.instagram)}</a>`]);
         if (c.facebook) info.push(["Facebook", `<a href="${esc(fbUrl(c.facebook))}" target="_blank" rel="noopener">Fairytale on Facebook</a>`]);
-        return `<section class="hero"><svg class="leaf" style="left:-40px;top:20px;width:260px;transform:rotate(-20deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-50px;top:90px;width:300px;transform:rotate(160deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:12%;bottom:90px;width:150px;transform:rotate(25deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><div class="hslides" aria-live="polite">${[
+        const HB = ["berry", "mauve", "wine"]; // one photo behind each hero message
+        return `<section class="hero photo-hero">${HB.map((k, i) => `<picture class="hbg${i ? "" : " on"}"><source srcset="img/${k}.webp" type="image/webp"><img src="img/${k}.jpg" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async"></picture>`).join("")}<svg class="leaf" style="left:-40px;top:20px;width:260px;transform:rotate(-20deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-50px;top:90px;width:300px;transform:rotate(160deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:12%;bottom:90px;width:150px;transform:rotate(25deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><div class="hslides" aria-live="polite">${[
           ["#Nails with a little magic", "Gel care, soft-gel extensions and hand-crafted nail art, done slowly and beautifully in a cozy studio made for you."],
           ["Your little luxury", "Take a quiet hour for yourself. We take our time with every set, so you leave feeling cared for."],
           ["Hand-made, just for you", "From clean classics to 3D florals and chrome, every design is painted and built by hand."],
         ].map(([t, d], i) => `<div class="hslide${i ? "" : " on"}"${i ? ' aria-hidden="true"' : ""}><h${i ? 2 : 1} class="script">${t}</h${i ? 2 : 1}><p>${d}</p></div>`).join("")}</div><button class="harr prev" aria-label="Previous message" onclick="heroGo(-1)">‹</button><button class="harr next" aria-label="Next message" onclick="heroGo(1)">›</button><div class="ctas"><button class="btn lt" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button><button class="btn ghost" onclick="go('services')">See services &amp; prices</button></div></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C240 120 480 0 720 40s480 70 720 10v60H0z"/></svg></section>
-<section class="hm about"><div class="wrap"><div class="photo">${pic("florals", "Hand-painted 3D floral", true)}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. We take our time with every set, from clean, classic manicures to detailed nail art, so you leave feeling cared for and a little more like yourself.</p><p class="lead">Choose your services, pick a time that fits your day, and book your slot online in a few taps.</p><button class="btn" onclick="go('about')">Read more</button></div></div></section>
+<section class="hm about"><div class="wrap"><div class="photo">${pic("seashell", "Seashell and pearl")}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. We take our time with every set, from clean, classic manicures to detailed nail art, so you leave feeling cared for and a little more like yourself.</p><p class="lead">Choose your services, pick a time that fits your day, and book your slot online in a few taps.</p><button class="btn" onclick="go('about')">Read more</button></div></div></section>
 <section class="hm svc"><div class="wrap"><h2 class="h center">Our services</h2><p class="sub center">From everyday care to statement nail art. See every service and price on the full menu.</p><div class="grid">${svc
           .map(([k, t, d, g, test]) => `<button class="card" onclick="svJump('${g}')">${pic(k, t)}<div><h3>${esc(t)}</h3><p>${d}</p>${fromPrice(test) ? `<b class="from">${fromPrice(test)}</b>` : ""}<span class="more">View prices →</span></div></button>`)
           .join("")}</div><p class="center" style="margin:2rem 0 0"><button class="btn" onclick="go('services')">See all services &amp; prices</button></p></div></section>
@@ -528,7 +533,7 @@ ${fams.map(([name, test, blurb]) => {
       // About us: green leafy banner with our promise, then our story, a few facts, and how to reach us.
       const about = () =>
         `<section class="hero ab"><svg class="leaf" style="left:-30px;top:30px;width:240px;transform:rotate(-15deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-40px;top:60px;width:280px;transform:rotate(165deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:30%;bottom:70px;width:140px;transform:rotate(30deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:12%;bottom:110px;width:120px;transform:rotate(-140deg);opacity:.4" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><p class="ab-q">We at Fairytale Nails will always be committed to making you feel cared for, with beautiful, hand-made nails in a cozy and relaxing studio.</p></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30C360 -10 760 20 1000 60s320 40 440 30v20H0z"/></svg></section>
-<section class="hm about ab-story"><div class="wrap"><div class="photo">${pic("lace", "Lace and floral", true)}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. Today we are a cozy salon in Quezon City with 7 stations and 8 technicians, each with their own specialty.</p><p class="lead">We take our time with every set, from clean, classic manicures to detailed hand-painted art, so you leave feeling cared for and a little more like yourself.</p><div class="ab-facts"><div><b>7</b><span>Stations</span></div><div><b>8</b><span>Technicians</span></div><div><b>${openTxt()}</b><span>${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span></div></div></div></div></section>
+<section class="hm about ab-story"><div class="wrap"><div class="photo">${pic("goldflake", "Gold flake glitter", true)}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. Today we are a cozy salon in Quezon City with 7 stations and 8 technicians, each with their own specialty.</p><p class="lead">We take our time with every set, from clean, classic manicures to detailed hand-painted art, so you leave feeling cared for and a little more like yourself.</p><div class="ab-facts"><div><b>7</b><span>Stations</span></div><div><b>8</b><span>Technicians</span></div><div><b>${openTxt()}</b><span>${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span></div></div></div></div></section>
 <section class="hm why"><div class="wrap"><h2 class="h center">What we promise</h2><div class="grid">${[
           ["✿", "Unhurried care", "Every set gets the time it needs, never rushed."],
           ["♡", "Clean and safe", "Sanitized tools and a tidy station for every client."],
