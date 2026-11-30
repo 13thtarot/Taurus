@@ -472,7 +472,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       const DW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       function oteam() {
-        return `<div class="row"><h3 style="margin:0">Receptionist-manager accounts</h3><button class="btn sm" onclick="acc('')">+ Add staff account</button></div><div class="card" style="margin:.6rem 0 1.4rem"><div class="tbl"><table><tr><th>Name</th><th>Email</th><th>Status</th><th></th></tr>${DB.staff.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.user)}</td><td>${s.on ? "Active" : "Inactive"}</td><td><button class="btn sm w" onclick="acc('${s.id}')">Edit name</button> <button class="btn sm w" onclick="askStaffActive('${s.id}',${s.on ? "false" : "true"})">${s.on ? "Deactivate" : "Activate"}</button></td></tr>`).join("") || '<tr><td colspan="4">No staff accounts yet.</td></tr>'}</table></div></div>
+        return `<div class="row"><h3 style="margin:0">Receptionist-manager accounts</h3><button class="btn sm" onclick="acc('')">+ Add staff account</button></div><div class="card" style="margin:.6rem 0 1.4rem"><div class="tbl"><table><tr><th>Name</th><th>Email</th><th>Status</th><th></th></tr>${DB.staff.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.user)}</td><td>${s.on ? "Active" : "Inactive"}</td><td><button class="btn sm w" onclick="acc('${s.id}')">Edit name</button> <button class="btn sm w" onclick="askStaffActive('${s.id}',${s.on ? "false" : "true"})">${s.on ? "Deactivate" : "Activate"}</button> <button class="btn sm w" onclick="askStaffDelete('${s.id}')">Delete</button></td></tr>`).join("") || '<tr><td colspan="4">No staff accounts yet.</td></tr>'}</table></div></div>
 <div class="row"><h3 style="margin:0">Nail technicians</h3><button class="btn sm" onclick="addTech()">+ Add technician</button></div><p class="mute">Technicians are records only. They do not have logins; receptionists assign them to appointments.</p><div class="card"><div class="tbl"><table><tr><th>Name</th><th>Specialty</th><th>Weekly day off</th><th>Commission %</th><th>Status</th><th></th></tr>${TE.map((t) => `<tr style="${t.on === false ? "opacity:.55" : ""}"><td><input value="${esc(t.n)}" onchange="techSet(${t.id},'n',this.value)"></td><td><input value="${esc(t.sp)}" onchange="techSet(${t.id},'sp',this.value)"></td><td><select onchange="techSet(${t.id},'off',this.value)"><option value="" ${t.off == null ? "selected" : ""}>None</option>${DW.map((d, i) => `<option value="${i}" ${t.off === i ? "selected" : ""}>${d}</option>`).join("")}</select></td><td><input type="number" min="0" max="100" step="1" style="width:90px" value="${Math.round((t.rate ?? 0.3) * 100)}" onchange="techSet(${t.id},'rate',this.value)"></td><td><button class="btn sm w" onclick="askTechActive(${t.id})">${t.on === false ? "Activate" : "Deactivate"}</button></td><td><button class="btn sm w" onclick="askTechDelete(${t.id})">Delete</button></td></tr>`).join("") || '<tr><td colspan="6" class="empty">No technicians yet.</td></tr>'}</table></div><small>Commission is saved on each sale at the time it is made, so changing a rate never alters past reports.</small></div>`;
       }
       async function techSet(id, f, v) {
@@ -512,6 +512,28 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       function askStaffActive(id, on) {
         const s = DB.staff.find((x) => x.id === id);
         modal(`<h3>${on ? "Activate" : "Deactivate"} ${esc(s ? s.name : "this staff account")}?</h3><p class="mute">${on ? "They will be able to sign in to the staff portal again." : "They will no longer be able to sign in to the staff portal. You can activate them again later."}</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="modal();staffActive('${id}',${on})">${on ? "Activate" : "Deactivate"}</button>`)}`);
+      }
+      // Delete a staff account: "Are you sure?", then type DELETE to confirm.
+      function askStaffDelete(id) {
+        const s = DB.staff.find((x) => x.id === id);
+        if (!s) return;
+        modal(`<h3>Delete ${esc(s.name)}'s staff account?</h3><p>They will lose access to the staff portal and be removed from this list. Their login stays as a normal customer account, and their past sales and records are kept.</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="askStaffDelete2('${id}')">Continue</button>`)}`);
+      }
+      function askStaffDelete2(id) {
+        const s = DB.staff.find((x) => x.id === id);
+        modal(`<h3>Are you sure?</h3><p>This can't be undone. To confirm, type <b>DELETE</b> below, in capital letters.</p><label for="sd_c">Type DELETE</label><input id="sd_c" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="DELETE" oninput="document.getElementById('sd_go').disabled=this.value.trim()!=='DELETE'" onkeydown="if(event.key==='Enter'&&this.value.trim()==='DELETE')staffDelete('${id}')"><div id="ae"></div>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" id="sd_go" disabled onclick="staffDelete('${id}')">Delete ${esc(s ? s.name : "account")}</button>`)}`);
+        document.getElementById("sd_c").focus();
+      }
+      async function staffDelete(id) {
+        const box = document.getElementById("sd_c"), s = DB.staff.find((x) => x.id === id);
+        if (!box || box.value.trim() !== "DELETE") return;
+        try {
+          await FN.removeStaff(id);
+          await loadStaff(); modal(); toast((s ? s.name : "The") + " staff account was deleted."); render();
+        } catch (e) {
+          const m = String(e.message || "");
+          $("#ae").innerHTML = `<div class="msg">${esc(/CANNOT_REMOVE_SELF/.test(m) ? "You can't delete your own account." : /ALREADY_OWNER/.test(m) ? "Owner accounts can't be deleted here." : /NOT_STAFF/.test(m) ? "This account is no longer a staff account. Refresh the page." : m)}</div>`;
+        }
       }
       // TC 13: delete a technician added by mistake (only if they were never used in a booking or sale).
       function askTechDelete(id) {
