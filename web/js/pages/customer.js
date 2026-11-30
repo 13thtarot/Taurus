@@ -940,7 +940,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       function render() {
         const y = window.scrollY;
         const logo =
-          '<span class="logo" onclick="go(\'home\')"><span><i>Fairytale</i><small>NAILS SALON</small></span></span>';
+          '<a class="logo" href="#/" onclick="event.preventDefault();go(\'home\')" aria-label="Fairytale Nails, home"><img src="img/logo-light.png" alt="Fairytale Nails, nail art studio" width="448" height="168"></a>';
         const ct = DB.contact || {};
         const topbar = `<div class="topbar noprint"><span>${ct.address ? "📍 " + esc(ct.address) + " · " : ""}Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span>${ct.phone ? `<a href="tel:${esc(ct.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(ct.phone)}</a>` : ""}</div>`;
         const L = [
