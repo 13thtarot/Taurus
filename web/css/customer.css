@@ -961,3 +961,10 @@ input.bad, select.bad { border-color: var(--red); box-shadow: 0 0 0 3px color-mi
 .prof-m a:hover { background: var(--line); }
 .prof-m .prof-out { color: var(--red); }
 @media (max-width: 600px) { .prof-n { display: none; } }
+/* Roomier layout: wider booking summary, tabs on one line each, stacked booking buttons */
+.bk { grid-template-columns: minmax(0, 1fr) 380px; gap: 2rem; }
+.tabs { flex-wrap: wrap; }
+.tabs button { flex: 1 1 auto; white-space: nowrap; }
+.bknav { flex-direction: column-reverse; }
+.bknav .btn { width: 100%; }
+@media (max-width: 760px) { .bk { grid-template-columns: 1fr; } }
