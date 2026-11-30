@@ -1,5 +1,5 @@
 /*
- * Customer site redesign: soft spa style (green header and footer, script logo, Montserrat headings, Nunito Sans text).
+ * Customer site redesign: soft spa style (green header and footer, script logo, Nunito Sans throughout, script accents).
  * Loaded after customer.css, so it only restyles; every page, form and booking step keeps working as before.
  */
 :root {
@@ -8,7 +8,7 @@
   --brand-lt: #a9b89a;
   --on-brand: #fff;
   --cream-dk: #f0ebdc;
-  --font-h: Montserrat, "Nunito Sans", system-ui, sans-serif;
+  --font-h: "Nunito Sans", system-ui, sans-serif;
   --font-s: "Great Vibes", cursive;
 }
 @media (prefers-color-scheme: dark) {
@@ -16,7 +16,7 @@
 }
 :root[data-theme="dark"] { --brand: #44583a; --brand-dk: #2f3d27; --cream-dk: #24271e; }
 
-body { font-family: "Nunito Sans", system-ui, sans-serif; font-size: 15px; line-height: 1.6; }
+body { font-family: "Nunito Sans", system-ui, sans-serif; font-size: 15px; font-weight: 500; line-height: 1.6; }
 h1, h2, h3 { font-family: var(--font-h); font-weight: 800; color: var(--deep); letter-spacing: .005em; line-height: 1.2; }
 h3 { font-weight: 700; }
 .script { font-family: var(--font-s); font-weight: 400; text-transform: none; letter-spacing: 0; }
@@ -159,3 +159,45 @@ main > .sec:first-child { padding-top: 3rem; }
 .ab-facts b { display: block; font-family: var(--font-h); font-size: 1.3rem; color: var(--deep); }
 .ab-facts span { font-size: .8rem; color: var(--mute); }
 @media (max-width: 760px) { .hero.ab { padding: 4.5rem 1.2rem 7rem; } }
+
+/* ---------- Type and motion in the Dear Alice spirit ---------- */
+.h { font-weight: 900; letter-spacing: .01em; }
+.top nav a { font-weight: 700; font-size: .8rem; letter-spacing: .06em; }
+.btn { font-weight: 800; font-size: .8rem; letter-spacing: .06em; }
+.hero p, .lead, .sub { font-weight: 600; }
+.hero.ab .ab-q { font-weight: 800; }
+
+/* header slims down once you scroll */
+.top { transition: padding .4s ease-in-out, box-shadow .4s ease-in-out; }
+.top .logo img { transition: height .4s ease-in-out; }
+.top.scrolled { padding-top: .3rem; padding-bottom: .3rem; }
+.top.scrolled .logo img { height: 42px; }
+
+/* hero messages: cross-fade with a soft rise */
+.hslides { display: grid; }
+.hslide { grid-area: 1 / 1; opacity: 0; visibility: hidden; transform: translateY(14px); transition: opacity .9s ease, transform .9s ease, visibility 0s .9s; }
+.hslide.on { opacity: 1; visibility: visible; transform: none; transition: opacity .9s ease, transform .9s ease, visibility 0s; }
+.hslide h1, .hslide h2 { margin: 0; color: #fff; font-size: clamp(3rem, 7vw, 5.4rem); line-height: 1.05; font-weight: 400; text-shadow: 0 2px 16px rgba(0, 0, 0, .12); }
+.harr { position: absolute; top: 38%; width: 44px; height: 44px; border: 0; background: none; color: #fff; font-size: 2.6rem; line-height: 1; cursor: pointer; opacity: .75; transition: opacity .2s, transform .2s; }
+.harr:hover { opacity: 1; }
+.harr.prev { left: .5rem; } .harr.prev:hover { transform: translateX(-3px); }
+.harr.next { right: .5rem; } .harr.next:hover { transform: translateX(3px); }
+.hero .hin { position: static; }
+.hero .hslides, .hero .ctas { position: relative; z-index: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* leaves sway gently and drift slower than the page */
+  @keyframes ft-sway { 0%, 100% { rotate: 0deg; } 50% { rotate: 6deg; } }
+  .hero .leaf { translate: 0 var(--py, 0px); animation: ft-sway 7s ease-in-out infinite; transform-origin: 30% 80%; }
+  .hero .leaf:nth-of-type(2) { animation-duration: 9s; animation-delay: -2s; }
+  .hero .leaf:nth-of-type(3) { animation-duration: 8s; animation-delay: -4s; }
+  /* photos grow into place as they reach the middle of the screen */
+  .hm .photo, .svc .card, .strip figure { scale: var(--g, 1); transition: scale .15s linear; }
+  /* hover: photos zoom softly inside their frame */
+  .svc .card { overflow: hidden; }
+  .svc .card:hover img { filter: brightness(1.04); }
+}
+@media (max-width: 760px) {
+  .harr { display: none; }
+  .top.scrolled .logo img { height: 36px; }
+}

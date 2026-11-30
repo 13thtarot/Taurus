@@ -377,6 +377,14 @@
       const pic = (k, l, hi) =>
         `<picture><source srcset="img/${k}.webp" type="image/webp"><img src="${IMG[k]}" alt="${l} nail art" ${hi ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></picture>`;
       const fromPrice = (test) => { const L = SVA().filter((s) => test(s.g) && s.p > 0).map((s) => s.p); return L.length ? "from " + php(Math.min(...L)) : ""; };
+      // Home hero messages: arrows step through them; customer.motion.js also turns them every few seconds.
+      function heroGo(d) {
+        const L = [...document.querySelectorAll(".hslide")];
+        if (!L.length) return;
+        const i = L.findIndex((s) => s.classList.contains("on")), n = (i + d + L.length) % L.length;
+        L.forEach((s, k) => { s.classList.toggle("on", k === n); s.setAttribute("aria-hidden", k === n ? "false" : "true"); });
+        window.dispatchEvent(new Event("ft-hero"));
+      }
       const home = () => {
         const c = DB.contact || {};
         const svc = [
@@ -396,7 +404,11 @@
         if (c.email) info.push(["Email", `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`]);
         if (c.instagram) info.push(["Instagram", `<a href="https://www.instagram.com/${encodeURIComponent(c.instagram)}/" target="_blank" rel="noopener">@${esc(c.instagram)}</a>`]);
         if (c.facebook) info.push(["Facebook", `<a href="${esc(fbUrl(c.facebook))}" target="_blank" rel="noopener">Fairytale on Facebook</a>`]);
-        return `<section class="hero"><svg class="leaf" style="left:-40px;top:20px;width:260px;transform:rotate(-20deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-50px;top:90px;width:300px;transform:rotate(160deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:12%;bottom:90px;width:150px;transform:rotate(25deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><h1 class="script">#Nails with a little magic</h1><p>Gel care, soft-gel extensions and hand-crafted nail art, done slowly and beautifully in a cozy studio made for you.</p><div class="ctas"><button class="btn lt" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button><button class="btn ghost" onclick="go('services')">See services &amp; prices</button></div></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C240 120 480 0 720 40s480 70 720 10v60H0z"/></svg></section>
+        return `<section class="hero"><svg class="leaf" style="left:-40px;top:20px;width:260px;transform:rotate(-20deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-50px;top:90px;width:300px;transform:rotate(160deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:12%;bottom:90px;width:150px;transform:rotate(25deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><div class="hslides" aria-live="polite">${[
+          ["#Nails with a little magic", "Gel care, soft-gel extensions and hand-crafted nail art, done slowly and beautifully in a cozy studio made for you."],
+          ["Your little luxury", "Take a quiet hour for yourself. We take our time with every set, so you leave feeling cared for."],
+          ["Hand-made, just for you", "From clean classics to 3D florals and chrome, every design is painted and built by hand."],
+        ].map(([t, d], i) => `<div class="hslide${i ? "" : " on"}"${i ? ' aria-hidden="true"' : ""}><h${i ? 2 : 1} class="script">${t}</h${i ? 2 : 1}><p>${d}</p></div>`).join("")}</div><button class="harr prev" aria-label="Previous message" onclick="heroGo(-1)">‹</button><button class="harr next" aria-label="Next message" onclick="heroGo(1)">›</button><div class="ctas"><button class="btn lt" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button><button class="btn ghost" onclick="go('services')">See services &amp; prices</button></div></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C240 120 480 0 720 40s480 70 720 10v60H0z"/></svg></section>
 <section class="hm about"><div class="wrap"><div class="photo">${pic("florals", "Hand-painted 3D floral", true)}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. We take our time with every set, from clean, classic manicures to detailed nail art, so you leave feeling cared for and a little more like yourself.</p><p class="lead">Choose your services, pick a time that fits your day, and book your slot online in a few taps.</p><button class="btn" onclick="go('about')">Read more</button></div></div></section>
 <section class="hm svc"><div class="wrap"><h2 class="h center">Our services</h2><p class="sub center">From everyday care to statement nail art. See every service and price on the full menu.</p><div class="grid">${svc
           .map(([k, t, d, g, test]) => `<button class="card" onclick="svJump('${g}')">${pic(k, t)}<div><h3>${esc(t)}</h3><p>${d}</p>${fromPrice(test) ? `<b class="from">${fromPrice(test)}</b>` : ""}<span class="more">View prices →</span></div></button>`)
