@@ -43,6 +43,7 @@ const MSG = {
   BALANCE_DUE: "Collect the remaining balance before marking this as completed.",
   ALREADY_REVIEWED: "This request was already handled.",
   REASON_REQUIRED: "Please give a reason.",
+  REFERENCE_REQUIRED: "Enter the reference number from your GCash or Maya receipt.",
   NOT_FOUND: "We couldn't find that booking on your account. Please refresh the page and try again.",
   NOT_RESCHEDULABLE: "This appointment can no longer be rescheduled.",
   BASE_SERVICE_REQUIRED: "Nail art and add-ons are done on top of another service. Please add a manicure, pedicure, gel or extension service.",

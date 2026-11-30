@@ -7,7 +7,7 @@ const OK_TYPES = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/;
 export const RECEIPT_MAX_MB = 10;
 
 /** Customer: upload the receipt image, then attach it to the held appointment (stops the 5-minute clock). */
-export async function submitReceipt(appointmentId, file, option, method) {
+export async function submitReceipt(appointmentId, file, option, method, ref) {
   if (!file) throw new Error("Choose a photo or screenshot of your receipt.");
   if (!OK_TYPES.test(file.type)) throw new Error("The receipt must be a JPG, PNG or WEBP image, or a PDF.");
   if (file.size > RECEIPT_MAX_MB * 1024 * 1024) throw new Error(`The receipt must be ${RECEIPT_MAX_MB} MB or smaller.`);
@@ -21,7 +21,7 @@ export async function submitReceipt(appointmentId, file, option, method) {
     throw new Error(/mime|type/i.test(m) ? "The receipt must be a JPG, PNG or WEBP image, or a PDF."
       : /size|large/i.test(m) ? `The receipt must be ${RECEIPT_MAX_MB} MB or smaller.` : "The receipt could not be uploaded. Please try again.");
   }
-  return must(await sb.rpc("submit_payment_receipt", { p_appt: appointmentId, p_option: option, p_method: method, p_path: path }));
+  return must(await sb.rpc("submit_payment_receipt", { p_appt: appointmentId, p_option: option, p_method: method, p_path: path, p_ref: ref || "" }));
 }
 
 /** Short-lived link to view a receipt (customer: own receipts; staff: all). */
@@ -34,7 +34,7 @@ export async function receiptUrl(path, seconds = 600) {
 /** Staff: receipts waiting to be checked, oldest first. */
 export async function pendingReceipts() {
   const rows = must(await sb.from("payments")
-    .select("id, amount, method, pay_option, receipt_path, created_at, appointments(id, code, customer_name, customer_phone, customer_email, start_at, status, est_subtotal, appointment_items(name))")
+    .select("id, amount, method, pay_option, receipt_path, reference_no, created_at, appointments(id, code, customer_name, customer_phone, customer_email, start_at, status, est_subtotal, appointment_items(name))")
     .eq("provider", "manual").eq("status", "pending").not("receipt_path", "is", null)
     .order("created_at"));
   return rows.filter((r) => r.appointments && r.appointments.status === "held");
@@ -45,14 +45,21 @@ export const reviewPayment = (paymentId, approve, reason = "") =>
   sb.rpc("staff_review_payment", { p_payment: paymentId, p_approve: approve, p_reason: reason }).then(must);
 
 /** Owner: upload the payment QR code (public, shown on the booking page) and save it in the settings. */
-export async function savePaymentQr(file) {
+/** Staff: other payments that used the same reference number (a receipt sent twice, or reused). */
+export async function sameReference(ref, exceptId) {
+  if (!ref) return [];
+  return must(await sb.from("payments").select("id, status, appointments(code, customer_name)").eq("reference_no", ref).neq("id", exceptId).limit(5));
+}
+
+/** Owner: upload the GCash ("gcash") or Maya ("maya") payment QR code, shown on the payment page. */
+export async function savePaymentQr(file, which = "gcash") {
   if (!file || !/^image\//.test(file.type)) throw new Error("Choose an image of your QR code.");
   if (file.size > 5 * 1024 * 1024) throw new Error("The QR image must be under 5 MB.");
   const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
-  const path = `payment/qr-${crypto.randomUUID()}.${ext}`;
+  const path = `payment/qr-${which === "maya" ? "maya-" : ""}${crypto.randomUUID()}.${ext}`;
   const up = await sb.storage.from("salon-gallery").upload(path, file, { contentType: file.type, upsert: false });
   if (up.error) throw up.error;
-  return must(await sb.from("business_settings").update({ pay_qr_path: path }).eq("id", true).select().single());
+  return must(await sb.from("business_settings").update(which === "maya" ? { pay_maya_qr_path: path } : { pay_qr_path: path }).eq("id", true).select().single());
 }
 export const qrUrl = (path) => (path ? sb.storage.from("salon-gallery").getPublicUrl(path).data.publicUrl : "");
 

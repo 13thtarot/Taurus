@@ -402,7 +402,7 @@ ${fld("sv_n", "Service name", "text", v.n)}<label>Group</label><select id="sv_g"
 <div class="g2" style="grid-template-columns:1fr 1fr;margin-top:.6rem">${inp("py_gn", "GCash account name", p.gcashName, "e.g. Fairytale Nails Salon", 'maxlength="60"')}${inp("py_gu", "GCash number", p.gcashNumber, "09XXXXXXXXX", 'maxlength="13" inputmode="numeric"')}${inp("py_mn", "Maya account name", p.mayaName, "Leave blank if you don't use Maya", 'maxlength="60"')}${inp("py_mu", "Maya number", p.mayaNumber, "09XXXXXXXXX", 'maxlength="13" inputmode="numeric"')}</div>
 ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are checked within 30 minutes during opening hours.", 'maxlength="200"')}
 <p><button class="btn sm" onclick="savePay()">Save payment details</button></p>
-<label>Payment QR code (optional)</label><div class="row" style="justify-content:flex-start;align-items:center;gap:1rem">${p.qrUrl ? `<img src="${esc(p.qrUrl)}" alt="Payment QR code" style="width:110px;height:110px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">` : '<small class="mute">No QR code uploaded yet.</small>'}<input type="file" accept="image/*" style="width:auto" onchange="qrUp(this)"></div></div>`;
+<label>Payment QR codes (optional)</label><small class="mute">Customers pick GCash or Maya first, then see that QR. If you only add one, it is shown for both.</small><div class="g2" style="grid-template-columns:1fr 1fr;margin-top:.5rem">${[["gcash", "GCash QR", p.qrUrl], ["maya", "Maya QR", p.mayaQrUrl]].map(([k, l, u]) => `<div><b style="font-size:.9rem">${l}</b><div class="row" style="justify-content:flex-start;align-items:center;gap:1rem;margin-top:.3rem">${u ? `<img src="${esc(u)}" alt="${l}" style="width:110px;height:110px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">` : '<small class="mute">Not uploaded yet.</small>'}<input type="file" accept="image/*" style="width:auto" onchange="qrUp(this,'${k}')"></div></div>`).join("")}</div></div>`;
       };
       // Salon contact & location (TC-15, TC-21): shown in the customer site's footer, About page and after a receipt is sent.
       const contactCard = () => {
@@ -437,10 +437,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         } catch (e) { fail(e); }
         render();
       }
-      async function qrUp(el) {
+      async function qrUp(el, which) {
         const file = el.files && el.files[0];
         if (!file) return;
-        try { await FN.savePaymentQr(file); await loadCatalogData(); toast("QR code saved."); }
+        try { await FN.savePaymentQr(file, which); await loadCatalogData(); toast((which === "maya" ? "Maya" : "GCash") + " QR code saved."); }
         catch (e) { fail(e); }
         render();
       }
