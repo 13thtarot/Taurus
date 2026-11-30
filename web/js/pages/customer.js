@@ -416,8 +416,9 @@
               `<div><b>0${i + 1}</b><h3>${s[0]}</h3><p>${s[1]}</p></div>`,
           )
           .join("")}</div></section>`);
+      // Page width: sign-in style forms stay narrow; content pages use more of the screen.
       const W = (x, w = 680) =>
-        `<section class="sec"><div class="wrap" style="max-width:${w}px">${x}</div></section>`;
+        `<section class="sec"><div class="wrap" style="max-width:${w >= 600 ? Math.round(w * 1.4) : w}px">${x}</div></section>`;
       /* ---------- forgot password: email a reset link, then choose a new password ---------- */
       let FG = {}, RS = null; // FG: { sent, err, busy }  RS: "reset" | "expired" | "done"
       const forgot = () =>
@@ -739,8 +740,8 @@ ${fams.map(([name, test, blurb]) => {
             + `<div class="card" style="margin-top:.8rem"><p style="margin:0">After you confirm, we hold your slot for <b>${DB.hold} minutes</b> while you send the payment and upload your receipt. Your booking is confirmed once the salon has checked your payment.</p></div>${B.err ? `<div class="msg">${B.err}</div>` : ""}<p class="mute">${dn ? "The down payment is deducted from your final bill and may be forfeited if you cancel." : "Your payment is deducted from your final bill and may be forfeited if you cancel."}</p>`;
         }
         // Back / Continue sit under the floating "Your booking" card, so they stay in view while you scroll the list.
-        const nav = `<p class="bknav">${B.step ? '<button class="btn w" onclick="B.step--;render();scrollTo(0,0)">Back</button>' : ""}${!cont ? "" : k === "review" ? '<button class="btn" onclick="det()">Continue</button>' : k === "confirm" ? `<button class="btn" ${B.busy ? "disabled" : ""} onclick="askSubmit()">${B.busy ? "Please wait..." : "Confirm & continue to payment"}</button>` : `<button class="btn" ${ok ? "" : "disabled"} onclick="B.step++;render();scrollTo(0,0)">Continue</button>`}</p>`;
-        return `<section class="sec"><div class="wrap" style="max-width:980px"><h2>Book an appointment</h2>${prog}<div class="bk"><div>${h}</div><div class="bkside">${bsum()}${nav}</div></div></div></section>`;
+        const nav = `<p class="bknav">${B.step ? '<button class="btn w" onclick="B.step--;render();scrollTo(0,0)">Back</button>' : ""}${!cont ? "" : k === "review" ? '<button class="btn" onclick="det()">Continue</button>' : k === "confirm" ? `<button class="btn" ${B.busy ? "disabled" : ""} onclick="askSubmit()">${B.busy ? "Please wait..." : "Continue to payment"}</button>` : `<button class="btn" ${ok ? "" : "disabled"} onclick="B.step++;render();scrollTo(0,0)">Continue</button>`}</p>`;
+        return `<section class="sec"><div class="wrap" style="max-width:1240px"><h2>Book an appointment</h2>${prog}<div class="bk"><div>${h}</div><div class="bkside">${bsum()}${nav}</div></div></div></section>`;
       }
       function det() {
         const val = (id, cur) => { const el = $("#" + id); return (el ? el.value : cur || "").trim(); };
