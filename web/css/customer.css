@@ -968,3 +968,60 @@ input.bad, select.bad { border-color: var(--red); box-shadow: 0 0 0 3px color-mi
 .bknav { flex-direction: column-reverse; }
 .bknav .btn { width: 100%; }
 @media (max-width: 760px) { .bk { grid-template-columns: 1fr; } }
+
+/* ================= Mobile: clean, compact layout ================= */
+.mnav, .top nav a.mo { display: none; }
+@media (max-width: 760px) {
+  /* one-row header: logo · Book · bell · profile · ☰ ; links open from ☰ */
+  .top { flex-wrap: wrap; gap: .45rem; padding: .55rem 1rem; }
+  .top .logo { margin-right: auto; }
+  .top nav { order: 10; display: none; width: 100%; flex-direction: column; gap: 0; margin: .3rem 0 0; padding-top: .2rem; border-top: 1px solid var(--line); }
+  .top.open nav { display: flex; }
+  .top nav a, .top nav a.mo { display: block; padding: .75rem .2rem; border-bottom: 1px solid var(--line); }
+  .top nav a.on { color: var(--red); border-bottom-color: var(--line); }
+  .top nav a:last-child { border-bottom: 0; }
+  .top .guestb, .hide-sm { display: none; }
+  .top .bookb { padding: .5rem .9rem; font-size: .88rem; }
+  .bell { padding: .35rem .5rem; }
+  .mnav { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--ink); font-size: 1.15rem; cursor: pointer; }
+  .top.open .mnav { background: var(--card); }
+  /* pages: comfortable side padding, smaller headings */
+  .sec { padding: 1.4rem 1rem 2rem; }
+  h2 { font-size: 1.55rem; }
+  .card { padding: .95rem; }
+  /* tabs scroll sideways instead of wrapping onto several rows */
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: 0 0 auto; padding: .6rem .9rem; }
+  /* booking: Back / Continue pinned to the bottom of the screen */
+  .bknav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; margin: 0; flex-direction: row; gap: .6rem;
+    padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom, 0px)); background: var(--bg); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(0,0,0,.25); }
+  .bknav .btn { width: auto; flex: 1; }
+  .bknav .btn.w { flex: 0 0 auto; }
+  .bk { padding-bottom: 4.5rem; gap: 1rem; }
+  .stepper small { font-size: .62rem; }
+  /* appointment cards: smaller date box, buttons wrap neatly */
+  .card.appt { gap: .7rem; }
+  .card.appt .dbox { min-width: 3.2rem; }
+  .card.appt .row { flex-wrap: wrap; gap: .3rem .6rem; }
+  .sortbar { flex-wrap: wrap; gap: .4rem; }
+  /* payment */
+  .payto { flex-direction: column; align-items: stretch; }
+  .payqrw img, .payqr { max-width: 220px; margin: 0 auto; display: block; }
+  .paynum { font-size: 1.05rem; }
+  .ntc { bottom: 5.2rem; }
+  .foot { padding: 1.4rem 1rem; }
+}
+@media (max-width: 760px) {
+  .top .tabs, .tabs[style] { flex-wrap: nowrap !important; }
+  .top .logo small { display: none; }
+  .top .logo i { font-size: 1.15rem; }
+  .prof-b { padding: .2rem; gap: 0; border: 0; }
+  .prof-b > span[aria-hidden] { display: none; }
+  .top { gap: .35rem; }
+}
+@media (max-width: 760px) { .bk .tabs, .tabs { flex-wrap: nowrap !important; } }
+@media (max-width: 760px) {
+  .bk { grid-template-columns: minmax(0, 1fr) !important; }
+  .bk > div { min-width: 0; }
+}
