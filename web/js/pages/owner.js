@@ -174,7 +174,7 @@
         OW = 0,
         B = { step: 0 },
         tab = GR[0],
-        F = { q: "", s: "", k: "time", c: "" },
+        F = { q: "", s: "", k: "time", c: "", cs: "az" },
         PD = 30,
         RG = null,
         CM = { t: 1, f: "", e: "" };
@@ -472,8 +472,8 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       const DW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       function oteam() {
-        return `<div class="row"><h3 style="margin:0">Receptionist-manager accounts</h3><button class="btn sm" onclick="acc('')">+ Add staff account</button></div><div class="card" style="margin:.6rem 0 1.4rem"><div class="tbl"><table><tr><th>Name</th><th>Email</th><th>Status</th><th></th></tr>${DB.staff.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.user)}</td><td>${s.on ? "Active" : "Inactive"}</td><td><button class="btn sm w" onclick="acc('${s.id}')">Edit name</button> <button class="btn sm w" onclick="staffActive('${s.id}',${s.on ? "false" : "true"})">${s.on ? "Deactivate" : "Activate"}</button></td></tr>`).join("") || '<tr><td colspan="4">No staff accounts yet.</td></tr>'}</table></div></div>
-<div class="row"><h3 style="margin:0">Nail technicians</h3><button class="btn sm" onclick="addTech()">+ Add technician</button></div><p class="mute">Technicians are records only. They do not have logins; receptionists assign them to appointments.</p><div class="card"><div class="tbl"><table><tr><th>Name</th><th>Specialty</th><th>Weekly day off</th><th>Commission %</th><th>Status</th></tr>${TE.map((t) => `<tr style="${t.on === false ? "opacity:.55" : ""}"><td><input value="${esc(t.n)}" onchange="techSet(${t.id},'n',this.value)"></td><td><input value="${esc(t.sp)}" onchange="techSet(${t.id},'sp',this.value)"></td><td><select onchange="techSet(${t.id},'off',this.value)"><option value="" ${t.off == null ? "selected" : ""}>None</option>${DW.map((d, i) => `<option value="${i}" ${t.off === i ? "selected" : ""}>${d}</option>`).join("")}</select></td><td><input type="number" min="0" max="100" step="1" style="width:90px" value="${Math.round((t.rate ?? 0.3) * 100)}" onchange="techSet(${t.id},'rate',this.value)"></td><td><button class="btn sm w" onclick="techSet(${t.id},'on',${t.on === false ? "true" : "false"})">${t.on === false ? "Activate" : "Deactivate"}</button></td></tr>`).join("")}</table></div><small>Commission is saved on each sale at the time it is made, so changing a rate never alters past reports.</small></div>`;
+        return `<div class="row"><h3 style="margin:0">Receptionist-manager accounts</h3><button class="btn sm" onclick="acc('')">+ Add staff account</button></div><div class="card" style="margin:.6rem 0 1.4rem"><div class="tbl"><table><tr><th>Name</th><th>Email</th><th>Status</th><th></th></tr>${DB.staff.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.user)}</td><td>${s.on ? "Active" : "Inactive"}</td><td><button class="btn sm w" onclick="acc('${s.id}')">Edit name</button> <button class="btn sm w" onclick="askStaffActive('${s.id}',${s.on ? "false" : "true"})">${s.on ? "Deactivate" : "Activate"}</button></td></tr>`).join("") || '<tr><td colspan="4">No staff accounts yet.</td></tr>'}</table></div></div>
+<div class="row"><h3 style="margin:0">Nail technicians</h3><button class="btn sm" onclick="addTech()">+ Add technician</button></div><p class="mute">Technicians are records only. They do not have logins; receptionists assign them to appointments.</p><div class="card"><div class="tbl"><table><tr><th>Name</th><th>Specialty</th><th>Weekly day off</th><th>Commission %</th><th>Status</th><th></th></tr>${TE.map((t) => `<tr style="${t.on === false ? "opacity:.55" : ""}"><td><input value="${esc(t.n)}" onchange="techSet(${t.id},'n',this.value)"></td><td><input value="${esc(t.sp)}" onchange="techSet(${t.id},'sp',this.value)"></td><td><select onchange="techSet(${t.id},'off',this.value)"><option value="" ${t.off == null ? "selected" : ""}>None</option>${DW.map((d, i) => `<option value="${i}" ${t.off === i ? "selected" : ""}>${d}</option>`).join("")}</select></td><td><input type="number" min="0" max="100" step="1" style="width:90px" value="${Math.round((t.rate ?? 0.3) * 100)}" onchange="techSet(${t.id},'rate',this.value)"></td><td><button class="btn sm w" onclick="askTechActive(${t.id})">${t.on === false ? "Activate" : "Deactivate"}</button></td><td><button class="btn sm w" onclick="askTechDelete(${t.id})">Delete</button></td></tr>`).join("") || '<tr><td colspan="6" class="empty">No technicians yet.</td></tr>'}</table></div><small>Commission is saved on each sale at the time it is made, so changing a rate never alters past reports.</small></div>`;
       }
       async function techSet(id, f, v) {
         const t = TE.find((x) => x.id === id), old = { ...t };
@@ -487,8 +487,44 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         } catch (e) { Object.assign(t, old); fail(e); }
         render();
       }
-      async function addTech() {
-        try { await FN.insertTechnician({ name: "New technician", specialty: "", day_off: null }); await loadCatalogData(); } catch (e) { fail(e); }
+      // TC 8 / 9: a form first, with name and specialty required.
+      function addTech() {
+        modal(`<h3>Add technician</h3><label for="nt_n">Name</label><input id="nt_n" maxlength="60" placeholder="e.g. Ana"><small class="fhint" id="nt_n_h"></small><label for="nt_s">Specialty</label><input id="nt_s" maxlength="60" placeholder="e.g. Nail art, Gel & extensions, Pedicure & spa"><small class="fhint" id="nt_s_h">Customers see this, and it is used to recommend technicians.</small><div class="two-col" style="display:grid;grid-template-columns:1fr 1fr;gap:0 .8rem"><div><label for="nt_o">Weekly day off</label><select id="nt_o"><option value="">None</option>${DW.map((d, i) => `<option value="${i}">${d}</option>`).join("")}</select></div><div><label for="nt_r">Commission %</label><input id="nt_r" type="number" min="0" max="100" step="1" value="30"></div></div><div id="ae"></div>${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveTech()">Add technician</button>')}`);
+        $("#nt_n").focus();
+      }
+      async function saveTech() {
+        const n = $("#nt_n").value.trim().replace(/\s+/g, " "), sp = $("#nt_s").value.trim().replace(/\s+/g, " "), r = +$("#nt_r").value;
+        const bad = (id, m) => { $("#" + id + "_h").textContent = m; $("#" + id + "_h").style.color = "var(--red)"; $("#" + id).focus(); };
+        $("#nt_n_h").textContent = "";
+        if (n.length < 2) return bad("nt_n", "Enter the technician's name (at least 2 letters).");
+        if (sp.length < 3) return bad("nt_s", "Enter the specialty, e.g. Nail art. It is required.");
+        if (!(r >= 0 && r <= 100)) return ($("#ae").innerHTML = '<div class="msg">Commission must be between 0 and 100.</div>');
+        try {
+          await FN.insertTechnician({ name: n, specialty: sp, day_off: $("#nt_o").value === "" ? null : +$("#nt_o").value, commission_rate: r / 100 });
+          await loadCatalogData(); modal(); toast(n + " was added."); render();
+        } catch (e) { $("#ae").innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
+      }
+      // TC 7: activating / deactivating asks first; Cancel leaves everything as it was.
+      function askTechActive(id) {
+        const t = TE.find((x) => x.id === id), off = t.on !== false;
+        modal(`<h3>${off ? "Deactivate" : "Activate"} ${esc(t.n)}?</h3><p class="mute">${off ? "They will no longer appear for customers or in new bookings. Their past bookings and sales stay in the records." : "They will appear again for customers and in new bookings."}</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="modal();techSet(${id},'on',${off ? "false" : "true"})">${off ? "Deactivate" : "Activate"}</button>`)}`);
+      }
+      function askStaffActive(id, on) {
+        const s = DB.staff.find((x) => x.id === id);
+        modal(`<h3>${on ? "Activate" : "Deactivate"} ${esc(s ? s.name : "this staff account")}?</h3><p class="mute">${on ? "They will be able to sign in to the staff portal again." : "They will no longer be able to sign in to the staff portal. You can activate them again later."}</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="modal();staffActive('${id}',${on})">${on ? "Activate" : "Deactivate"}</button>`)}`);
+      }
+      // TC 13: delete a technician added by mistake (only if they were never used in a booking or sale).
+      function askTechDelete(id) {
+        const t = TE.find((x) => x.id === id);
+        modal(`<h3>Delete ${esc(t.n)}?</h3><p>Are you sure you want to delete this technician? This can't be undone.</p><p class="mute">Use this for a technician added by mistake. If they already have bookings or sales, deactivate them instead so the records stay complete.</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="techDelete(${id})">Delete technician</button>`)}`);
+      }
+      async function techDelete(id) {
+        const t = TE.find((x) => x.id === id);
+        try { await FN.deleteTechnician(id); await loadCatalogData(); modal(); toast((t ? t.n : "Technician") + " was deleted."); }
+        catch (e) {
+          const m = String(e.message || "");
+          modal(`<h3>Could not delete</h3><p>${/IN_USE/.test(m) ? esc(t ? t.n : "This technician") + " already has bookings or sales in the records, so they can't be deleted. Deactivate them instead." : /NOT_DELETED/.test(m) ? "The technician could not be deleted. Deactivate them instead." : esc(m)}</p>${MF('<button class="btn" onclick="modal()">OK</button>')}`);
+        }
         render();
       }
       function acc(id) {
@@ -632,17 +668,17 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )
           .join(
             "",
-          )}</table></div>${L.length > 200 ? "<small>Showing the latest 200.</small>" : ""}</div>`;
+          )}${L.length ? "" : `<tr><td colspan="7" class="empty">${q ? `No appointments match “${esc(F.q)}”${F.s ? " with this status" : ""}. <a class="pr" style="cursor:pointer" onclick="F.q='';render()">Clear the search</a>` : F.s === "attn" ? "No unfinished bookings. Everything from past days has been completed or closed." : F.s ? `No ${esc(LB[F.s] || F.s).toLowerCase()} appointments.` : "No appointments yet."}${F.s ? ` <a class="pr" style="cursor:pointer" onclick="F.s='';render()">Show all statuses</a>` : ""}</td></tr>`}</table></div>${L.length > 200 ? "<small>Showing the latest 200.</small>" : ""}</div>`;
       }
       function otx() {
         const L = DB.appts
           .filter((a) => a.total != null && (["completed", "refunded", "voided"].includes(a.status) || ["paid", "partially_refunded", "refunded"].includes(a.saleStatus)))
-          .sort((a, b) => key(b).localeCompare(key(a)))
+          .sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)) || key(b).localeCompare(key(a))) // newest payment first
           .slice(0, 300);
         const pend = REF.length
           ? `<div class="card" style="margin-bottom:1rem;border-color:var(--red)"><b>Refunds waiting for you</b><div class="tbl"><table><tr><th>Requested</th><th>Reason</th><th>Amount</th><th>Status</th><th></th></tr>${REF.map((r) => `<tr><td>${new Date(r.created_at).toLocaleDateString()}</td><td>${esc(r.reason)}</td><td>${php(r.amount)}</td><td>${esc(r.status)}</td><td>${r.status === "requested" || r.status === "failed" ? `<button class="btn sm" onclick="apprRef('${r.id}')">${r.status === "failed" ? "Retry" : "Approve"}</button>` : ""}</td></tr>`).join("")}</table></div></div>`
           : "";
-        return `${pend}<div class="card"><div class="tbl"><table><tr><th>Date</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th><th></th></tr>${L.map((a) => `<tr><td>${a.date}</td><td>${esc(a.rno || a.code)}</td><td>${esc(a.name)}</td><td>${esc(a.method || "-")}</td><td>${php(a.total)}</td><td>${esc(a.by || "-")}</td><td>${pill(a.status)}</td><td>${a.status === "completed" ? `<button class="btn sm w" onclick="refundDlg('${a.id}')">Refund</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="8">No transactions yet.</td></tr>'}</table></div><small>Latest 300 transactions. Deposits and balances are separate payments; refunds need your approval.</small></div>`;
+        return `${pend}<div class="card"><div class="tbl"><table><tr><th>Paid</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th><th></th></tr>${L.map((a) => `<tr><td>${a.paidAt ? new Date(a.paidAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : a.date}</td><td>${esc(a.rno || a.code)}</td><td>${esc(a.name)}</td><td>${esc(a.method || "-")}</td><td>${php(a.total)}</td><td>${esc(a.by || "-")}</td><td>${pill(a.status)}</td><td>${a.status === "completed" ? `<button class="btn sm w" onclick="refundDlg('${a.id}')">Refund</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="8">No transactions yet.</td></tr>'}</table></div><small>Newest first, latest 300 transactions. Deposits and balances are separate payments; refunds need your approval.</small></div>`;
       }
       function refundDlg(id) {
         const a = DB.appts.find((x) => x.id === id),
@@ -687,11 +723,14 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )
             c.x = a.date;
         });
+        // One consistent order, chosen by the owner (default: name A-Z, ignoring upper / lower case).
+        const byName = (a, b) => a.n.trim().localeCompare(b.n.trim(), "en", { sensitivity: "base" }),
+          SORTC = { az: ["Name (A-Z)", byName], za: ["Name (Z-A)", (a, b) => byName(b, a)], last: ["Last visit (newest first)", (a, b) => String(b.l).localeCompare(String(a.l)) || byName(a, b)], next: ["Next visit (soonest first)", (a, b) => (a.x || "9999").localeCompare(b.x || "9999") || byName(a, b)] };
         const q = F.c.toLowerCase(),
           L = Object.values(m)
             .filter((c) => (c.n + c.p).toLowerCase().includes(q))
-            .sort((a, b) => a.n.localeCompare(b.n));
-        return `<input style="max-width:280px;margin-bottom:.8rem" placeholder="Search name or phone" value="${esc(F.c)}" onchange="F.c=this.value;render()"><div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Most availed</th><th>Last</th><th>Next</th></tr>${L.map(
+            .sort((SORTC[F.cs] || SORTC.az)[1]);
+        return `<div class="row" style="justify-content:flex-start;gap:.6rem;margin-bottom:.8rem"><input style="max-width:280px" placeholder="Search name or phone" value="${esc(F.c)}" onchange="F.c=this.value;render()"><label for="cs" style="margin:0">Sort by</label><select id="cs" style="width:auto" onchange="F.cs=this.value;render()">${Object.entries(SORTC).map(([k, [l]]) => `<option value="${k}" ${F.cs === k ? "selected" : ""}>${l}</option>`).join("")}</select><small class="mute">${L.length} customer${L.length === 1 ? "" : "s"}</small></div><div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Most availed</th><th>Last</th><th>Next</th></tr>${L.length ? "" : `<tr><td colspan="5" class="empty">${q ? `No customers match “${esc(F.c)}”. <a class="pr" style="cursor:pointer" onclick="F.c='';render()">Clear the search</a>` : "No customers yet."}</td></tr>`}${L.map(
           (c) =>
             `<tr><td><b>${esc(c.n)}</b></td><td>${esc(c.p)}</td><td>${
               Object.entries(c.s)
@@ -797,6 +836,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           price: lo, sub: sale ? +sale.subtotal : undefined, total: sale ? +sale.total : undefined,
           status: r.status === "held" ? "pending" : r.status, staff: r.technician_id || 0, station: r.station_id || 0,
           lines, rno: sale ? sale.receipt_no : "", saleId: sale ? sale.id : null, saleStatus: sale ? sale.status : "",
+          paidAt: sale ? sale.paid_at || sale.created_at || "" : "",
           method: [...new Set(paid.map((x) => x.method))].join(", "), by: sale && names[sale.created_by] ? names[sale.created_by] : "",
           pays: r.payments || [], hist: [], walkin: r.is_walkin,
         };

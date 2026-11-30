@@ -546,3 +546,5 @@
 .dsec { margin: 0 0 1.6rem; }
 .dsec-h { align-items: center; margin-bottom: .6rem; }
 .dsec-h h3 { margin: 0; }
+/* Tables: message row when nothing matches */
+td.empty { text-align: center; padding: 1.4rem .8rem; color: var(--mute, #999); }

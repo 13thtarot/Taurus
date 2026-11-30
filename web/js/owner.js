@@ -31,6 +31,12 @@ export const upsertCategory = (c) => sb.from("service_categories").upsert(c).sel
 // ---- technicians & stations
 export const updateTechnician = (id, patch) => sb.from("technicians").update(patch).eq("id", id).then(must);
 export const insertTechnician = (t) => sb.from("technicians").insert(t).select().single().then(must);
+/** Deletes a technician added by mistake. Technicians already used in bookings or sales can't be deleted (deactivate them instead). */
+export async function deleteTechnician(id) {
+  const { data, error } = await sb.from("technicians").delete().eq("id", id).select("id");
+  if (error) throw new Error(error.code === "23503" || /foreign key|violates/i.test(error.message || "") ? "IN_USE" : error.message);
+  if (!data || !data.length) throw new Error("NOT_DELETED");
+}
 export const upsertStation = (s) => sb.from("stations").upsert(s).select().single().then(must);
 
 // ---- staff accounts (database functions, owner-only; no service-role key involved)
