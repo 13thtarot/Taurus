@@ -127,7 +127,7 @@ async function viewC(id,name){
 let LN=[];
 function lineRow(l,i){
   const sv=DB.SV.find(s=>s.id===+l.service_id),rng=sv&&sv.px>sv.p;
-  return `<div class="row" style="margin:.3rem 0"><select onchange="LN[${i}].service_id=this.value;LN[${i}].unit_price='';invDraw()">${opts(DB.SV,l.service_id,"Service…")}</select><select onchange="LN[${i}].technician_id=this.value">${opts(DB.TE,l.technician_id,"Technician…")}</select>${rng?`<input type="number" style="width:7rem" min="${sv.p}" max="${sv.px}" placeholder="${sv.p}–${sv.px}" value="${l.unit_price||""}" onchange="LN[${i}].unit_price=this.value">`:""}<button class="btn w" onclick="LN.splice(${i},1);invDraw()">✕</button></div>`;
+  return `<div class="row" style="margin:.3rem 0"><select onchange="LN[${i}].service_id=this.value;LN[${i}].unit_price='';invDraw()">${opts(DB.SV,l.service_id,"Service…")}</select><select onchange="LN[${i}].technician_id=this.value">${opts(DB.TE,l.technician_id,"Technician…")}</select>${rng?`<input type="number" style="width:7rem" min="${sv.p}" max="${sv.px}" placeholder="${sv.p}–${sv.px}" value="${l.unit_price||""}" onchange="LN[${i}].unit_price=this.value">`:""}<button class="btn w" onclick="LN.splice(${i},1);invDraw()" aria-label="Remove line">${ic("x")}</button></div>`;
 }
 let INV=null;
 function invDraw(){
@@ -178,7 +178,7 @@ function render(){
   if(!ST){$("#app").innerHTML=plHTML();return}
   const logo='<span class="logo" onclick="go(\'dash\')"><span class="lg">f</span><span><i>fairytale</i><small>NAILS SALON</small></span></span>',
   nm=esc(ST.name),pg=(PG[P]||dash)();
-  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">☰ Menu</button><small style="margin:1rem 0 .4rem;letter-spacing:.12em">STAFF PORTAL</small>${NAV.map(([k,l])=>`<div class="nv ${P===k?"on":""}" onclick="go('${k}')">${l}${navCount(k)}</div>`).join("")}<div class="me"><span class="av">${nm.split(" ").map(x=>x[0]).join("").slice(0,2)}</span><span><b>${nm}</b><br><small>Staff</small><br><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${NAV.find(x=>x[0]===P)[1]}</span><br><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
+  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small style="margin:1rem 0 .4rem;letter-spacing:.12em">STAFF PORTAL</small>${NAV.map(([k,l])=>`<div class="nv ${P===k?"on":""}" onclick="go('${k}')">${l}${navCount(k)}</div>`).join("")}<div class="me"><span class="av">${nm.split(" ").map(x=>x[0]).join("").slice(0,2)}</span><span><b>${nm}</b><br><small>Staff</small><br><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${NAV.find(x=>x[0]===P)[1]}</span><br><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
 }
 async function boot(){
   $("#app").innerHTML="";

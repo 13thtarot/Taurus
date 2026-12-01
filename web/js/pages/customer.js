@@ -365,10 +365,10 @@
       // Home-page collage keeps using the bundled photos directly.
       let phN = 0; // the first hero photos are the largest thing on screen: load them first, as small WebP files
       const ph = (k, l, c) =>
-        `<div class="ph ${c}"><picture><source srcset="img/${k}.webp" type="image/webp"><img src="${IMG[k]}" alt="${l} nail art" width="271" height="${c === "t1" ? 320 : 230}" ${phN++ < 2 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></picture><span>▣ ${l}</span></div>`;
+        `<div class="ph ${c}"><picture><source srcset="img/${k}.webp" type="image/webp"><img src="${IMG[k]}" alt="${l} nail art" width="271" height="${c === "t1" ? 320 : 230}" ${phN++ < 2 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></picture><span>${ic("camera")} ${l}</span></div>`;
       const TILE = ["a", "b", "a", "b", "c", "c", "c"]; // staggered tile shapes; any photo is cropped to fit its tile
       const galTile = (g, i) =>
-        `<div class="ph ${TILE[i % TILE.length]}"><img src="${esc(g.url)}" alt="${esc(g.title)} nail art" loading="lazy" style="object-position:center ${g.focus || "center"}"><span>▣ ${esc(g.title)}</span></div>`;
+        `<div class="ph ${TILE[i % TILE.length]}"><img src="${esc(g.url)}" alt="${esc(g.title)} nail art" loading="lazy" style="object-position:center ${g.focus || "center"}"><span>${ic("camera")} ${esc(g.title)}</span></div>`;
       // The home page already shows four photos up top, so its gallery strip skips those (TC-21).
       const HERO = ["florals", "lace", "dark", "emerald"].map((k) => IMG[k]);
       const galTiles = (home) => {
@@ -384,12 +384,18 @@
       const fbUrl = (f) => (/^https?:\/\//i.test(f) ? f : "https://www.facebook.com/" + String(f).replace(/^@/, ""));
       function contactHtml(cls = "") {
         const c = DB.contact || {}, L = [];
-        if (c.address) L.push(`<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent("Fairytale Nails Salon, " + c.address)}" target="_blank" rel="noopener">📍 ${esc(c.address)}</a>`);
-        if (c.phone) L.push(`<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(c.phone)}</a>`);
-        if (c.email) L.push(`<a href="mailto:${esc(c.email)}">✉ ${esc(c.email)}</a>`);
-        if (c.instagram) L.push(`<a href="https://www.instagram.com/${encodeURIComponent(c.instagram)}/" target="_blank" rel="noopener">Instagram @${esc(c.instagram)}</a>`);
-        if (c.facebook) L.push(`<a href="${esc(fbUrl(c.facebook))}" target="_blank" rel="noopener">Facebook</a>`);
+        if (c.address) L.push(`<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent("Fairytale Nails Salon, " + c.address)}" target="_blank" rel="noopener">${ic("map-pin")} ${esc(c.address)}</a>`);
+        if (c.phone) L.push(`<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ""))}">${ic("phone")} ${esc(c.phone)}</a>`);
+        if (c.email) L.push(`<a href="mailto:${esc(c.email)}">${ic("mail")} ${esc(c.email)}</a>`);
+        if (c.instagram) L.push(`<a href="https://www.instagram.com/${encodeURIComponent(c.instagram)}/" target="_blank" rel="noopener">${ic("instagram")} @${esc(c.instagram)}</a>`);
+        if (c.facebook) L.push(`<a href="${esc(fbUrl(c.facebook))}" target="_blank" rel="noopener">${ic("facebook")} Facebook</a>`);
         return L.length ? `<span class="contact ${cls}">${L.join("")}</span>` : "";
+      }
+      // Footer location: a live map of the salon plus a one-tap "Get directions" (the maps app routes from the
+      // visitor's current GPS position). Uses the salon address from Settings, so it follows any address change.
+      function locationHtml() {
+        const c = DB.contact || {}, q = "Fairytale Nails Salon, " + (c.address || "Quezon City, Metro Manila"), e = encodeURIComponent(q);
+        return `<div class="floc"><div class="floc-map"><iframe title="Map showing Fairytale Nails Salon" src="https://maps.google.com/maps?q=${e}&amp;z=15&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div><div class="floc-t"><b>${ic("map-pin")} Find us</b><span>${esc(c.address || "Quezon City, Metro Manila")}</span><span class="floc-b"><a class="btn sm" href="https://www.google.com/maps/dir/?api=1&amp;destination=${e}" target="_blank" rel="noopener">${ic("navigation")} Get directions</a><a class="btn sm o" href="https://www.google.com/maps/search/?api=1&amp;query=${e}" target="_blank" rel="noopener">${ic("external-link")} Open in Maps</a></span></div></div>`;
       }
       // "See more" opens the salon's own Facebook or Instagram page, never a generic link.
       const socialBtn = () => {
@@ -420,7 +426,7 @@
         const steps = [
           "Choose your services",
           "Pick a technician and a free time",
-          `Send the ₱${DB.deposit} down payment by GCash or Maya`,
+          `Pay by GCash or Maya: a ₱${DB.deposit} down payment for ₱500+ bookings, the full amount below that`,
           "We confirm once we've checked your payment",
         ];
         const info = [["Studio hours", `${openTxt()}<br>${m2t(DB.hours.o)} to ${m2t(DB.hours.c)} (lunch break ${m2t(DB.hours.ls)} to ${m2t(DB.hours.le)})`]];
@@ -437,18 +443,18 @@
         ].map(([t, d], i) => `<div class="hslide${i ? "" : " on"}"${i ? ' aria-hidden="true"' : ""}><h${i ? 2 : 1} class="script">${t}</h${i ? 2 : 1}><p>${d}</p></div>`).join("")}</div><button class="harr prev" aria-label="Previous message" onclick="heroGo(-1)">‹</button><button class="harr next" aria-label="Next message" onclick="heroGo(1)">›</button><div class="ctas"><button class="btn lt" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button><button class="btn ghost" onclick="go('services')">See services &amp; prices</button></div></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C240 120 480 0 720 40s480 70 720 10v60H0z"/></svg></section>
 <section class="hm about"><div class="wrap"><div class="photo">${pic("seashell", "Seashell and pearl")}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. We take our time with every set, from clean, classic manicures to detailed nail art, so you leave feeling cared for and a little more like yourself.</p><p class="lead">Choose your services, pick a time that fits your day, and book your slot online in a few taps.</p><button class="btn" onclick="go('about')">Read more</button></div></div></section>
 <section class="hm svc"><div class="wrap"><h2 class="h center">Our services</h2><p class="sub center">From everyday care to statement nail art. See every service and price on the full menu.</p><div class="grid">${svc
-          .map(([k, t, d, g, test]) => `<button class="card" onclick="svJump('${g}')">${pic(k, t)}<div><h3>${esc(t)}</h3><p>${d}</p>${fromPrice(test) ? `<b class="from">${fromPrice(test)}</b>` : ""}<span class="more">View prices →</span></div></button>`)
+          .map(([k, t, d, g, test]) => `<button class="card" onclick="svJump('${g}')">${pic(k, t)}<div><h3>${esc(t)}</h3><p>${d}</p>${fromPrice(test) ? `<b class="from">${fromPrice(test)}</b>` : ""}<span class="more">View prices ${ic("arrow-right")}</span></div></button>`)
           .join("")}</div><p class="center" style="margin:2rem 0 0"><button class="btn" onclick="go('services')">See all services &amp; prices</button></p></div></section>
 <section class="hm feed"><div class="wrap"><h2 class="h">From our studio</h2><p class="sub" style="margin:0">Recent sets, hand-made one at a time. Swipe to see more.</p><div class="strip">${(GAL || GAL_DEFAULT)
           .map((g) => `<figure><img src="${esc(g.url)}" alt="${esc(g.title)} nail art" loading="lazy" style="object-position:center ${g.focus || "center"}"><figcaption>${esc(g.title)}</figcaption></figure>`)
           .join("")}</div><p style="margin:1.2rem 0 0"><button class="btn o" onclick="go('gallery')">Open the gallery</button></p>${socialBtn()}</div></section>
 <section class="hm why"><div class="wrap"><h2 class="h center">The Fairytale experience</h2><div class="grid">${[
-          ["✿", "Unhurried care", "Every set gets the time it needs, never rushed."],
-          ["♡", "Skilled technicians", "Pick the technician who specializes in what you want."],
-          ["✦", "Hand-made art", "Designs painted and built by hand, just for you."],
-          ["⏱", "Easy online booking", "See real free times and reserve your slot in minutes."],
+          ["sparkles", "Unhurried care", "Every set gets the time it needs, never rushed."],
+          ["heart", "Skilled technicians", "Pick the technician who specializes in what you want."],
+          ["brush", "Hand-made art", "Designs painted and built by hand, just for you."],
+          ["calendar-check", "Easy online booking", "See real free times and reserve your slot in minutes."],
         ]
-          .map(([i, t, d]) => `<div class="it"><div class="ic">${i}</div><h3>${t}</h3><p>${d}</p></div>`)
+          .map(([i, t, d]) => `<div class="it"><div class="ic">${ic(i)}</div><h3>${t}</h3><p>${d}</p></div>`)
           .join("")}</div></div></section>
 <section class="hm reach"><div class="wrap"><div><h2 class="h">We'd love to hear from you</h2><p class="lead">Questions about a design or a booking? Reach us here.</p><dl>${info.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join("")}</dl></div><div class="book-card"><h3>Book your visit online</h3><p class="mute" style="margin:0">It only takes a few minutes:</p><ol>${steps.map((s) => `<li>${s}</li>`).join("")}</ol><button class="btn" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button></div></div></section>`;
       };
@@ -542,10 +548,10 @@
         return { items: /\+/.test(inc) ? inc.split("+").map((t) => t.trim()).filter(Boolean) : inc.trim() ? [inc.trim()] : [], save };
       };
       const svcRow = (s) =>
-        `<div class="svrow"><span class="svr"><img class="svt" src="${svImg(s)}" alt="Illustration for ${esc(s.n)}" loading="lazy"><span><b>${esc(s.n)}</b>${s.x ? `<br><small>${esc(s.x)}</small>` : ""}<br><small class="dur">⏱ ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span></span><span class="svbuy"><b class="pr">${prs2(s)}</b><button class="btn sm w" onclick="bookWith(${s.id})">Book</button></span></div>`;
+        `<div class="svrow"><span class="svr"><img class="svt" src="${svImg(s)}" alt="Illustration for ${esc(s.n)}" loading="lazy"><span><b>${esc(s.n)}</b>${s.x ? `<br><small>${esc(s.x)}</small>` : ""}<br><small class="dur">${ic("clock")} ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span></span><span class="svbuy"><b class="pr">${prs2(s)}</b><button class="btn sm w" onclick="bookWith(${s.id})">Book</button></span></div>`;
       const pkgCard = (s) => {
         const { items, save } = pkgParts(s.x);
-        return `<div class="pkg"><div class="pkg-top"><span class="pkg-tag">PACKAGE</span>${save ? `<span class="pkg-save">${esc(save)}</span>` : ""}</div><img class="pkg-img" src="${svImg(s, true)}" alt="${esc(s.n)} nails" loading="lazy"><h3>${esc(s.n)}</h3>${items.length ? `<ul>${items.map((i) => `<li>✦ ${esc(i)}</li>`).join("")}</ul>` : ""}<div class="pkg-foot"><span><b class="pr big">${prs(s)}</b><br><small>⏱ ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span><button class="btn sm" onclick="bookWith(${s.id})">Book this package</button></div></div>`;
+        return `<div class="pkg"><div class="pkg-top"><span class="pkg-tag">PACKAGE</span>${save ? `<span class="pkg-save">${esc(save)}</span>` : ""}</div><img class="pkg-img" src="${svImg(s, true)}" alt="${esc(s.n)} nails" loading="lazy"><h3>${esc(s.n)}</h3>${items.length ? `<ul>${items.map((i) => `<li>✦ ${esc(i)}</li>`).join("")}</ul>` : ""}<div class="pkg-foot"><span><b class="pr big">${prs(s)}</b><br><small>${ic("clock")} ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span><button class="btn sm" onclick="bookWith(${s.id})">Book this package</button></div></div>`;
       };
       const artTile = (s) =>
         `<div class="art"><img class="svt" src="${svImg(s)}" alt="" loading="lazy"><div><b>${esc(s.n)}</b>${s.x ? `<small>${esc(s.x)}</small>` : ""}</div><div class="art-f"><b class="pr">${prs2(s)}</b><button class="btn sm w" onclick="bookWith(${s.id})">Add</button></div></div>`;
@@ -561,7 +567,7 @@
       const services = () => {
         const fams = SVT === "All" ? FAM : FAM.filter((f) => f[0] === SVT);
         return W(
-          `<h2>Services &amp; Prices</h2><p class="mute">Prices in Philippine pesos and include VAT. A ₱${DB.deposit} down payment (or the full price, if it's lower) holds your slot and is deducted from your bill. Nail art prices are confirmed after the salon reviews your reference design.</p>
+          `<h2>Services &amp; Prices</h2><p class="mute">Prices in Philippine pesos and include VAT. Bookings of ₱500 or more can be held with a ₱${DB.deposit} down payment; bookings under ₱500 are paid in full. Either way, your payment is deducted from your bill. Nail art prices are confirmed after the salon reviews your reference design.</p>
 <div class="svnav"><div class="svfam" role="tablist">${["All", ...FAM.map((f) => f[0])].map((t) => `<button role="tab" class="chip ${SVT === t ? "on" : ""}" onclick="SVT='${t}';render()">${t}${t === "All" ? "" : ` <small>(${SVA().filter((s) => FAM.find((f) => f[0] === t)[1](s.g || "")).length})</small>`}</button>`).join("")}</div>${SVT === "Services" ? `<div class="svjump" aria-label="Jump to a type of service"><span class="mute">Jump to:</span>${fams.flatMap(([, test]) => GR.filter(test)).filter((g) => SVA().some((s) => s.g === g)).map((g) => `<button class="jchip" data-g="g-${g.replace(/\W+/g, "-")}" onclick="svTo(this.dataset.g)">${esc(g)}</button>`).join("")}</div>` : ""}</div>
 ${fams.map(([name, test, blurb]) => {
             const groups = GR.filter(test).map(groupBlock).join("");
@@ -576,11 +582,11 @@ ${fams.map(([name, test, blurb]) => {
         `<section class="hero ab"><svg class="leaf" style="left:-30px;top:30px;width:240px;transform:rotate(-15deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-40px;top:60px;width:280px;transform:rotate(165deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:30%;bottom:70px;width:140px;transform:rotate(30deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:12%;bottom:110px;width:120px;transform:rotate(-140deg);opacity:.4" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><p class="ab-q">We at Fairytale Nails will always be committed to making you feel cared for, with beautiful, hand-made nails in a cozy and relaxing studio.</p></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30C360 -10 760 20 1000 60s320 40 440 30v20H0z"/></svg></section>
 <section class="hm about ab-story"><div class="wrap"><div class="photo">${pic("goldflake", "Gold flake glitter", true)}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. Today we are a cozy salon in Quezon City with 7 stations and 8 technicians, each with their own specialty.</p><p class="lead">We take our time with every set, from clean, classic manicures to detailed hand-painted art, so you leave feeling cared for and a little more like yourself.</p><div class="ab-facts"><div><b>7</b><span>Stations</span></div><div><b>8</b><span>Technicians</span></div><div><b>${openTxt()}</b><span>${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span></div></div></div></div></section>
 <section class="hm why"><div class="wrap"><h2 class="h center">What we promise</h2><div class="grid">${[
-          ["✿", "Unhurried care", "Every set gets the time it needs, never rushed."],
-          ["♡", "Clean and safe", "Sanitized tools and a tidy station for every client."],
-          ["✦", "Hand-made art", "Designs painted and built by hand, just for you."],
-          ["☕", "A relaxing visit", "A cozy, quiet studio where you can slow down."],
-        ].map(([i, t, d]) => `<div class="it"><div class="ic">${i}</div><h3>${t}</h3><p>${d}</p></div>`).join("")}</div></div></section>
+          ["sparkles", "Unhurried care", "Every set gets the time it needs, never rushed."],
+          ["shield-check", "Clean and safe", "Sanitized tools and a tidy station for every client."],
+          ["brush", "Hand-made art", "Designs painted and built by hand, just for you."],
+          ["coffee", "A relaxing visit", "A cozy, quiet studio where you can slow down."],
+        ].map(([i, t, d]) => `<div class="it"><div class="ic">${ic(i)}</div><h3>${t}</h3><p>${d}</p></div>`).join("")}</div></div></section>
 <section class="hm reach"><div class="wrap"><div><h2 class="h">Visit or contact us</h2><p class="lead">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}. Lunch break ${m2t(DB.hours.ls)} to ${m2t(DB.hours.le)}.</p>${contactHtml("stack") || '<p class="mute">Contact details coming soon.</p>'}</div><div class="book-card"><h3>Ready for your next set?</h3><p class="mute" style="margin:0 0 1.2rem">See real free times and reserve your slot online in a few minutes.</p><button class="btn" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button> <button class="btn o" onclick="go('services')">See services</button></div></div></section>`;
       const signup = () =>
         W(
@@ -611,6 +617,8 @@ ${fams.map(([name, test, blurb]) => {
             ? durT(dmax())
             : durT(sm("d")) + " to " + durT(dmax());
       // TC-01: what the customer pays now. The down payment never exceeds the booking's estimated total.
+      // Down payment threshold: bookings under ₱500 are paid in full (no down payment option); ₱500 and up may pay the down payment.
+      const DP_MIN = 500, needsDown = (lo) => lo >= DP_MIN;
       const downFor = (lo) => (lo > 0 ? Math.min(DB.deposit, lo) : DB.deposit),
         fullFor = (lo) => (lo > 0 ? lo : DB.deposit);
       // TC-02: nail art and add-ons are done on top of a base service.
@@ -738,7 +746,7 @@ ${fams.map(([name, test, blurb]) => {
             picked = (L) => (B.sel || []).filter((id) => { const s = SVA().find((x) => x.id === id); return s && L.includes(s.g); }).length,
             opt = (s) => `<button class="opt ${(B.sel || []).includes(s.id) ? "on" : ""}" onclick="tg(${s.id})"><span class="svr"><img class="svt" src="${svImg(s)}" alt="" loading="lazy"><span><b>${esc(s.n)}</b><br><small>${dus(s)}</small></span></span><b class="pr">${prs(s)}</b></button>`,
             showGs = fam === "Services" ? [cat] : famGs(fam);
-          h = `<h3>Select services</h3><small>You can pick more than one.</small><div class="bkfam svfam" role="tablist">${FAM.map((f) => f[0]).filter((f) => famGs(f).length).map((f) => { const n = picked(famGs(f)); return `<button role="tab" class="chip ${fam === f ? "on" : ""}" onclick="B.cat='${famGs(f)[0]}';render()">${f}${n ? ` <small>(${n} picked)</small>` : ""}</button>`; }).join("")}</div>${fam === "Services" ? `<div class="svjump bkjump">${famGs("Services").map((g) => { const n = picked([g]); return `<button class="jchip ${cat === g ? "on" : ""}" onclick="B.cat='${g}';render()">${esc(g)}${n ? ` · ${n}` : ""}</button>`; }).join("")}</div>` : ""}${showGs.map((g) => `${showGs.length > 1 ? `<h4 class="bkgh">${esc(g)}</h4>` : ""}${GN[g] ? `<small>${GN[g]}</small>` : ""}<div class="sg" style="margin-top:.6rem">${SVA().filter((s) => s.g === g).map(opt).join("")}</div>`).join("")}${sel().some((s) => /Add-Ons/.test(s.g)) ? `<div class="msg ok">The final nail art price is confirmed after the salon reviews your reference design.</div><label>Reference photo (optional)</label><input type="file" accept="image/*" onchange="B.refFile=this.files[0]||null;B.ref=this.files[0]?this.files[0].name:'';render()">${B.ref ? `<small>Selected: ${esc(B.ref)}</small>` : ""}` : ""}`;
+          h = `<h3>Select services</h3><small>You can pick more than one.</small><div class="bkfam svfam" role="tablist">${FAM.map((f) => f[0]).filter((f) => famGs(f).length).map((f) => { const n = picked(famGs(f)); return `<button role="tab" class="chip ${fam === f ? "on" : ""}" onclick="B.cat='${famGs(f)[0]}';render()">${f}${n ? ` <small>(${n} picked)</small>` : ""}</button>`; }).join("")}</div>${fam === "Services" ? `<div class="svjump bkjump">${famGs("Services").map((g) => { const n = picked([g]); return `<button class="jchip ${cat === g ? "on" : ""}" onclick="B.cat='${g}';render()">${esc(g)}${n ? ` · ${n}` : ""}</button>`; }).join("")}</div>` : ""}${showGs.map((g) => `${showGs.length > 1 ? `<h4 class="bkgh">${esc(g)}</h4>` : ""}${GN[g] ? `<small>${GN[g]}</small>` : ""}<div class="sg" style="margin-top:.6rem">${SVA().filter((s) => s.g === g).map(opt).join("")}</div>`).join("")}${sel().some((s) => /Add-Ons/.test(s.g)) ? `<div class="msg ok">The final nail art price is confirmed after the salon reviews your reference design.</div><b style="display:block;margin-top:.8rem;font-size:.9rem">Reference photo (optional)</b>${dropZone({ id: "bref", accept: "image/*", onchange: "B.refFile=this.files[0]||null;B.ref=this.files[0]?this.files[0].name:'';render()", file: B.refFile || (B.ref ? { name: B.ref } : null), title: "Drop your design photo here or <u>browse</u>", hint: "Any image of the nail art you want. It helps the salon confirm the price." })}` : ""}`;
           if (onlyAddOns()) {
             const base = gs.find((g) => !/add-on/i.test(g)) || gs[0];
             h += `<div class="msg">Nail art and add-ons are done on top of another service. Please add a base service first, such as a manicure, pedicure, gel or extensions.</div><p style="margin:.4rem 0 0"><button class="btn sm w" onclick="B.cat='${esc(base)}';render()">Choose a base service</button></p>`;
@@ -792,12 +800,12 @@ ${fams.map(([name, test, blurb]) => {
           h = `<h3>Review your booking</h3><small>Check the details below, then add a note for the salon if you need to.</small><div class="card" style="margin:.8rem 0"><dl class="sumlist" style="margin:0">${row("Services", sel().map((s) => esc(s.n)).join(", "))}${row("Technician", B.tech ? esc(te(B.tech)) : "Any available technician")}${row("Date &amp; time", B.date && B.slot != null ? `${bfl(B.date)} at ${m2t(B.slot)}` : "")}${row("Estimated duration", dur())}${row("Estimated total", prr())}${sN ? "" : row("Name", esc(n))}${sP ? "" : row("Mobile", esc(fmtPhone(p)))}${sE ? "" : row("Email", esc(e))}</dl><small class="mute">Your name and contact details come from your account. To change them, go to Account.</small></div>${sN && !(n || "").trim() ? `<div class="msg ok">We don't have your name on file yet. Enter it once and we will remember it for your next bookings.</div>` : ""}${p && sP ? `<div class="msg">Your saved mobile number "${esc(p)}" is not a complete 11-digit number. Please enter it again.</div>` : ""}${sN ? fld("b_n", "Name", "text", n) : ""}${sP ? phoneFld("b_p", "Mobile number", (p || "").replace(/\D/g, "").slice(0, 11)) : ""}${sE ? fld("b_e", "Email", "email", e) : ""}<label for="b_t">Note for the salon (optional)</label><textarea id="b_t" rows="3" maxlength="500" placeholder="e.g. design ideas, allergies, or anything the technician should know">${esc(B.notes || "")}</textarea>${B.err ? `<div class="msg">${B.err}</div>` : ""}`;
         }
         if (k === "confirm") {
-          const lo = sm("p"), hi = sm("p", "px"), dn = lo > DB.deposit, opt = dn ? B.opt || "down" : (B.opt = "full");
+          const lo = sm("p"), hi = sm("p", "px"), dn = needsDown(lo), opt = dn ? B.opt || "down" : (B.opt = "full");
           const fullTxt = lo === hi ? "Pay the whole estimated amount now." : "Pay the starting price now. Any difference is settled at the salon.";
           // TC-04: when the total is at or below the down payment there is nothing to choose, so show a plain summary.
           h = (dn
             ? `<h3>How much would you like to pay now?</h3><small>You pay by GCash or Maya on the next screen.</small><div class="sg" style="margin-top:.6rem">${payOpt("down", opt, "Down payment", "Reserve your slot now and pay the rest at the salon.", downFor(lo), "B.opt")}${payOpt("full", opt, "Full payment", fullTxt, fullFor(lo), "B.opt")}</div>`
-            : `<h3>Payment summary</h3><small>You pay by GCash or Maya on the next screen.</small><div class="card paysum" style="margin-top:.6rem"><div class="row"><span><b>Full payment</b><br><small>${lo === hi ? `Your booking total is less than the ₱${DB.deposit} down payment, so you pay the full amount now.` : "You pay the starting price now. Any difference is settled at the salon."}</small></span><b class="pr">${php(fullFor(lo))}</b></div></div>`)
+            : `<h3>Payment summary</h3><small>You pay by GCash or Maya on the next screen.</small><div class="card paysum" style="margin-top:.6rem"><div class="row"><span><b>Full payment</b><br><small>${lo === hi ? `Bookings under ₱${DP_MIN} don't need a down payment, so you pay the full amount now.` : `Bookings under ₱${DP_MIN} don't need a down payment. You pay the starting price now; any difference is settled at the salon.`}</small></span><b class="pr">${php(fullFor(lo))}</b></div></div>`)
             + `<div class="card" style="margin-top:.8rem"><p style="margin:0">After you confirm, we hold your slot for <b>${DB.hold} minutes</b> while you send the payment and upload your receipt. Your booking is confirmed once the salon has checked your payment.</p></div>${B.err ? `<div class="msg">${B.err}</div>` : ""}<p class="mute">${dn ? "The down payment is deducted from your final bill and may be forfeited if you cancel." : "Your payment is deducted from your final bill and may be forfeited if you cancel."}</p>`;
         }
         // Back / Continue sit under the floating "Your booking" card, so they stay in view while you scroll the list.
@@ -841,7 +849,7 @@ ${fams.map(([name, test, blurb]) => {
         if (B.busy) return;
         const lo = sm("p"), amt = (B.opt || "down") === "full" ? fullFor(lo) : downFor(lo);
         ask("Reserve this appointment?",
-          `<p>${sel().map((s) => esc(s.n)).join(", ")}<br><b>${bfl(B.date)} at ${m2t(B.slot)}</b></p><label class="agree"><input type="checkbox" id="agree" onchange="$('#dlg_yes').disabled=!this.checked"> I will send ${php(amt)} and upload the receipt within ${DB.hold} minutes. I understand ${lo > DB.deposit ? "the down payment" : "this payment"} may be forfeited if I cancel.</label>`,
+          `<p>${sel().map((s) => esc(s.n)).join(", ")}<br><b>${bfl(B.date)} at ${m2t(B.slot)}</b></p><label class="agree"><input type="checkbox" id="agree" onchange="$('#dlg_yes').disabled=!this.checked"> I will send ${php(amt)} and upload the receipt within ${DB.hold} minutes. I understand ${needsDown(lo) ? "the down payment" : "this payment"} may be forfeited if I cancel.</label>`,
           "Reserve my slot", "modal();submitB()", "Not yet");
         $("#dlg_yes").disabled = true;
       }
@@ -875,7 +883,7 @@ ${fams.map(([name, test, blurb]) => {
         return W(
           `<h2>Hello, ${esc(U.name || U.user)}</h2><div class="card next"><small>Next appointment</small>${nx ? `<h3 style="margin:.3rem 0">${esc(nx.svc)}</h3><p style="margin:0">${bfl(nx.date)} at ${m2t(nx.start)} ${pill(nx.status)}<br><small>Confirmation ${esc(nx.code)}</small></p>` : '<p class="mute" style="margin:.3rem 0 0">You have no upcoming appointments.</p>'}</div><h2 style="margin-top:1.4rem">My Appointments</h2><div class="tabs">${Object.keys(T).map((t) => `<button class="${MT === t ? "on" : ""}" onclick="MT='${t}';MS='';render()">${t} (${T[t].length})</button>`).join("")}</div>
 <div class="sortbar"><label for="msort">Sort by</label><select id="msort" onchange="MS=this.value;render()">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${k === sk ? "selected" : ""}>${l}</option>`).join("")}</select><small>${list.length} appointment${list.length === 1 ? "" : "s"}</small></div>
-${list.map((a) => `<div class="card appt">${dateBox(a)}<div class="appt-b"><div class="row"><b>${esc(a.svc)}</b>${pill(a.status)}</div><small>🕒 ${m2t(a.start)} to ${m2t(a.start + a.dur)} · ${a.estD}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small><br><small>${a.estP || php(a.price)} · Confirmation <b>${esc(a.code)}</b></small>${apptActs(a)}</div></div>`).join("") || '<p class="mute">Nothing here yet.</p>'}`,
+${list.map((a) => `<div class="card appt">${dateBox(a)}<div class="appt-b"><div class="row"><b>${esc(a.svc)}</b>${pill(a.status)}</div><small>${ic("clock")} ${m2t(a.start)} to ${m2t(a.start + a.dur)} · ${a.estD}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small><br><small>${a.estP || php(a.price)} · Confirmation <b>${esc(a.code)}</b></small>${apptActs(a)}</div></div>`).join("") || '<p class="mute">Nothing here yet.</p>'}`,
           720,
         );
       }
@@ -1005,7 +1013,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         const logo =
           '<a class="logo" href="#/" onclick="event.preventDefault();go(\'home\')" aria-label="Fairytale Nails, home"><img src="img/logo-light.png" alt="Fairytale Nails, nail art studio" width="448" height="168"></a>';
         const ct = DB.contact || {};
-        const topbar = P !== "home" ? "" : `<div class="topbar noprint"><span>${ct.address ? "📍 " + esc(ct.address) + " · " : ""}Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span>${ct.phone ? `<a href="tel:${esc(ct.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(ct.phone)}</a>` : ""}</div>`;
+        const topbar = P !== "home" ? "" : `<div class="topbar noprint"><span>${ct.address ? ic("map-pin") + " " + esc(ct.address) + " · " : ""}Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span>${ct.phone ? `<a href="tel:${esc(ct.phone.replace(/[^\d+]/g, ""))}">${ic("phone")} ${esc(ct.phone)}</a>` : ""}</div>`;
         const L = [
           ["home", "Home"],
           ["services", "Services & Prices"],
@@ -1018,7 +1026,10 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
             : [["about", "About us"]],
         );
         $("#app").innerHTML =
-          `${topbar}<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">🔔<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">☰</button></header><main>${(PG()[P] || home)()}</main><footer class="foot noprint">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon</small></footer>`;
+          `${topbar}<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">${ic("bell")}<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">${ic("menu")}</button></header><main>${(PG()[P] || home)()}</main>`;
+        // The footer lives outside #app and is only rewritten when its content changes, so the map does not reload on every click.
+        const fh = `${locationHtml()}<div class="foot-in">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon</small></div>`, ft = document.getElementById("foot");
+        if (ft && ft._h !== fh) { ft.innerHTML = fh; ft._h = fh; }
         if (y) window.scrollTo(0, y); // same-page updates keep your place; go() scrolls to top on page changes
         syncUrl();
         if (P === "services") requestAnimationFrame(svSpy);
@@ -1193,7 +1204,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       function notice(msg) {
         let el = document.getElementById("ntc");
         if (!el) { el = document.createElement("div"); el.id = "ntc"; el.className = "ntc noprint"; el.setAttribute("role", "status"); document.body.appendChild(el); }
-        el.innerHTML = `<span>🔔 ${esc(msg)}</span><span class="ntc-b"><button class="btn sm" onclick="this.closest('.ntc').remove();openNotes()">View</button><button class="btn sm w" aria-label="Dismiss" onclick="this.closest('.ntc').remove()">✕</button></span>`;
+        el.innerHTML = `<span class="ntc-m">${ic("bell")}<span>${esc(msg)}</span></span><span class="ntc-b"><button class="btn sm" onclick="this.closest('.ntc').remove();openNotes()">View</button><button class="btn sm w" aria-label="Dismiss" onclick="this.closest('.ntc').remove()">${ic("x")}</button></span>`;
         clearTimeout(notice.t);
         notice.t = setTimeout(() => el.remove(), 12000);
       }
@@ -1278,7 +1289,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       // Profile menu in the top right: who's signed in, My Appointments, Account and Log out.
       function profileBtn() {
         const nm = (U.name || U.user || "Account").trim(), ini = nm.split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
-        return `<div class="prof"><button class="prof-b" aria-haspopup="true" onclick="event.stopPropagation();this.parentNode.classList.toggle('open')"><span class="av">${esc(ini)}</span><span class="prof-n">${esc(nm.split(/\s+/)[0])}</span><span aria-hidden="true">▾</span></button><div class="prof-m" role="menu"><div class="prof-h"><b>${esc(nm)}</b><br><small>${esc(U.email || "")}</small></div><a role="menuitem" href="#/appointments" onclick="event.preventDefault();go('mine')">My Appointments</a><a role="menuitem" href="#/account" onclick="event.preventDefault();go('acct')">Account</a><a role="menuitem" class="prof-out" href="#/" onclick="event.preventDefault();askLogout()">Log out</a></div></div>`;
+        return `<div class="prof"><button class="prof-b" aria-haspopup="true" onclick="event.stopPropagation();this.parentNode.classList.toggle('open')"><span class="av">${esc(ini)}</span><span class="prof-n">${esc(nm.split(/\s+/)[0])}</span>${ic("chevron-down")}</button><div class="prof-m" role="menu"><div class="prof-h"><b>${esc(nm)}</b><br><small>${esc(U.email || "")}</small></div><a role="menuitem" href="#/appointments" onclick="event.preventDefault();go('mine')">My Appointments</a><a role="menuitem" href="#/account" onclick="event.preventDefault();go('acct')">Account</a><a role="menuitem" class="prof-out" href="#/" onclick="event.preventDefault();askLogout()">Log out</a></div></div>`;
       }
       document.addEventListener("click", () => document.querySelectorAll(".prof.open").forEach((x) => x.classList.remove("open")));
       // Log out sits away from "Book Appointment" and asks first, so it can't be hit by accident (TC-21).
@@ -1440,7 +1451,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           return W(`<h2>Payment not accepted</h2><div class="card"><p style="margin-top:0">The salon couldn't confirm your payment for booking <b>${esc(a.code)}</b>: ${esc(a.rej)}.</p><p style="margin:0">The time slot was released. Please book again, or contact the salon if you think this is a mistake.</p>${contactHtml("stack")}</div><p><button class="btn" onclick="PAY=null;B={step:0};go('book')">Book again</button> <button class="btn w" onclick="${done()}">My appointments</button></p>`);
         if (!a || PAY.expired || a.status !== "pending")
           return W(`<h2>Your reserved time ran out</h2><div class="card"><p>We did not receive a receipt within ${DB.hold} minutes, so the time slot was released. Please book again. If you already sent money, contact the salon with your receipt.</p>${contactHtml("stack")}</div><p><button class="btn" onclick="PAY=null;B={step:0};go('book')">Book again</button> <button class="btn w" onclick="${done()}">My appointments</button></p>`);
-        if (a.price <= DB.deposit) PAY.opt = "full";
+        if (!needsDown(a.price)) PAY.opt = "full";
         const pay = DB.pay || {}, amt = payAmt(a), hasPay = !!(pay.gcashNumber || pay.mayaNumber || pay.qrUrl || pay.mayaQrUrl),
           methods = [["gcash", "GCash"], ["maya", "Maya"]].filter(([k]) => !(pay.gcashNumber || pay.mayaNumber) || pay[k + "Number"]);
         if (!methods.some(([k]) => k === PAY.method)) PAY.method = methods[0][0];
@@ -1450,12 +1461,12 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           own = m === "maya" ? !!pay.mayaQrUrl : !!pay.qrUrl;
         return W(`<h2>Pay &amp; upload your receipt</h2>
 <div class="card"><div class="row"><span>Booking <b>${esc(a.code)}</b><br><small>${esc(a.svc)} · ${bfl(a.date)} at ${m2t(a.start)}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small></span><span class="paytimer" aria-live="polite">Time left <b id="paycd">${cdText()}</b></span></div></div>
-<h3 class="payh">1. Amount to pay</h3>${a.price <= DB.deposit
-  ? `<div class="card paysum"><div class="row"><span><b>Full payment</b><br><small>Your booking total is less than the ₱${DB.deposit} down payment, so you pay the full amount now.</small></span><b class="pr">${php(fullFor(a.price))}</b></div></div>`
+<h3 class="payh">1. Amount to pay</h3>${!needsDown(a.price)
+  ? `<div class="card paysum"><div class="row"><span><b>Full payment</b><br><small>Bookings under ₱${DP_MIN} don't need a down payment, so you pay the full amount now.</small></span><b class="pr">${php(fullFor(a.price))}</b></div></div>`
   : `<div class="sg">${payOpt("down", PAY.opt, "Down payment", "Pay the rest at the salon.", downFor(a.price), "PAY.opt")}${payOpt("full", PAY.opt, "Full payment", "Pay the estimated total now.", fullFor(a.price), "PAY.opt")}</div>`}
 ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k, l]) => `<button type="button" class="paymb ${m === k ? "on" : ""}" aria-pressed="${m === k}" onclick="PAY.method='${k}';render()"><span class="plogo ${k}">${k === "maya" ? "maya" : "GCash"}</span><small>Pay with ${l}</small></button>`).join("")}</div>
 <h3 class="payh">3. Send ${php(amt)} by ${ml}</h3><div class="card payto">${qr ? `<figure class="payqrw"><img class="payqr" src="${esc(qr)}" alt="${own ? ml : "Salon"} payment QR code"><figcaption><span class="plogo sm ${own ? m : ""}">${own ? (m === "maya" ? "maya" : "GCash") : "QR"}</span> ${own ? "Scan with " + ml : "Scan with your " + ml + " app"}</figcaption></figure>` : ""}<div>${num ? `<div class="payacct"><span class="plogo sm ${m}">${m === "maya" ? "maya" : "GCash"}</span>${nm ? `<br><small>Account name: ${esc(nm)}</small>` : ""}<br><span class="paynum">${esc(fmtPhone(num))}</span> <button class="btn sm w" type="button" onclick="copyNum('${esc(num)}',this)">Copy number</button></div>` : '<p class="mute" style="margin:0">Scan the QR code with your ' + ml + " app.</p>"}${pay.note ? `<p class="mute" style="margin:.6rem 0 0">${esc(pay.note)}</p>` : ""}<p class="mute" style="margin:.6rem 0 0">Please put your booking number <b>${esc(a.code)}</b> in the message, if your app allows it.</p></div></div>` : `<h3 class="payh">2. Send ${php(amt)}</h3><div class="msg">The salon hasn't added its GCash or Maya details yet, so please don't send money yet. Contact the salon to arrange your payment.${contactHtml("stack")}</div>`}
-<h3 class="payh">${hasPay ? 4 : 3}. Upload your receipt</h3><div class="card"><label for="pf">Screenshot, photo or PDF of your ${ml} receipt</label><input id="pf" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" onchange="pickRcpt(this)"><small class="fhint">${PAY.file ? "Selected: " + esc(PAY.file.name) : "Required. JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and reference number are clearly visible."}</small>
+<h3 class="payh">${hasPay ? 4 : 3}. Upload your receipt</h3><div class="card"><b style="font-size:.9rem">Screenshot, photo or PDF of your ${ml} receipt</b>${dropZone({ id: "pf", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf", onchange: "pickRcpt(this)", file: PAY.file, title: "Drop your receipt here or <u>browse</u>", hint: "Required. JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and reference number are clearly visible." })}
 <label for="pref">Reference number</label><input id="pref" maxlength="30" autocomplete="off" spellcheck="false" placeholder="e.g. 9015123456789" value="${esc(PAY.ref || "")}" oninput="PAY.ref=this.value;PAY.refTyped=true;refState()"><small class="fhint" id="prefst">${refHint()}</small>${PAY.err ? `<div class="msg">${esc(PAY.err)}</div>` : ""}<p style="margin-bottom:0"><button class="btn" id="psend" ${PAY.busy || !sendReady() ? "disabled" : ""} onclick="sendReceipt()">${PAY.busy ? "Sending..." : "Send receipt"}</button> <button class="btn w" onclick="${done()}">Pay later</button></p>${PAY.busy ? "" : `<small class="mute" id="pready">${sendReady() ? "" : "Upload your receipt and check the reference number to turn on Send receipt."}</small>`}</div>`, 720);
       }
       // "m:ss" until a server-set expiry time (the clock survives a refresh because it comes from the database).
