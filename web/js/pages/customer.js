@@ -1030,6 +1030,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         // The footer lives outside #app and is only rewritten when its content changes, so the map does not reload on every click.
         const fh = `${locationHtml()}<div class="foot-in">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon</small></div>`, ft = document.getElementById("foot");
         if (ft && ft._h !== fh) { ft.innerHTML = fh; ft._h = fh; }
+        if (ft) ft.classList.toggle("onhome", P === "home"); // the map + directions strip shows on the landing page only
         if (y) window.scrollTo(0, y); // same-page updates keep your place; go() scrolls to top on page changes
         syncUrl();
         if (P === "services") requestAnimationFrame(svSpy);
