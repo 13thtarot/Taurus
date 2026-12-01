@@ -901,6 +901,7 @@ ${list.map((a) => `<div class="card appt">${dateBox(a)}<div class="appt-b"><div 
         return W(
           `<h2>Account Information</h2><p class="mute">Update your details below, then press <b>Save changes</b>. You'll be asked to confirm before anything is saved.</p>
 <div class="card acct"><h3>Profile</h3>
+<div class="avrow"><div id="avbig">${avHtml("avbig", initials())}</div><div class="avside"><b>Profile picture</b><small class="mute">Choose a photo from your device. JPG, PNG or WebP, up to 10 MB. It's cropped to a circle.</small>${dropZone({ id: "a_pic", accept: "image/jpeg,image/png,image/webp", onchange: "pickAvatar(this)", title: "Drop a photo here or <u>browse</u>", hint: "Saved right away" })}<span id="avrm">${U.avatar ? '<button class="btn w sm" type="button" onclick="askRemoveAvatar()">Remove photo</button>' : ""}</span><div id="avmsg"></div></div></div>
 ${f("a_n", "Full name", v.name, 'autocomplete="name" maxlength="60"', "Letters, spaces, dots, apostrophes and hyphens.")}
 ${f("a_u", v.username ? "Username" : 'Username <small class="mute">(optional)</small>', v.username, 'autocomplete="username" autocapitalize="none" maxlength="20" onblur="checkUser()"', "3-20 letters, numbers, dots or underscores. You can log in with it.")}
 </div>
@@ -918,6 +919,33 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
 <div id="ae"></div><p class="savebar"><button class="btn" onclick="saveA()">Save changes</button> <button class="btn w" onclick="render()">Discard edits</button></p>`,
           560,
         );
+      }
+      function avRefresh(msg, ok) {
+        const big = document.getElementById("avbig"), rm = document.getElementById("avrm"), m = document.getElementById("avmsg"), hd = document.querySelector(".prof-b .av");
+        if (big) big.innerHTML = avHtml("avbig", initials());
+        if (hd) hd.outerHTML = avHtml("av", initials());
+        if (rm) rm.innerHTML = U.avatar ? '<button class="btn w sm" type="button" onclick="askRemoveAvatar()">Remove photo</button>' : "";
+        if (m) m.innerHTML = msg ? `<div class="msg ${ok ? "ok" : ""}">${msg}</div>` : "";
+        const z = document.querySelector(".avside .dz");
+        if (z) z.outerHTML = dropZone({ id: "a_pic", accept: "image/jpeg,image/png,image/webp", onchange: "pickAvatar(this)", title: "Drop a photo here or <u>browse</u>", hint: "Saved right away" });
+      }
+      async function pickAvatar(el) {
+        const file = el.files && el.files[0];
+        if (!file) return;
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return avRefresh("That file type isn't accepted. Choose a JPG, PNG or WebP photo.");
+        if (file.size > 10 * 1024 * 1024) return avRefresh(`That photo is ${(file.size / 1048576).toFixed(1)} MB. Choose one that is 10 MB or smaller.`);
+        try {
+          const p = await FN.setAvatar(file);
+          U.avatar = FN.avatarUrl(p.avatar_path);
+          avRefresh("✓ Profile picture updated.", true);
+        } catch (e) { avRefresh(esc(e.message || "We couldn't upload your photo. Please try again.")); }
+      }
+      function askRemoveAvatar() {
+        ask("Remove your profile picture?", '<p class="mute" style="margin-top:0">Your initials will show instead. You can add a new photo any time.</p>', "Remove photo", "modal();removeAvatarNow()", "Keep it");
+      }
+      async function removeAvatarNow() {
+        try { await FN.removeAvatar(); U.avatar = ""; avRefresh("Profile picture removed.", true); }
+        catch (e) { avRefresh(esc(e.message || "We couldn't remove your photo. Please try again.")); }
       }
       async function checkUser() {
         const u = ($("#a_u").value || "").trim();
@@ -1167,7 +1195,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       let unwatch = null;
       function setU(p) {
         const keep = U && U.id === p.id ? U.pendingEmail : null;
-        U = { id: p.id, name: p.full_name || "", username: p.username || "", user: p.username || p.email, phone: p.phone || "", email: p.email || "", addr: p.address || "" };
+        U = { id: p.id, name: p.full_name || "", username: p.username || "", user: p.username || p.email, phone: p.phone || "", email: p.email || "", addr: p.address || "", avatar: p.avatar_path ? FN.avatarUrl(p.avatar_path) : "" };
         if (keep && keep.toLowerCase() !== U.email.toLowerCase()) U.pendingEmail = keep;
       }
       async function startSession() {
@@ -1288,9 +1316,12 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         }
       }
       // Profile menu in the top right: who's signed in, My Appointments, Account and Log out.
+      // Round profile picture, or the initials when there is none.
+      const avHtml = (cls, ini) => (U && U.avatar ? `<span class="${cls} has-img"><img src="${esc(U.avatar)}" alt=""></span>` : `<span class="${cls}">${esc(ini)}</span>`);
+      const initials = () => (U.name || U.user || "Account").trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
       function profileBtn() {
         const nm = (U.name || U.user || "Account").trim(), ini = nm.split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
-        return `<div class="prof"><button class="prof-b" aria-haspopup="true" onclick="event.stopPropagation();this.parentNode.classList.toggle('open')"><span class="av">${esc(ini)}</span><span class="prof-n">${esc(nm.split(/\s+/)[0])}</span>${ic("chevron-down")}</button><div class="prof-m" role="menu"><div class="prof-h"><b>${esc(nm)}</b><br><small>${esc(U.email || "")}</small></div><a role="menuitem" href="#/appointments" onclick="event.preventDefault();go('mine')">My Appointments</a><a role="menuitem" href="#/account" onclick="event.preventDefault();go('acct')">Account</a><a role="menuitem" class="prof-out" href="#/" onclick="event.preventDefault();askLogout()">Log out</a></div></div>`;
+        return `<div class="prof"><button class="prof-b" aria-haspopup="true" onclick="event.stopPropagation();this.parentNode.classList.toggle('open')">${avHtml("av", ini)}<span class="prof-n">${esc(nm.split(/\s+/)[0])}</span>${ic("chevron-down")}</button><div class="prof-m" role="menu"><div class="prof-h"><b>${esc(nm)}</b><br><small>${esc(U.email || "")}</small></div><a role="menuitem" href="#/appointments" onclick="event.preventDefault();go('mine')">My Appointments</a><a role="menuitem" href="#/account" onclick="event.preventDefault();go('acct')">Account</a><a role="menuitem" class="prof-out" href="#/" onclick="event.preventDefault();askLogout()">Log out</a></div></div>`;
       }
       document.addEventListener("click", () => document.querySelectorAll(".prof.open").forEach((x) => x.classList.remove("open")));
       // Log out sits away from "Book Appointment" and asks first, so it can't be hit by accident (TC-21).

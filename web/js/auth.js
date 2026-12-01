@@ -159,3 +159,39 @@ export async function updatePassword(password) {
   }
   return true;
 }
+
+/* ---------------------------------------------------------------- profile picture */
+const AVATARS = "avatars";
+/** Public link for a stored profile picture ("" when there is none). */
+export const avatarUrl = (path) => (path ? sb.storage.from(AVATARS).getPublicUrl(path).data.publicUrl : "");
+/** Centre-crops any photo to a 400x400 JPEG so the upload is small and always fits the round frame. */
+async function squareJpeg(file, size = 400) {
+  const bmp = await createImageBitmap(file), s = Math.min(bmp.width, bmp.height);
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  c.getContext("2d").drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, size, size);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("We couldn't read that photo. Try another one."))), "image/jpeg", 0.88));
+}
+/** Uploads a new profile picture from the device, saves it on the profile and deletes the old file. */
+export async function setAvatar(file) {
+  const u = await currentUser();
+  if (!u) throw new Error("Please log in again.");
+  if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Please choose a JPG, PNG or WebP photo.");
+  const blob = await squareJpeg(file), path = `${u.id}/${crypto.randomUUID()}.jpg`;
+  const up = await sb.storage.from(AVATARS).upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+  if (up.error) throw new Error("We couldn't upload your photo. Please try again.");
+  const old = must(await sb.from("profiles").select("avatar_path").eq("id", u.id).single()).avatar_path;
+  const r = await sb.from("profiles").update({ avatar_path: path }).eq("id", u.id).select().single();
+  if (r.error) { sb.storage.from(AVATARS).remove([path]).catch(() => {}); throw new Error("We couldn't save your photo. Please try again."); }
+  if (old && old !== path) sb.storage.from(AVATARS).remove([old]).catch(() => {});
+  return r.data;
+}
+/** Removes the profile picture (the initials show again). */
+export async function removeAvatar() {
+  const u = await currentUser();
+  if (!u) throw new Error("Please log in again.");
+  const old = must(await sb.from("profiles").select("avatar_path").eq("id", u.id).single()).avatar_path;
+  const p = must(await sb.from("profiles").update({ avatar_path: null }).eq("id", u.id).select().single());
+  if (old) sb.storage.from(AVATARS).remove([old]).catch(() => {});
+  return p;
+}
