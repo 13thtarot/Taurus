@@ -226,7 +226,7 @@
         SV, TE: TE0, hours: { o: 600, c: 1110, ls: 720, le: 780 }, openDays: [1, 2, 3, 4, 5, 6],
         owner: null, sms: [], off: [], appts: [], q: [], users: [], staff: [], backup: null,
         deposit: 250, test: true, hold: 15, pay: {},
-        contact: { address: "Quezon City, Metro Manila", phone: "", email: "", facebook: "", instagram: "fairytalenails" },
+        contact: { address: "Quezon City, Metro Manila", phone: "", email: "", facebook: "", instagram: "fairytale_nails.ph" },
       };
       const TE = DB.TE;
       const save = () => {};

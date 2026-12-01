@@ -408,7 +408,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       const contactCard = () => {
         const c = DB.contact || {}, inp = (id, l, v, ph, extra = "") => `<div><label for="${id}">${l}</label><input id="${id}" value="${esc(v || "")}" placeholder="${ph}" ${extra}></div>`;
         return `<div class="card" style="margin-bottom:1rem"><b>Salon contact &amp; location</b><br><small>Customers see these in the website footer, on the About page and after they send a payment receipt. Leave a field blank to hide it.</small>
-<div class="g2" style="grid-template-columns:1fr 1fr;margin-top:.6rem">${inp("ct_ad", "Address", c.address, "e.g. 12 Sampaguita St., Teachers Village, Quezon City", 'maxlength="160"')}${inp("ct_ph", "Phone / mobile", c.phone, "e.g. 0917 123 4567", 'maxlength="20" inputmode="tel"')}${inp("ct_em", "Email", c.email, "e.g. hello@yoursalon.com", 'maxlength="120" type="email"')}${inp("ct_ig", "Instagram username", c.instagram, "e.g. fairytalenails", 'maxlength="60"')}${inp("ct_fb", "Facebook page link", c.facebook, "e.g. https://www.facebook.com/yoursalon", 'maxlength="200"')}</div>
+<div class="g2" style="grid-template-columns:1fr 1fr;margin-top:.6rem">${inp("ct_ad", "Address", c.address, "e.g. 12 Sampaguita St., Teachers Village, Quezon City", 'maxlength="160"')}${inp("ct_ph", "Phone / mobile", c.phone, "e.g. 0917 123 4567", 'maxlength="20" inputmode="tel"')}${inp("ct_em", "Email", c.email, "e.g. hello@yoursalon.com", 'maxlength="120" type="email"')}${inp("ct_ig", "Instagram username", c.instagram, "e.g. fairytale_nails.ph", 'maxlength="60"')}${inp("ct_fb", "Facebook page link", c.facebook, "e.g. https://www.facebook.com/yoursalon", 'maxlength="200"')}</div>
 <p><button class="btn sm" onclick="saveContact()">Save contact details</button></p></div>`;
       };
       async function saveContact() {
@@ -416,7 +416,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const ad = v("ct_ad"), ph = v("ct_ph"), em = v("ct_em"), fb = v("ct_fb"), ig = v("ct_ig").replace(/^@/, "");
         if (ph && !/^[0-9+()\s-]{7,20}$/.test(ph)) return toast("Enter a valid phone number, e.g. 0917 123 4567.");
         if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return toast("Enter a valid email address.");
-        if (ig && !/^[A-Za-z0-9._]{1,30}$/.test(ig)) return toast("Enter just the Instagram username, e.g. fairytalenails.");
+        if (ig && !/^[A-Za-z0-9._]{1,30}$/.test(ig)) return toast("Enter just the Instagram username, e.g. fairytale_nails.ph.");
         if (fb && !/^(https?:\/\/)?(www\.|m\.|web\.)?(facebook|fb)\.com\/\S+$/i.test(fb)) return toast("Paste the full link to your Facebook page.");
         try {
           await FN.saveSettings({ salon_address: ad, salon_phone: ph, salon_email: em, salon_facebook: fb, salon_instagram: ig });
