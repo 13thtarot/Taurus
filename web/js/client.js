@@ -2,8 +2,14 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 // Sessions live in Supabase's own storage; app DATA is never kept in localStorage.
+// Each portal keeps its OWN login: all three pages share one website, so with a single shared session a customer
+// logging in on the booking site would silently replace the owner's (or staff's) session in another tab, and every
+// owner action would then fail with "You do not have permission to do that". The customer site keeps the default
+// key, so customers who are already logged in stay logged in.
+const PORTAL = /\/owner(-ui-enhanced)?(\.html)?\/?$/.test(location.pathname) ? "owner"
+  : /\/staff(-ui-enhanced)?(\.html)?\/?$/.test(location.pathname) ? "staff" : "customer";
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, ...(PORTAL === "customer" ? {} : { storageKey: "ft-" + PORTAL + "-auth" }) },
   realtime: { params: { eventsPerSecond: 10 } },
 });
 
