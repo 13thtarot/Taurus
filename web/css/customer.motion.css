@@ -31,3 +31,17 @@
   @keyframes fall { to { transform: translate(var(--x, 0), 105vh) rotate(var(--r, 180deg)); opacity: 0.15; } }
   @media print { .rv { opacity: 1 !important; transform: none !important; } .confetti { display: none !important; } }
 }
+
+/* receipt sent: pop-up over the page, confetti above it, a bar that empties before the redirect */
+.sent-c { max-width: 400px; text-align: center; }
+.sent-c .tick { margin: 0 auto .4rem; }
+.sent-c h3 { margin: .2rem 0 .5rem; }
+.sent-c p { margin: 0 0 1.1rem; }
+.sent-c .btn { width: 100%; }
+.sent-n { display: block; margin-top: .7rem; }
+.sent-bar { height: 4px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: .5rem; }
+.sent-bar i { display: block; height: 100%; background: var(--deep); transform-origin: left; animation: sent-bar linear forwards; }
+@keyframes sent-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.confetti { z-index: 40 !important; }
+.confetti .cf-sq { width: .55rem; height: .8rem; border-radius: 2px; }
+@media (prefers-reduced-motion: reduce) { .sent-bar i { animation: none; } }

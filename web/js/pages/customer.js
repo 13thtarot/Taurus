@@ -1508,12 +1508,52 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
           await FN.submitReceipt(PAY.id, PAY.file, PAY.opt, method, ref);
           PAY.sent = true;
           await loadAppts(true);
+          PAY.busy = false;
+          return sentOverlay();
         } catch (e) {
           const m = e.message || "";
           if (/HOLD_EXPIRED/.test(m)) PAY.expired = true;
           else PAY.err = /NOT_FOUND|INVALID/.test(m) ? "Something went wrong. Please try again." : m;
         }
         PAY.busy = false; render();
+      }
+      // Receipt sent: a pop-up over the page with a confetti burst, then straight on to My Appointments.
+      const SENT_SECS = 5;
+      function sentOverlay() {
+        const a = DB.appts.find((x) => x.id === PAY.id), sp = (a && a.sentPay) || {};
+        const amt = php(sp.amount || (a ? payAmt(a) : 0)), kind = (sp.opt || PAY.opt) === "full" ? "full payment" : "down payment";
+        let n = SENT_SECS;
+        document.body.classList.remove("rcp");
+        $("#md").innerHTML = `<div class="mb sent-ov" onclick="if(event.target===this)sentGo()" role="dialog" aria-modal="true" aria-labelledby="sent_h"><div class="mc sent-c">${tick}<h3 id="sent_h">Receipt sent!</h3><p>Thank you! We received your ${kind} of <b>${amt}</b>${a ? ` for booking <b>${esc(a.code)}</b>` : ""}. The salon will check it and confirm your appointment.</p><button class="btn" onclick="sentGo()">View my appointments</button><small class="mute sent-n" id="sent_n">Taking you to My Appointments in ${n}s…</small><div class="sent-bar"><i style="animation-duration:${SENT_SECS}s"></i></div></div></div>`;
+        confetti();
+        clearInterval(sentOverlay.t);
+        sentOverlay.t = setInterval(() => {
+          n--;
+          const el = document.getElementById("sent_n");
+          if (n <= 0 || !el) return sentGo();
+          el.textContent = `Taking you to My Appointments in ${n}s…`;
+        }, 1000);
+      }
+      function sentGo() {
+        clearInterval(sentOverlay.t);
+        confetti();
+        modal();
+        PAY = null; B = { step: 0 }; MT = "Upcoming"; MS = "";
+        go("mine");
+      }
+      // A burst of hearts, sparkles and paper bits falling over the page (skipped for visitors who prefer less motion).
+      function confetti() {
+        if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const box = document.createElement("div"), cols = ["var(--red)", "var(--deep)", "var(--head)", "#f2b8c6", "#ffffff"];
+        box.className = "confetti"; box.setAttribute("aria-hidden", "true");
+        for (let i = 0; i < 70; i++) {
+          const p = document.createElement("span"), sq = i % 3 === 0, c = cols[i % cols.length];
+          if (sq) p.className = "cf-sq"; else p.textContent = i % 2 ? "✦" : "♡";
+          p.style.cssText = `left:${(Math.random() * 100).toFixed(1)}%;--x:${(Math.random() * 200 - 100).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;color:${c};${sq ? "background:" + c + ";" : ""}animation-delay:${(Math.random() * 0.6).toFixed(2)}s;animation-duration:${(2.2 + Math.random() * 1.4).toFixed(2)}s;font-size:${(0.8 + Math.random() * 1.1).toFixed(2)}rem`;
+          box.appendChild(p);
+        }
+        document.body.appendChild(box);
+        setTimeout(() => box.remove(), 4500);
       }
       /* ---------- My Appointments: details, reschedule ---------- */
       const canMove = (a) => ["confirmed", "verifying"].includes(a.status) && new Date(a.startISO) - Date.now() > 2 * 36e5 && !(a.req && a.req.status === "pending");
