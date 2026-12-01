@@ -895,6 +895,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         unwatch = FN.watchOwnerBoard(async () => {
           await Promise.all([loadAppts(true), loadRefunds(true), countsLoad()]); // background refresh: no loading screen
           FINK = "";
+          if (typeof pbRefreshSlots === "function") pbRefreshSlots(); // freed / taken times show up in an open phone-booking form
           if (P === "rep") { try { const k = RG.f + "|" + RG.t; FIN = await (FN.raw || FN).dashboard(RG.f, RG.t); FINK = k; } catch (e) {} }
           if (OW && !$("#md").innerHTML && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render();
         });

@@ -33,13 +33,21 @@ function pbOpen() {
   pbDraw();
 }
 
+// Realtime: a booking changed somewhere (e.g. a reschedule was approved and freed its old time), so reload the
+// free times of an open phone-booking form without flashing "loading".
+function pbRefreshSlots() {
+  if (!PB || !PB.slotsKey || PB.review || !document.querySelector("#md .pb")) return;
+  PB.slotsKey = "";
+  pbLoadSlots(true);
+}
+
 // Loads free times for the chosen services, technician and date (each answer is matched to its question).
-function pbLoadSlots() {
+function pbLoadSlots(quiet) {
   var mins = pbMins();
   if (!PB || !mins || !PB.date) { if (PB) { PB.slots = null; PB.slotsKey = ""; } return; }
   var key = PB.date + "|" + mins + "|" + PB.tech;
   if (PB.slotsKey === key) return;
-  PB.slotsKey = key; PB.slots = "loading";
+  PB.slotsKey = key; if (!quiet || !Array.isArray(PB.slots)) PB.slots = "loading";
   (FN.raw || FN).slotsFor(PB.date, mins, PB.tech).then(function (L) {
     if (!PB || PB.slotsKey !== key) return;
     PB.slots = L;
