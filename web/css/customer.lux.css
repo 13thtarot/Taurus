@@ -31,11 +31,6 @@
 .hero .btn.lt::after { content: ""; position: absolute; inset: -2px; z-index: -1; background: linear-gradient(110deg, transparent 30%, rgba(233, 207, 150, .65) 50%, transparent 70%); transform: translateX(-120%); pointer-events: none; }
 .hero .btn.ghost { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 
-/* ---------- hero: scroll cue ---------- */
-.photo-hero { padding-bottom: 12rem; }
-.lux-cue { position: absolute; left: 50%; bottom: 96px; z-index: 3; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: .3rem; color: #fff; font-size: .68rem; letter-spacing: .25em; text-transform: uppercase; opacity: .85; background: none; border: 0; cursor: pointer; font-family: inherit; }
-.lux-cue .lux-mouse { width: 22px; height: 34px; border: 2px solid rgba(255, 255, 255, .85); border-radius: 12px; position: relative; }
-.lux-cue .lux-mouse::after { content: ""; position: absolute; left: 50%; top: 6px; width: 4px; height: 7px; margin-left: -2px; border-radius: 2px; background: #fff; }
 
 /* ---------- hero: sparkle trail behind the pointer (desktop) ---------- */
 .lux-trail { position: absolute; z-index: 2; pointer-events: none; width: var(--s, 12px); height: var(--s, 12px); background: linear-gradient(135deg, #fff, var(--lux-gold)); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); translate: -50% -50%; }
@@ -116,8 +111,6 @@
   .hero .btn.lt { animation: lux-halo 2.6s ease-out 1.6s infinite; }
   .hero .btn.lt::after { animation: lux-sweep 4.5s ease-in-out 2s infinite; }
 
-  @keyframes lux-wheel { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(12px); } }
-  .lux-cue .lux-mouse::after { animation: lux-wheel 1.8s ease-in-out infinite; }
   @keyframes lux-trail { from { opacity: 1; transform: scale(1) rotate(0deg); } to { opacity: 0; transform: translateY(18px) scale(.2) rotate(140deg); } }
   .lux-trail { animation: lux-trail .8s ease-out forwards; }
 
@@ -145,13 +138,11 @@
   .reach .book-card::before { animation: lux-spin 6s linear infinite; }
 }
 
-/* calm version: no particles, trail or cue; the gold accents stay */
+/* calm version: no particles or trail; the gold accents stay */
 @media (prefers-reduced-motion: reduce) {
-  .lux-sky, .lux-trail, .lux-cue { display: none !important; }
+  .lux-sky, .lux-trail { display: none !important; }
 }
 @media (max-width: 760px) {
-  .lux-cue { display: none; }
-  .photo-hero { padding-bottom: 8.5rem; }
   .svc .card { transform: none; }
 }
-@media print { .lux-sky, .lux-aurora, .lux-cue, .lux-trail { display: none !important; } }
+@media print { .lux-sky, .lux-aurora, .lux-trail { display: none !important; } }

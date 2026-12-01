@@ -43,15 +43,6 @@
     hero.insertBefore(aur, box);
   }
 
-  function cue(hero) {
-    if (hero.querySelector(".lux-cue")) return;
-    const b = document.createElement("button");
-    b.className = "lux-cue"; b.type = "button"; b.setAttribute("aria-label", "Scroll to our story");
-    b.innerHTML = '<span class="lux-mouse"></span><span>Scroll</span>';
-    b.onclick = () => { const nx = hero.nextElementSibling; if (nx) nx.scrollIntoView({ behavior: still() ? "auto" : "smooth" }); };
-    hero.appendChild(b);
-  }
-
   // Pointer depth + sparkle trail on the hero (desktop mice only).
   function heroPointer(hero) {
     if (hero.dataset.luxPtr || still() || !fine()) return;
@@ -138,7 +129,6 @@
     hero.classList.toggle("lux-quiet", !nav);
     splitHeads(hero);
     sky(hero);
-    cue(hero);
     heroPointer(hero);
     tilt();
     flourish();
