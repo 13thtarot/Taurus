@@ -37,6 +37,7 @@ async function afterLogin(){
   if(unwatch)unwatch();
   unwatch=FN.watchStaffBoard(async()=>{ // background refresh: fetch first, then redraw; no loading screen
     await loadDay(true);await countsLoad();
+    if(typeof pbRefreshSlots==="function")pbRefreshSlots();
     if(ST&&!$("#md").innerHTML&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
   });
 }

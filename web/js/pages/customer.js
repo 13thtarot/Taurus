@@ -1134,16 +1134,17 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       });
 
       /* ================= Supabase data layer ================= */
-      const SL = {}; // availability cache: "date|duration|tech" -> minutes[]
+      const SL = {}, SL_TTL = 60000; // availability cache: "date|duration|tech" -> { v: minutes[], t: fetched at }
       function free(date, dur, skip, tid) {
         if (!date || !dur) return [];
         const k = date + "|" + dur + "|" + (tid || 0);
-        if (SL[k]) return SL[k].v || [];
-        SL[k] = { v: null };
-        FN.getSlots(date, dur, tid || null)
-          .then((v) => { SL[k].v = inHours(date, dur, v); if (!$("#md").innerHTML) render(); })
+        const c = SL[k];
+        if (c && (c.v === null || Date.now() - c.t < SL_TTL)) return c.v || [];
+        SL[k] = { v: c ? c.v : null, t: Date.now() }; // stale list stays on screen while the fresh one loads
+        (c ? FN.raw : FN).getSlots(date, dur, tid || null)
+          .then((v) => { if (!SL[k]) return; const nv = inHours(date, dur, v), same = JSON.stringify(nv) === JSON.stringify(SL[k].v); SL[k].v = nv; SL[k].t = Date.now(); if (!same && !$("#md").innerHTML) render(); })
           .catch(() => { delete SL[k]; });
-        return [];
+        return c ? c.v || [] : [];
       }
       // Opening hours guard: the whole service must fit between opening and closing time and must not overlap lunch.
       function inHours(date, dur, list) {
@@ -1206,6 +1207,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         await loadNotes(true);
         if (unwatch) unwatch();
         unwatch = FN.watchMyBookings(U.id, async () => {
+          clearSlots(); // an approved reschedule frees the old time: never show yesterday's availability
           await loadAppts(true); // background refresh: no loading screen
           await loadNotes();
           if (!$("#md").innerHTML && P !== "book" && P !== "acct" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render();
@@ -1413,6 +1415,22 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           ? `<p><a class="btn w sm" href="${esc(url)}" target="_blank" rel="noopener">Open your receipt (PDF)</a></p>`
           : `<a href="${esc(url)}" target="_blank" rel="noopener"><img class="rcptimg" src="${esc(url)}" alt="Your payment receipt"></a>`;
       }
+      // Preview of the receipt the customer just chose (before sending), so they can check it is the right one.
+      function rcptPrev() {
+        const fl = PAY && PAY.file;
+        if (!fl) return "";
+        const url = PAY.fileUrl || (PAY.fileUrl = URL.createObjectURL(fl)), img = /^image\/(jpeg|png|webp)$/.test(fl.type);
+        return `<div class="rcpt-prev"><div class="rcpt-prev-h"><b>Preview</b><button class="btn w sm" type="button" onclick="clearRcpt()">${ic("x")} Remove</button></div>${img
+          ? `<a href="${esc(url)}" target="_blank" rel="noopener" title="Open full size"><img src="${esc(url)}" alt="Preview of your receipt"></a><small class="mute">Check that the amount and reference number are easy to read.</small>`
+          : `<p class="rcpt-file">${ic(/pdf$/i.test(fl.type) ? "file-text" : "image")} <a href="${esc(url)}" target="_blank" rel="noopener">${esc(fl.name)}</a> <small class="mute">(${(fl.size / 1048576).toFixed(1)} MB, opens in a new tab)</small></p>`}</div>`;
+      }
+      function clearRcpt() {
+        if (!PAY) return;
+        if (PAY.fileUrl) URL.revokeObjectURL(PAY.fileUrl);
+        PAY.file = null; PAY.fileUrl = null; PAY.err = "";
+        if (!PAY.refTyped) PAY.ref = "";
+        render();
+      }
       // TC-11 / TC-12: only JPG, PNG, WEBP, HEIC or PDF files up to 10 MB. "Send receipt" stays off until a good file is chosen.
       function pickRcpt(el) {
         const f = el.files && el.files[0];
@@ -1498,7 +1516,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
   : `<div class="sg">${payOpt("down", PAY.opt, "Down payment", "Pay the rest at the salon.", downFor(a.price), "PAY.opt")}${payOpt("full", PAY.opt, "Full payment", "Pay the estimated total now.", fullFor(a.price), "PAY.opt")}</div>`}
 ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k, l]) => `<button type="button" class="paymb ${m === k ? "on" : ""}" aria-pressed="${m === k}" onclick="PAY.method='${k}';render()"><span class="plogo ${k}">${k === "maya" ? "maya" : "GCash"}</span><small>Pay with ${l}</small></button>`).join("")}</div>
 <h3 class="payh">3. Send ${php(amt)} by ${ml}</h3><div class="card payto">${qr ? `<figure class="payqrw"><img class="payqr" src="${esc(qr)}" alt="${own ? ml : "Salon"} payment QR code"><figcaption><span class="plogo sm ${own ? m : ""}">${own ? (m === "maya" ? "maya" : "GCash") : "QR"}</span> ${own ? "Scan with " + ml : "Scan with your " + ml + " app"}</figcaption></figure>` : ""}<div>${num ? `<div class="payacct"><span class="plogo sm ${m}">${m === "maya" ? "maya" : "GCash"}</span>${nm ? `<br><small>Account name: ${esc(nm)}</small>` : ""}<br><span class="paynum">${esc(fmtPhone(num))}</span> <button class="btn sm w" type="button" onclick="copyNum('${esc(num)}',this)">Copy number</button></div>` : '<p class="mute" style="margin:0">Scan the QR code with your ' + ml + " app.</p>"}${pay.note ? `<p class="mute" style="margin:.6rem 0 0">${esc(pay.note)}</p>` : ""}<p class="mute" style="margin:.6rem 0 0">Please put your booking number <b>${esc(a.code)}</b> in the message, if your app allows it.</p></div></div>` : `<h3 class="payh">2. Send ${php(amt)}</h3><div class="msg">The salon hasn't added its GCash or Maya details yet, so please don't send money yet. Contact the salon to arrange your payment.${contactHtml("stack")}</div>`}
-<h3 class="payh">${hasPay ? 4 : 3}. Upload your receipt</h3><div class="card"><b style="font-size:.9rem">Screenshot, photo or PDF of your ${ml} receipt</b>${dropZone({ id: "pf", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf", onchange: "pickRcpt(this)", file: PAY.file, title: "Drop your receipt here or <u>browse</u>", hint: "Required. JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and reference number are clearly visible." })}
+<h3 class="payh">${hasPay ? 4 : 3}. Upload your receipt</h3><div class="card"><b style="font-size:.9rem">Screenshot, photo or PDF of your ${ml} receipt</b>${dropZone({ id: "pf", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf", onchange: "pickRcpt(this)", file: PAY.file, title: "Drop your receipt here or <u>browse</u>", hint: "Required. JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and reference number are clearly visible." })}${rcptPrev()}
 <label for="pref">Reference number</label><input id="pref" maxlength="30" autocomplete="off" spellcheck="false" placeholder="e.g. 9015123456789" value="${esc(PAY.ref || "")}" oninput="PAY.ref=this.value;PAY.refTyped=true;refState()"><small class="fhint" id="prefst">${refHint()}</small>${PAY.err ? `<div class="msg">${esc(PAY.err)}</div>` : ""}<p style="margin-bottom:0"><button class="btn" id="psend" ${PAY.busy || !sendReady() ? "disabled" : ""} onclick="sendReceipt()">${PAY.busy ? "Sending..." : "Send receipt"}</button> <button class="btn w" onclick="${done()}">Pay later</button></p>${PAY.busy ? "" : `<small class="mute" id="pready">${sendReady() ? "" : "Upload your receipt and check the reference number to turn on Send receipt."}</small>`}</div>`, 720);
       }
       // "m:ss" until a server-set expiry time (the clock survives a refresh because it comes from the database).
