@@ -1146,7 +1146,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           paid: (r.payments || []).filter((x) => ["paid", "partially_refunded"].includes(x.status)).reduce((t, x) => t + +x.amount, 0),
           req: reqOf(r),
           sent: (r.payments || []).filter((x) => x.provider === "manual" && x.status === "pending").reduce((t, x) => t + +x.amount, 0),
-          sentPay: latestPay(r, "pending"), rej: (latestPay(r, "failed") || {}).reason || "",
+          sentPay: latestPay(r, "pending"), paidPay: latestPay(r, "succeeded"), rej: (latestPay(r, "failed") || {}).reason || "",
           status: r.status === "held" ? (receiptSent(r) ? "verifying" : "pending") : r.status, exp: r.status === "held" && !receiptSent(r) ? r.hold_expires_at : null, staff: r.technician_id || 0, hist: [],
         };
       }
@@ -1524,22 +1524,24 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
         const amt = php(sp.amount || (a ? payAmt(a) : 0)), kind = (sp.opt || PAY.opt) === "full" ? "full payment" : "down payment";
         let n = SENT_SECS;
         document.body.classList.remove("rcp");
-        $("#md").innerHTML = `<div class="mb sent-ov" onclick="if(event.target===this)sentGo()" role="dialog" aria-modal="true" aria-labelledby="sent_h"><div class="mc sent-c">${tick}<h3 id="sent_h">Receipt sent!</h3><p>Thank you! We received your ${kind} of <b>${amt}</b>${a ? ` for booking <b>${esc(a.code)}</b>` : ""}. The salon will check it and confirm your appointment.</p><button class="btn" onclick="sentGo()">View my appointments</button><small class="mute sent-n" id="sent_n">Taking you to My Appointments in ${n}s…</small><div class="sent-bar"><i style="animation-duration:${SENT_SECS}s"></i></div></div></div>`;
+        $("#md").innerHTML = `<div class="mb sent-ov" onclick="if(event.target===this)sentGo()" role="dialog" aria-modal="true" aria-labelledby="sent_h"><div class="mc sent-c">${tick}<h3 id="sent_h">Receipt sent!</h3><p>Thank you! We received your ${kind} of <b>${amt}</b>${a ? ` for booking <b>${esc(a.code)}</b>` : ""}. The salon will check it and confirm your appointment.</p><button class="btn" onclick="sentGo()">View booking details</button><small class="mute sent-n" id="sent_n">Opening your booking details in ${n}s…</small><div class="sent-bar"><i style="animation-duration:${SENT_SECS}s"></i></div></div></div>`;
         confetti();
         clearInterval(sentOverlay.t);
         sentOverlay.t = setInterval(() => {
           n--;
           const el = document.getElementById("sent_n");
           if (n <= 0 || !el) return sentGo();
-          el.textContent = `Taking you to My Appointments in ${n}s…`;
+          el.textContent = `Opening your booking details in ${n}s…`;
         }, 1000);
       }
       function sentGo() {
         clearInterval(sentOverlay.t);
         confetti();
         modal();
+        const id = PAY && PAY.id;
         PAY = null; B = { step: 0 }; MT = "Upcoming"; MS = "";
         go("mine");
+        if (id) apptDetails(id);
       }
       // A burst of hearts, sparkles and paper bits falling over the page (skipped for visitors who prefer less motion).
       function confetti() {
@@ -1581,9 +1583,11 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
         if (!a) return;
         let H = [];
         try { H = await FN.myAppointmentHistory(id); } catch (e) { /* details still show without the timeline */ }
+        const rp = a.sentPay || a.paidPay, rpath = rp && rp.path;
+        if (rpath && !RCPT[rpath]) { try { RCPT[rpath] = await (FN.raw || FN).receiptUrl(rpath); } catch (e) { RCPT[rpath] = null; } }
         const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
         const when = (iso) => new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-        modal(`<h3>Appointment details</h3><p style="margin-top:0">${pill(a.status)}</p><dl class="sumlist">${row("Booking number", "<b>" + esc(a.code) + "</b>")}${row("Services", esc(a.svc))}${row("Date & time", bfl(a.date) + " at " + m2t(a.start) + " to " + m2t(a.start + a.dur))}${row("Duration", a.estD)}${row("Technician", a.staff ? esc(te(a.staff)) : "Any available technician")}${row(a.status === "completed" ? "Total" : "Estimated price", a.estP || php(a.price))}${row("Paid", a.paid ? php(a.paid) : "")}${a.req && a.req.status === "pending" ? row("Requested new time", esc(reqWhen(a.req)) + " <small>(waiting for approval)</small>") : ""}${row("Waiting to be checked", a.sent ? php(a.sent) : "")}${row("Notes", esc(a.notes))}${a.status === "cancelled" && a.rej ? row("Payment not accepted", esc(a.rej)) : ""}</dl>${["pending", "verifying", "confirmed"].includes(a.status) ? `<p class="mute policy"><small><b>Changes and cancellations:</b> ${POLICY}</small></p>` : ""}${H.length ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">History</h3>${H.map((h) => `<div style="border-top:1px solid var(--line);padding:.4rem 0"><small class="mute">${when(h.created_at)}</small><br>${esc(h.action)}</div>`).join("")}` : ""}${MF(`${canMove(a) ? `<button class="btn w" onclick="modal();openResched('${a.id}')">Reschedule</button>` : ""}<button class="btn" onclick="modal()">Close</button>`)}`);
+        modal(`<h3>Appointment details</h3><p style="margin-top:0">${pill(a.status)}</p><dl class="sumlist">${row("Booking number", "<b>" + esc(a.code) + "</b>")}${row("Services", esc(a.svc))}${row("Date & time", bfl(a.date) + " at " + m2t(a.start) + " to " + m2t(a.start + a.dur))}${row("Duration", a.estD)}${row("Technician", a.staff ? esc(te(a.staff)) : "Any available technician")}${row(a.status === "completed" ? "Total" : "Estimated price", a.estP || php(a.price))}${row("Paid", a.paid ? php(a.paid) : "")}${a.req && a.req.status === "pending" ? row("Requested new time", esc(reqWhen(a.req)) + " <small>(waiting for approval)</small>") : ""}${row("Waiting to be checked", a.sent ? php(a.sent) : "")}${row("Notes", esc(a.notes))}${a.status === "cancelled" && a.rej ? row("Payment not accepted", esc(a.rej)) : ""}</dl>${rpath ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">Your receipt</h3><p class="mute" style="margin:0 0 .4rem"><small>${php(rp.amount)} · ${rp.opt === "full" ? "full payment" : "down payment"} by ${rp.method === "maya" ? "Maya" : "GCash"}</small></p>${rcptHtml({ path: rpath })}` : ""}${["pending", "verifying", "confirmed"].includes(a.status) ? `<p class="mute policy"><small><b>Changes and cancellations:</b> ${POLICY}</small></p>` : ""}${H.length ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">History</h3>${H.map((h) => `<div style="border-top:1px solid var(--line);padding:.4rem 0"><small class="mute">${when(h.created_at)}</small><br>${esc(h.action)}</div>`).join("")}` : ""}${MF(`${canMove(a) ? `<button class="btn w" onclick="modal();openResched('${a.id}')">Reschedule</button>` : ""}<button class="btn" onclick="modal()">Close</button>`)}`);
       }
       let RSC = null; // reschedule in progress: { id, tech, date, slot, ds, warn }
       function openResched(id) {
