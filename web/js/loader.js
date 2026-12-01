@@ -42,6 +42,8 @@
     signOut: "Signing you out…",
     myProfile: "Loading your profile…",
     saveProfile: "Saving your details…",
+    setAvatar: "Uploading your photo…",
+    removeAvatar: "Removing your photo…",
     changeEmail: "Updating your email…",
     emailInUse: "Checking that email…",
     usernameAvailable: "Checking that username…",
