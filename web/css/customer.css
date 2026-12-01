@@ -873,9 +873,10 @@ input.bad, select.bad { border-color: var(--red); box-shadow: 0 0 0 3px color-mi
 }
 
 /* ---- layout: footer sits at the bottom of the screen on short pages; text reads left-aligned ---- */
-#app { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+#app { flex: 1 0 auto; display: flex; flex-direction: column; }
 #app > main { flex: 1 0 auto; }
-#app > .foot { margin-top: 0; }
+#foot:empty { display: none; }
 .gal-head { text-align: left !important; }
 .mc { text-align: left; }
 .mc .row { justify-content: flex-end; }

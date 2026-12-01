@@ -58,6 +58,26 @@ h3 { font-weight: 700; }
 .foot .logo i { font: 400 2rem/1 var(--font-s); color: #fff; }
 .foot .logo small, .foot .mute, .foot small { color: #dde6d2; }
 .foot a { color: #fff; }
+/* footer = location strip (map + directions) on top, logo / hours / contact row below */
+.foot { display: block; padding: 0; }
+.foot-in { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: center; padding: 1.6rem 1.4rem 2rem; max-width: 1240px; margin: 0 auto; }
+.floc { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1.4rem; align-items: center; max-width: 1240px; margin: 0 auto; padding: 2rem 1.4rem 1.6rem; border-bottom: 1px solid rgba(255, 255, 255, .14); }
+.floc-map { border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 7; background: rgba(255, 255, 255, .08); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+.floc-map iframe { display: block; width: 100%; height: 100%; border: 0; }
+.floc-t { display: flex; flex-direction: column; gap: .5rem; }
+.floc-t > b { font-size: 1.1rem; color: #fff; display: flex; align-items: center; gap: .4rem; }
+.floc-t > span { color: #dde6d2; font-size: .92rem; }
+.floc-b { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .4rem; }
+.floc-b .btn { display: inline-flex; align-items: center; gap: .4rem; text-decoration: none; }
+.foot .floc-b .btn:not(.o) { background: #fff; color: var(--brand-dk); }
+.foot .floc-b .btn.o { color: #fff; border-color: rgba(255, 255, 255, .55); background: transparent; }
+.foot .floc-b .btn.o:hover { background: rgba(255, 255, 255, .12); }
+.contact a { display: inline-flex; align-items: center; gap: .35rem; }
+@media (max-width: 760px) {
+  .floc { grid-template-columns: minmax(0, 1fr); padding: 1.4rem 1rem 1.2rem; }
+  .floc-map { aspect-ratio: 16 / 10; }
+  .foot-in { padding: 1.4rem 1rem; }
+}
 
 /* ---------- home: hero ---------- */
 .hero { position: relative; background: linear-gradient(160deg, #a9b89a 0%, #8a9c79 55%, #6f8460 100%); color: #fff; text-align: center; padding: 6rem 1.4rem 8.5rem; overflow: hidden; }
@@ -246,3 +266,18 @@ main > .sec:first-child { padding-top: 3rem; }
 .bkr { display: inline-flex; align-items: center; gap: .5rem; flex: none; }
 .bkx { width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--mute); font-size: 1.05rem; line-height: 1; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
 .bkx:hover, .bkx:focus-visible { background: var(--red); border-color: var(--red); color: #fff; }
+
+/* ---------- Lucide icons ---------- */
+.why .ic .lc { width: 1.7rem; height: 1.7rem; stroke-width: 1.6; }
+.bell { display: inline-grid; place-items: center; }
+.bell .lc { width: 1.15rem; height: 1.15rem; }
+.mnav .lc { width: 1.3rem; height: 1.3rem; }
+.prof-b .lc { width: 1rem; height: 1rem; opacity: .85; }
+.ntc { border-left: 4px solid var(--brand); }
+.ntc-m { display: flex; gap: .6rem; align-items: flex-start; }
+.ntc-m > .lc { flex: none; width: 1.9rem; height: 1.9rem; padding: .4rem; border-radius: 50%; background: color-mix(in srgb, var(--deep) 16%, transparent); color: var(--deep); }
+.ntc-b .btn { display: inline-flex; align-items: center; justify-content: center; }
+.ntc-b .lc { width: 1rem; height: 1rem; }
+.ph span .lc { width: .95em; height: .95em; }
+.more .lc { width: 1em; height: 1em; }
+.topbar .lc { width: .95em; height: .95em; }

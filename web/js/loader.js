@@ -19,6 +19,8 @@
   var HIDE_GRACE_MS = 140;    // wait after the last call settles so the caller can render before we reveal
   var FADE_MS = 220;
   var STICKY_MS = 8000;       // after a redirecting call (payment checkout) keep the screen up while the browser navigates
+  var SLOW_MS = 1500;         // after start-up, clicks never flash the loading screen: it only appears if a call is still
+                              // running after this long. Until then an invisible shield just blocks double-clicks.
 
   // Friendly text per call; anything not listed shows DEFAULT_LABEL.
   var DEFAULT_LABEL = "Just a moment…";
@@ -106,6 +108,7 @@
     "opacity:0;visibility:hidden;pointer-events:none;transition:opacity " + FADE_MS + "ms ease,visibility 0s linear " + FADE_MS + "ms;" +
     "font-family:Poppins,system-ui,sans-serif;color:var(--ink,#2e3328)}" +
     "#fn-loader.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity " + FADE_MS + "ms ease,visibility 0s}" +
+    "#fn-loader.quiet{visibility:visible;pointer-events:auto;cursor:progress;transition:none}" +
     "#fn-loader .fn-box{display:flex;flex-direction:column;align-items:center;gap:1rem;text-align:center;max-width:280px}" +
     "#fn-loader .fn-orb{position:relative;width:88px;height:88px;display:grid;place-items:center}" +
     "#fn-loader .fn-ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--line,#e8e4d8);" +
@@ -149,20 +152,29 @@
   var hideTimer = null;
   var stickyUntil = 0;
   var HIDE_NOW = false;
+  var slowTimer = null;
 
+  function reveal() {
+    clearTimeout(slowTimer);
+    el.classList.remove("quiet");
+    if (!el.classList.contains("on")) { shownAt = Date.now(); el.classList.add("on"); }
+  }
   function show(label) {
     clearTimeout(hideTimer);
     if (label) msg.textContent = label;
-    if (!el.classList.contains("on")) { shownAt = Date.now(); el.classList.add("on"); }
     document.body && document.body.setAttribute("aria-busy", "true");
+    if (initial || el.classList.contains("on")) { reveal(); return; }
+    // Quick actions after start-up: no animation, only an invisible click shield; show the screen if it gets slow.
+    if (!el.classList.contains("quiet")) { el.classList.add("quiet"); clearTimeout(slowTimer); slowTimer = setTimeout(reveal, SLOW_MS); }
   }
   function scheduleHide() {
     clearTimeout(hideTimer);
-    var wait = HIDE_NOW ? 0 : Math.max(HIDE_GRACE_MS, MIN_VISIBLE_MS - (Date.now() - shownAt), stickyUntil - Date.now());
+    var wait = HIDE_NOW || !el.classList.contains("on") ? 0 : Math.max(HIDE_GRACE_MS, MIN_VISIBLE_MS - (Date.now() - shownAt), stickyUntil - Date.now());
     HIDE_NOW = false;
     hideTimer = setTimeout(function () {
       if (pending > 0) return;                       // another call started during the grace period
-      el.classList.remove("on");
+      clearTimeout(slowTimer);
+      el.classList.remove("on", "quiet");
       document.body && document.body.removeAttribute("aria-busy");
     }, wait);
   }
@@ -198,7 +210,7 @@
         var end = begin(LABELS[name]);
         return r.then(
           function (v) {
-            if (STICKY[name]) stickyUntil = Date.now() + STICKY_MS;
+            if (STICKY[name]) { stickyUntil = Date.now() + STICKY_MS; reveal(); }
             end(); return v;
           },
           function (e) { end(); throw e; }

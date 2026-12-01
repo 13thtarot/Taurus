@@ -1,6 +1,6 @@
 /*
  * Customer portal motion: kept to the moments that need feedback.
- *  - page change: short fade                       - dialogs: fade in
+ *  - page change: no fade (clicks never look like a reload)- dialogs: fade in
  *  - saved: tick draws itself                       - loading: spinner
  *  - invalid field: red glow (+ small shake when the device allows motion)
  *  - home hero: one-time fade-up of the intro + photos (scroll reveal, home page only)
@@ -12,7 +12,7 @@
 @keyframes ft-draw { to { stroke-dashoffset: 0; } }
 @keyframes ft-spin { to { transform: rotate(360deg); } }
 @keyframes ft-glow { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 40% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 35%, transparent); } }
-#app.pg-in > main { animation: ft-fade 0.3s ease both; }
+/* page change: no fade, so a click never looks like the page reloading */
 .mb { animation: ft-fade 0.18s ease both; }
 .tick circle { stroke-dasharray: 151; stroke-dashoffset: 151; animation: ft-draw 0.5s ease forwards; }
 .tick path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: ft-draw 0.35s ease 0.4s forwards; }
