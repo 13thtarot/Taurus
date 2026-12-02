@@ -620,6 +620,8 @@ ${fams.map(([name, test, blurb]) => {
       // TC-01: what the customer pays now. The down payment never exceeds the booking's estimated total.
       // Down payment threshold: bookings under ₱500 are paid in full (no down payment option); ₱500 and up may pay the down payment.
       const DP_MIN = 500, needsDown = (lo) => lo >= DP_MIN;
+      // The payment choice that applies: under the threshold it is always the full amount, whatever was picked before.
+      const payOptFor = (lo, opt) => (needsDown(lo) ? opt || "down" : "full");
       const downFor = (lo) => (lo > 0 ? Math.min(DB.deposit, lo) : DB.deposit),
         fullFor = (lo) => (lo > 0 ? lo : DB.deposit);
       // TC-02: nail art and add-ons are done on top of a base service.
@@ -848,7 +850,8 @@ ${fams.map(([name, test, blurb]) => {
       }
       function askSubmit() {
         if (B.busy) return;
-        const lo = sm("p"), amt = (B.opt || "down") === "full" ? fullFor(lo) : downFor(lo);
+        const lo = sm("p"), opt = payOptFor(lo, B.opt), amt = opt === "full" ? fullFor(lo) : downFor(lo);
+        B.opt = opt;
         ask("Reserve this appointment?",
           `<p>${sel().map((s) => esc(s.n)).join(", ")}<br><b>${bfl(B.date)} at ${m2t(B.slot)}</b></p><label class="agree"><input type="checkbox" id="agree" onchange="$('#dlg_yes').disabled=!this.checked"> I will send ${php(amt)} and upload the receipt within ${DB.hold} minutes. I understand ${needsDown(lo) ? "the down payment" : "this payment"} may be forfeited if I cancel.</label>`,
           "Reserve my slot", "modal();submitB()", "Not yet");
@@ -1368,7 +1371,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           if (B.refFile) { try { await FN.uploadReference(B.refFile, a.id); } catch (x) { console.warn("reference upload failed", x); } }
           FN.resetAttempt(); clearSlots();
           await loadAppts();
-          const opt = B.opt || "down";
+          const opt = payOptFor(sm("p"), B.opt);
           B = { step: 0 };
           clearDraft();
           return openPay(a.id, opt);
@@ -1394,7 +1397,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         PAY = { id, opt: opt || "down", exp: a && a.exp, file: null, err: "" };
         P = "book"; render(); scrollTo(0, 0);
       }
-      const payAmt = (a) => (PAY.opt === "full" ? fullFor(a.price) : downFor(a.price));
+      const payAmt = (a) => (payOptFor(a.price, PAY.opt) === "full" ? fullFor(a.price) : downFor(a.price));
       const RCPT = {}; // receipt file -> short-lived link for the preview
       // Preview of the receipt the customer sent: the file just picked, or the stored copy after a refresh (TC-15).
       function rcptHtml(sp) {
@@ -1461,13 +1464,35 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         if (b) b.disabled = !!PAY.busy || !sendReady();
         if (r) r.textContent = sendReady() ? "" : "Upload your receipt and check the reference number to turn on Send receipt.";
       }
-      // GCash: "Ref No. 9015 123 456789" (13 digits). Maya: "Reference ID / Ref no." followed by digits or letters.
+      // GCash: "Ref No. 9015 123 456789" (13 digits). Maya: "Reference ID" / "Ref no." with digits or letters, often in
+      // groups ("6F2A 1B3C 4D5E"), sometimes on the line below the label. OCR often misreads "No." (Na., N0) and O/0, I/1.
+      const MONTHS = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[.,]?$/i;
       function findRef(text) {
-        const s = String(text || "").replace(/[|]/g, "1");
-        const lab = s.match(/ref(?:erence)?\s*\.?\s*(?:no|number|id|#)?\s*\.?\s*[:#]?\s*([0-9][0-9 ]{4,26}[0-9]|[A-Z0-9]{6,24})/i);
-        if (lab) { const c = refClean(lab[1]); if (c.length >= 6 && /\d/.test(c)) return c.slice(0, 30); }
+        const s = String(text || "").replace(/[|]/g, "1").replace(/[\u2014\u2013]/g, "-");
+        const fixDigits = (t) => t.replace(/[Oo]/g, "0").replace(/[Il]/g, "1").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2");
+        // 1. After a "Ref No." / "Reference ID" / "Ref #" label: take the groups that follow, stop at the date or other words.
+        const re = /\bref(?:erence)?\.?\s*(?:n[o0a]\.?|num(?:ber)?\.?|id|#|code)?\s*[:#.]?\s*([\s\S]{0,60})/gi;
+        let m;
+        while ((m = re.exec(s))) {
+          const toks = m[1].replace(/[:#]/g, " ").split(/\s+/).filter(Boolean), keep = [];
+          for (const t0 of toks) {
+            const t = t0.replace(/[^A-Za-z0-9]/g, "");
+            if (!t || MONTHS.test(t0) || (/^[A-Za-z]+$/.test(t) && t.length > 3)) break; // a word like "Dec", "Date", "Amount"
+            if (keep.join("").length >= 8 && MONTHS.test(t.replace(/\d+$/, ""))) break; // the date run together: "Dec2,"
+            keep.push(t);
+            if (keep.join("").length >= 24) break;
+          }
+          let c = keep.join("");
+          if (c && !/[A-Za-z]/.test(c.replace(/[OolISBZ]/g, ""))) c = fixDigits(c); // only digits and look-alikes: repair them
+          c = refClean(c);
+          const gc = c.match(/^(\d{13})[A-Z]/); if (gc) c = gc[1]; // GCash numbers are 13 digits: drop what OCR glued on
+          if (c.length >= 6 && /\d/.test(c)) return c.slice(0, 30);
+        }
+        // 2. No label found: the 13-digit GCash pattern, then any long run of digits that isn't a phone number or an amount.
         const g = s.match(/\b\d{4}\s?\d{3}\s?\d{6}\b/);
-        return g ? g[0].replace(/\s/g, "") : "";
+        if (g) return g[0].replace(/\s/g, "");
+        const runs = (s.match(/\b\d[\d ]{8,20}\d\b/g) || []).map((x) => x.replace(/\s/g, "")).filter((x) => x.length >= 10 && x.length <= 16 && !/^(09|639|\+?63)/.test(x));
+        return runs[0] || "";
       }
       let OCR_LIB = null;
       const loadOcr = () => OCR_LIB || (OCR_LIB = new Promise((res, rej) => {
@@ -1477,12 +1502,39 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         sc.onerror = () => { OCR_LIB = null; rej(new Error("ocr unavailable")); };
         document.head.appendChild(sc);
       }));
+      // Makes a receipt easier to read: grey, dark text on light (dark-mode screenshots are flipped), strong contrast,
+      // and small screenshots enlarged. Returns a PNG blob, or the original file if the browser can't do it.
+      async function ocrPrep(file) {
+        try {
+          const bmp = await createImageBitmap(file), k = Math.min(3, Math.max(1, 1600 / bmp.width)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+          const c = document.createElement("canvas"); c.width = w; c.height = h;
+          const g = c.getContext("2d", { willReadFrequently: true });
+          g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, w, h);
+          const d = g.getImageData(0, 0, w, h), p = d.data;
+          let sum = 0, lo = 255, hi = 0;
+          for (let i = 0; i < p.length; i += 4) { const y = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; p[i] = y; sum += y; }
+          const inv = sum / (p.length / 4) < 110; // mostly dark: a dark-mode receipt
+          for (let i = 0; i < p.length; i += 4) { const y = inv ? 255 - p[i] : p[i]; p[i] = y; if (y < lo) lo = y; if (y > hi) hi = y; }
+          const span = Math.max(1, hi - lo);
+          for (let i = 0; i < p.length; i += 4) { const y = Math.max(0, Math.min(255, ((p[i] - lo) / span) * 255 * 1.15 - 15)); p[i] = p[i + 1] = p[i + 2] = y; }
+          g.putImageData(d, 0, 0);
+          return await new Promise((r) => c.toBlob((x) => r(x || file), "image/png"));
+        } catch (e) { return file; }
+      }
       async function readRef(file) {
         const id = (PAY.ocrId = (PAY.ocrId || 0) + 1);
         PAY.ocr = "reading"; refState();
         let ref = "";
-        try { const T = await loadOcr(); const r = await T.recognize(file, "eng"); ref = findRef(r && r.data && r.data.text); }
-        catch (e) { /* no reading: the customer types it */ }
+        try {
+          const T = await loadOcr();
+          // Cleaned-up copy first; if nothing is found, try the photo exactly as it was sent.
+          for (const img of [await ocrPrep(file), file]) {
+            if (!PAY || PAY.ocrId !== id) return;
+            const r = await T.recognize(img, "eng");
+            ref = findRef(r && r.data && r.data.text);
+            if (ref) break;
+          }
+        } catch (e) { console.warn("receipt reading failed", e); /* the customer types it */ }
         if (!PAY || PAY.ocrId !== id) return;
         PAY.ocr = ref ? "found" : "none";
         if (ref && !PAY.refTyped) { PAY.ref = ref; const el = $("#pref"); if (el) el.value = ref; }
@@ -1555,6 +1607,8 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
         const method = PAY.method || "gcash";
         PAY.busy = true; PAY.err = ""; render();
         try {
+          const ap = DB.appts.find((x) => x.id === PAY.id);
+          if (ap) PAY.opt = payOptFor(ap.price, PAY.opt);
           await FN.submitReceipt(PAY.id, PAY.file, PAY.opt, method, ref);
           PAY.sent = true;
           await loadAppts(true);
@@ -1679,7 +1733,7 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
       const POLICY = "You can reschedule online up to 2 hours before your appointment (the salon approves the new time) and cancel online any time before it starts. While the salon is checking your payment, or within 2 hours of your appointment, please contact the salon instead.";
       const askCancel = (id) => {
         const a = DB.appts.find((x) => x.id === id);
-        const money = !a || a.status === "pending" ? "You haven't sent a payment for this booking, so nothing is charged." : `Your ${php(a.paid || downFor(a.price))} payment may be forfeited if you cancel.`;
+        const money = !a || a.status === "pending" ? "You haven't sent a payment for this booking, so nothing is charged." : `Your ${php(a.paid || (needsDown(a.price) ? downFor(a.price) : fullFor(a.price)))} payment may be forfeited if you cancel.`;
         modal(`<h3>Cancel this appointment?</h3><p>${money}</p><p class="mute"><small>${POLICY}</small></p>${MF(`<button class="btn w" onclick="modal()">Keep appointment</button><button class="btn" onclick="askCancel2('${id}')">Cancel</button>`)}`);
       };
       // Second check so a booking is never cancelled by a stray tap.
