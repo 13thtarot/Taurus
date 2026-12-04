@@ -6,14 +6,35 @@ parts=d=>Object.fromEntries(MN.formatToParts(new Date(d)).map(x=>[x.type,x.value
 today=()=>{const p=parts(Date.now());return `${p.year}-${p.month}-${p.day}`},
 hm=iso=>{const p=parts(iso);return `${p.hour}:${p.minute}`};
 const LB={confirmed:"Confirmed",waiting:"Waiting",service:"In service",completed:"Completed",cancelled:"Cancelled",noshow:"No-show",held:"Held",refunded:"Refunded",voided:"Voided",expired:"Expired"},
-pill=s=>`<span class="pill ${s==="held"?"waiting":s}">${LB[s]||esc(s)}</span>`,
+LB_TIP={confirmed:"Confirmed booking — waiting for customer to arrive.",waiting:"Customer checked in and waiting for a chair.",service:"Service is currently in progress.",completed:"Service finished and bill fully paid.",cancelled:"Booking cancelled and slot released.",noshow:"Customer did not arrive for their slot.",held:"Slot temporarily held while waiting for GCash/Maya receipt.",refunded:"Payment was refunded.",voided:"Unpaid invoice was voided.",expired:"Hold expired before payment receipt arrived."},
+pill=s=>`<span class="pill ${s==="held"?"waiting":s}" data-tip="${esc(LB_TIP[s]||LB[s]||s)}">${LB[s]||esc(s)}</span>`,
 ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",DISCOUNT_ID_REQUIRED:"Enter the Senior Citizen or PWD ID number.",INVALID_DISCOUNT:"Enter a valid discount amount or percentage.",REASON_REQUIRED:"Enter a short reason.",FORBIDDEN:"This account isn't allowed to do that."},
 toast=m=>{const d=document.createElement("div");d.className="toast noprint";d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2800)},
 fail=e=>toast(ERR[String((e&&e.message)||"").trim()]||(e&&e.message)||"Something went wrong."),
 modal=h=>{document.body.classList.remove("rcp");$("#md").innerHTML=h?`<div class="mb" onclick="if(event.target===this)modal()"><div class="mc">${h}</div></div>`:""},
 MF=c=>`<p class="row" style="justify-content:flex-end;margin-bottom:0">${c}</p>`,
-box=(t,v,s)=>`<div class="stat"><small>${t}</small><b>${v}</b><small>${s||""}</small></div>`,
+box=(t,v,s,tip)=>`<div class="stat"${tip?` data-tip="${esc(tip)}"`:""}><small>${t}</small><b>${v}</b><small>${s||""}</small></div>`,
 opts=(list,sel,blank)=>(blank?`<option value="">${blank}</option>`:"")+list.map(x=>`<option value="${x.id}" ${String(x.id)===String(sel)?"selected":""}>${esc(x.n)}</option>`).join("");
+// Global floating hover tooltip (works on KPI cards, pills, buttons, tech cards, and SVG bars)
+(()=>{
+  const el=document.createElement("div");el.id="ftip";document.body.appendChild(el);
+  let cur=null;
+  const place=e=>{
+    const pad=14,w=el.offsetWidth,h=el.offsetHeight;
+    let x=e.clientX+pad,y=e.clientY+pad;
+    if(x+w>innerWidth-8)x=Math.max(8,e.clientX-w-pad);
+    if(y+h>innerHeight-8)y=Math.max(8,e.clientY-h-pad);
+    el.style.left=x+"px";el.style.top=y+"px";
+  };
+  document.addEventListener("mouseover",e=>{
+    const t=e.target&&e.target.closest?e.target.closest("[data-tip]"):null;if(!t)return;
+    const msg=t.getAttribute("data-tip");if(!msg)return;
+    cur=t;el.textContent=msg;el.classList.add("on");place(e);
+  });
+  document.addEventListener("mousemove",e=>{if(cur)place(e)});
+  document.addEventListener("mouseout",e=>{if(cur&&(!e.relatedTarget||!cur.contains(e.relatedTarget))){cur=null;el.classList.remove("on")}});
+  document.addEventListener("scroll",()=>{if(cur){cur=null;el.classList.remove("on")}},true);
+})();
 function togglePassword(id,b){const i=document.getElementById(id);if(!i)return;i.type=i.type==="password"?"text":"password";if(b)b.textContent=i.type==="password"?"Show":"Hide"}
 
 const NAV=[["dash","Dashboard"],["appts","Appointments & Queue"],["appr","Approvals"],["cust","Customer Records"],["bill","Billing & Payment"]];
@@ -36,7 +57,7 @@ async function loadDay(q){
   const [a,w,s]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(today())]);
   DB.appts=a;DB.walk=w;DB.sales=s;
 }
-async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=c.TE;DB.hours=c.hours||{o:540,c:1140,ls:720,le:780};DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
+async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=(c.raw.techs||[]).filter(t=>t.active!==false).map(t=>({id:t.id,n:t.name,sp:t.specialty||"",off:t.day_off}));DB.hours=c.hours||{o:540,c:1140,ls:720,le:780};DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
 async function afterLogin(){
   const [p,roles]=await Promise.all([FN.myProfile(),FN.myRoles().catch(()=>[])]);
   ST={name:p.full_name||p.username||p.email,isOwner:roles.includes("owner")};
@@ -65,19 +86,52 @@ async function plog(){
 async function doSignOut(){if(unwatch)unwatch();unwatch=null;await FN.signOut();ST=null;DB.appts=[];render()}
 
 /* ---------- screens ---------- */
+function dashChart(list){
+  const h=DB.hours||{o:540,c:1140},h0=Math.floor(h.o/60),h1=Math.max(h0+1,Math.ceil(h.c/60));
+  const hrs=[];for(let i=h0;i<h1;i++)hrs.push(i);
+  const vals=hrs.map(hr=>list.filter(x=>+parts(x.start_at).hour===hr).length);
+  const mx=Math.max(...vals,1),step=Math.floor(540/Math.max(hrs.length,1)),bw=Math.min(34,Math.max(16,step-14));
+  const bars=vals.map((v,i)=>{const x=28+i*step,bh=Math.round((v/mx)*105),y=130-bh,lbl=hrs[i]>12?(hrs[i]-12)+"p":hrs[i]===12?"12p":hrs[i]+"a",
+    hrNames=list.filter(item=>+parts(item.start_at).hour===hrs[i]).map(item=>item.customer_name).slice(0,4).join(", "),
+    tip=`${srFmtMin(hrs[i]*60)} — ${v} booking${v===1?"":"s"}${hrNames?"\n"+hrNames:""}`;
+    return `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(bh,v?4:0)}" rx="5" fill="var(--deep)" data-tip="${esc(tip)}" style="cursor:pointer"></rect>${v?`<text x="${x+bw/2}" y="${y-5}" text-anchor="middle" font-size="10" fill="var(--ink)" font-weight="600">${v}</text>`:""}<text x="${x+bw/2}" y="148" text-anchor="middle" font-size="10" fill="var(--mute)">${lbl}</text>`}).join("");
+  return `<svg viewBox="0 0 580 158" style="width:100%;height:auto" role="img" aria-label="Hourly bookings chart"><line x1="20" y1="130" x2="564" y2="130" stroke="var(--line)"/>${bars}</svg>`;
+}
 function dash(){
-  const a=DB.appts,n=s=>a.filter(x=>x.status===s).length,paid=DB.sales.filter(s=>s.status==="paid").reduce((t,s)=>t+ +s.total,0),
+  const a=DB.appts,liveList=a.filter(x=>!["cancelled","expired","noshow"].includes(x.status)),
+  n=s=>a.filter(x=>x.status===s).length,
+  paid=DB.sales.filter(s=>s.status==="paid").reduce((t,s)=>t+ +s.total,0),
   owing=DB.sales.filter(s=>s.status==="open").reduce((t,s)=>t+ +s.balance_due,0),
-  next=a.filter(x=>x.status==="confirmed").slice(0,6);
-  return `<div class="stats">${box("Today's bookings",a.filter(x=>!["cancelled","expired","noshow"].includes(x.status)).length,DAY===today()?"today":DAY)}${box("Waiting / in service",n("waiting")+" / "+n("service"),"")}${box("Walk-ins waiting",DB.walk.length,"")}${box("Collected today",php(paid),"paid invoices")}${box("Still owed",php(owing),"open invoices")}</div>
-  <div class="card"><h3>Up next</h3>${next.length?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th></th></tr>${next.map(x=>`<tr><td>${hm(x.start_at)}</td><td>${esc(x.customer_name)}<br><small>${esc(x.code)}${x.customer_phone?" · "+esc(x.customer_phone):""}</small></td><td>${esc(svcs(x))}${(x.appointment_references||[]).length?' <small class="mute">· photo</small>':""}${x.notes?' <small class="mute">· note</small>':""}</td><td>${esc(who(x.technician_id))}</td><td><button class="btn w sm" onclick="apptInfo('${x.id}')">Details</button></td></tr>`).join("")}</table></div>`:'<p class="mute">Nothing waiting to arrive.</p>'}</div>`;
+  dow=new Date(DAY+"T00:00:00+08:00").getDay(),
+  working=DB.TE.filter(t=>t.off!==dow).length;
+  const techCards=DB.TE.map(t=>{
+    const isOff=t.off===dow,mine=liveList.filter(x=>x.technician_id===t.id),
+      inSvc=mine.find(x=>x.status==="service"),
+      init=(t.n||"?").split(" ").map(x=>x[0]).join("").slice(0,2).toUpperCase(),
+      cls=isOff?"off":inSvc?"busy":"on",
+      stTxt=isOff?"Day off today":inSvc?"In service · "+esc(inSvc.customer_name):"Working · Available";
+    const tip=isOff?`${t.n} is on their weekly day off.`:inSvc?`${t.n} (${t.sp||"Nail Tech"}) is currently serving ${inSvc.customer_name}. ${mine.length} booking(s) assigned today.`:`${t.n} (${t.sp||"Nail Tech"}) is on duty and available. ${mine.length} booking(s) assigned today.`;
+    return `<div class="tech-card ${cls}" data-tip="${esc(tip)}"><span class="tech-av">${esc(init)}</span><div class="tech-meta"><b>${esc(t.n)}</b><small>${esc(t.sp||"Nail Technician")} · ${mine.length} appt${mine.length===1?"":"s"}</small><span class="tech-st ${cls}"><i></i>${stTxt}</span></div></div>`;
+  }).join("");
+  const totLive=Math.max(liveList.length,1),
+  bars=[["Confirmed",n("confirmed"),LB_TIP.confirmed],["Waiting",n("waiting"),LB_TIP.waiting],["In service",n("service"),LB_TIP.service],["Completed",n("completed"),LB_TIP.completed]].map(([l,c,tp])=>`<div class="hbar-row" data-tip="${esc(`${l}: ${c} booking(s) — ${tp}`)}"><div class="hbar-top"><span>${l}</span><b>${c}</b></div><div class="hbar-track"><div class="hbar-fill" style="width:${Math.round((c/totLive)*100)}%"></div></div></div>`).join("");
+  const pg=paginate(a,"dash_appts",8);
+  return `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:.8rem;flex-wrap:wrap;gap:.5rem"><div><h3 style="margin:0">Front Desk Overview</h3><small class="mute">Hover over any card, chart bar, status, or technician for details · <b>${DAY===today()?"Today ("+DAY+")":DAY}</b></small></div><div class="row" style="gap:.4rem"><input type="date" style="width:auto" value="${DAY}" onchange="setDay(this.value)">${DAY!==today()?'<button class="btn w sm" onclick="setDay(today())">Today</button>':""}<button class="btn sm" data-tip="Create a confirmed booking for a customer who called or messaged" onclick="pbOpen()">+ New booking</button></div></div>
+  <div class="stats"><div class="stat dk" data-tip="Total from all paid invoices recorded today."><small>Collected today</small><b>${php(paid)}</b><small>paid invoices</small></div>${box("Appointed today",liveList.length,DAY===today()?"today":DAY,"Active appointments scheduled for this date (excludes cancelled/no-show).")}${box("Waiting / in service",n("waiting")+" / "+n("service"),DB.walk.length+" walk-in waiting","Clients currently checked in and waiting vs. currently in the chair.")}${box("Working technicians",working+"/"+DB.TE.length,"on today's roster","Technicians scheduled to work today (not on their weekly day off).")}${box("Still owed",php(owing),"open invoices","Unpaid balance across open invoices that still need counter payment.")}</div>
+  <div class="dash-grid">
+    <div class="card"><div class="row" style="margin-bottom:.3rem"><b>Today's hourly schedule load</b><small class="mute">${liveList.length} active booking${liveList.length===1?"":"s"}</small></div>${dashChart(liveList)}</div>
+    <div class="card"><div class="row" style="margin-bottom:.4rem"><b>Status breakdown</b><small class="mute">${DAY===today()?"Today":DAY}</small></div>${bars}</div>
+  </div>
+  <div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">Working technicians today</h3><small class="mute">${working} of ${DB.TE.length} on duty</small></div><button class="btn w sm" onclick="AV.grid=true;go('appts')">Open schedule grid →</button></div><div class="tech-grid">${techCards||'<p class="mute">No technicians loaded.</p>'}</div></div>
+  <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.6rem"><div><h3 style="margin:0">Appointed today (${a.length})</h3><small class="mute">${DAY===today()?"Today":DAY} · who is scheduled to arrive</small></div><button class="btn sm" onclick="pbOpen()">+ New booking</button></div>
+  ${pg.items.length?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th></th></tr>${pg.items.map(x=>`<tr><td><b>${hm(x.start_at)}</b></td><td>${esc(x.customer_name)}${x.is_walkin?" <small>(walk-in)</small>":""}<br><small>${esc(x.code)}${x.customer_phone?" · "+esc(x.customer_phone):""}</small></td><td>${esc(svcs(x))}${(x.appointment_references||[]).length?' <small class="mute">· photo</small>':""}${x.notes?' <small class="mute">· note</small>':""}</td><td>${esc(who(x.technician_id))}</td><td>${pill(x.status)}</td><td><div class="row" style="justify-content:flex-start;gap:.35rem">${acts(x)}</div></td></tr>`).join("")}</table></div>${pg.html}`:'<p class="mute" style="margin:0">No appointments scheduled for today.</p>'}</div>`;
 }
 function acts(a){
-  const b=(l,s,c="")=>`<button class="btn ${c}" onclick="setSt('${a.id}','${s}')">${l}</button>`,
-    det=`<button class="btn w" onclick="apptInfo('${a.id}')">Details</button>`;
-  if(a.status==="confirmed")return b("Check in","waiting")+det;
-  if(a.status==="waiting")return b("Start","service")+det;
-  if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed">Paid</span><button class="btn" onclick="askDone('${a.id}')">Mark as completed</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w" onclick="invoice('${a.id}')">Edit bill</button><button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment ${php(s.balance_due)}</button>`:`<button class="btn" onclick="invoice('${a.id}')">Bill</button>`)+det}
+  const b=(l,s,tp)=> `<button class="btn" data-tip="${esc(tp)}" onclick="setSt('${a.id}','${s}')">${l}</button>`,
+    det=`<button class="btn w" data-tip="View contact info, notes, nail reference photos, history, reschedule or cancel" onclick="apptInfo('${a.id}')">Details</button>`;
+  if(a.status==="confirmed")return b("Check in","waiting","Mark customer as arrived and waiting at the salon")+det;
+  if(a.status==="waiting")return b("Start","service","Move customer into the chair (In service)")+det;
+  if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed" data-tip="Bill is fully paid — ready to mark completed.">Paid</span><button class="btn" data-tip="Finish and close this appointment" onclick="askDone('${a.id}')">Mark as completed</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w" data-tip="Edit services or discounts on this open invoice" onclick="invoice('${a.id}')">Edit bill</button><button class="btn" data-tip="Record remaining counter payment (${php(s.balance_due)})" onclick="payM('${s.id}',${+s.balance_due})">Take payment ${php(s.balance_due)}</button>`:`<button class="btn" data-tip="Generate invoice and apply any discounts" onclick="invoice('${a.id}')">Bill</button>`)+det}
   return det;
 }
 function scheduleGrid(){

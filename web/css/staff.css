@@ -446,3 +446,194 @@
   .card .row { flex-wrap: wrap; gap: .5rem; }
   .card .row > input[type="date"] { flex: 1 1 100%; }
 }
+
+
+/* ================= Modern Editorial Salon Theme (4 Visual Upgrades) ================= */
+:root {
+  --bg: #f6f4ee;
+  --card: #ffffff;
+  --line: #e6e2d6;
+  --sb-bg: #243222;
+  --sb-ink: #eef2ea;
+  --sb-mute: #a8b5a2;
+  --gold: #d4b47c;
+  --shadow: 0 2px 10px rgba(36, 50, 34, 0.05);
+  --shadow-lg: 0 10px 28px rgba(36, 50, 34, 0.1);
+}
+/* 1. Deep Forest Sidebar with Champagne Gold Accents */
+aside {
+  background: var(--sb-bg) !important;
+  color: var(--sb-ink) !important;
+  border-right: 0 !important;
+  box-shadow: 2px 0 14px rgba(20, 28, 19, 0.12);
+}
+aside .logo i { color: #f6efe0 !important; }
+aside .logo small, aside > small { color: var(--sb-mute) !important; }
+aside .lg { background: rgba(212, 180, 124, 0.18) !important; color: var(--gold) !important; border: 1px solid rgba(212, 180, 124, 0.35); }
+aside .nv {
+  color: #dce4d7 !important;
+  border-radius: 10px;
+  padding: 0.55rem 0.75rem;
+  margin: 0.12rem 0;
+  transition: background 0.15s ease, color 0.15s ease;
+  border-left: 3px solid transparent;
+}
+aside .nv:hover { background: rgba(255, 255, 255, 0.08) !important; color: #fff !important; }
+aside .nv.on {
+  background: rgba(212, 180, 124, 0.16) !important;
+  color: #fff !important;
+  font-weight: 600;
+  border-left-color: var(--gold);
+}
+aside .me {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 0.65rem !important;
+  color: var(--sb-ink);
+}
+aside .me .av { background: rgba(212, 180, 124, 0.2) !important; color: var(--gold) !important; }
+aside .me small { color: var(--sb-mute); }
+aside .me a.pr { color: var(--gold) !important; }
+aside .mnav { background: rgba(255, 255, 255, 0.1) !important; color: #fff !important; border-color: rgba(255, 255, 255, 0.2) !important; }
+
+/* 2. Elevated Cards, Header Bar & KPI Tiles */
+.bar {
+  background: var(--card) !important;
+  border-bottom: 1px solid var(--line) !important;
+  box-shadow: 0 1px 4px rgba(36, 50, 34, 0.04);
+}
+.card {
+  border-radius: 16px !important;
+  box-shadow: var(--shadow);
+}
+.stat {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--sage);
+  border-radius: 14px;
+  padding: 1rem;
+  box-shadow: var(--shadow);
+}
+.stat.dk {
+  background: linear-gradient(135deg, #243222 0%, #3a4f34 100%);
+  color: #fff;
+  border-color: transparent;
+  border-top: 3px solid var(--gold);
+}
+.stat.dk small { color: #ced9c8; }
+.stat b { font-size: 1.5rem; letter-spacing: -0.02em; }
+
+/* 3. Clean Tables, Buttons & Status Pills with Dot Indicators */
+.btn { transition: filter 0.15s ease, transform 0.12s ease; }
+.btn:hover:not(:disabled) { filter: brightness(0.95); }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+table th {
+  background: var(--bg);
+  font-size: 0.73rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mute);
+  padding: 0.65rem 0.75rem;
+}
+table td { padding: 0.7rem 0.75rem; }
+table tbody tr:hover td { background: rgba(78, 98, 64, 0.035); }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-weight: 600;
+  font-size: 0.74rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 99px;
+}
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.85; }
+
+/* 4. Dashboard Graphs & Working Technicians Roster */
+.dash-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1rem; margin: 1rem 0; }
+@media (max-width: 960px) { .dash-grid { grid-template-columns: 1fr; } }
+.tech-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.7rem; margin-top: 0.7rem; }
+.tech-card {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.tech-card.busy { border-color: #93c5fd; background: rgba(219, 234, 254, 0.35); }
+.tech-card.off { opacity: 0.58; }
+.tech-av {
+  width: 36px; height: 36px; border-radius: 50%; flex: 0 0 36px;
+  display: grid; place-items: center;
+  background: var(--sage); color: var(--deep); font-weight: 700; font-size: 0.82rem;
+}
+.tech-card.busy .tech-av { background: #dbeafe; color: #1e40af; }
+.tech-card.off .tech-av { background: var(--line); color: var(--mute); }
+.tech-meta { min-width: 0; flex: 1; }
+.tech-meta b { display: block; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tech-meta small { display: block; font-size: 0.74rem; color: var(--mute); }
+.tech-st { display: inline-flex; align-items: center; gap: 0.28rem; font-size: 0.7rem; font-weight: 600; margin-top: 0.2rem; }
+.tech-st i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.tech-st.on { color: var(--deep); } .tech-st.on i { background: #22c55e; }
+.tech-st.busy { color: #1d4ed8; } .tech-st.busy i { background: #2563eb; }
+.tech-st.off { color: var(--mute); } .tech-st.off i { background: #9ca3af; }
+.hbar-row { margin: 0.5rem 0; }
+.hbar-top { display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 0.2rem; }
+.hbar-track { height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; border: 1px solid var(--line); }
+.hbar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--deep), #7ea065); }
+
+/* Prevent awkward mid-date / mid-name / stacked-button wrapping in tables */
+.tbl { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tbl table { width: 100%; border-collapse: collapse; }
+.tbl th { white-space: nowrap; }
+.tbl td { vertical-align: middle; line-height: 1.4; }
+.tbl td:first-child,
+.tbl td:last-child { white-space: nowrap; }
+.tbl td .pill { white-space: nowrap; }
+.tbl td .row { flex-wrap: nowrap !important; gap: 0.35rem; }
+.tbl td .btn { white-space: nowrap; }
+.tbl td.nowrap { white-space: nowrap; }
+.tbl td.svc-col { min-width: 180px; max-width: 320px; white-space: normal; }
+
+/* Instant floating hover tooltips (never clipped by scroll containers) */
+#ftip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  max-width: 280px;
+  padding: 0.5rem 0.72rem;
+  border-radius: 10px;
+  background: #1f2b1d;
+  color: #f6f4ee;
+  border: 1px solid rgba(212, 180, 124, 0.45);
+  box-shadow: 0 8px 22px rgba(15, 22, 14, 0.28);
+  font: 400 0.78rem/1.4 Poppins, system-ui, sans-serif;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  white-space: pre-line;
+}
+#ftip.on { opacity: 1; transform: translateY(0); }
+[data-tip] { cursor: help; }
+button[data-tip], a[data-tip], .clk[data-tip] { cursor: pointer; }
+
+/* New Booking: interactive technician availability list (Open / Taken / Day off) */
+.pb-techs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; margin: 0.35rem 0 0.6rem; }
+@media (max-width: 560px) { .pb-techs { grid-template-columns: 1fr; } }
+.pb-tech {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  text-align: left; padding: 0.55rem 0.7rem; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  cursor: pointer; transition: border-color 0.14s ease, background 0.14s ease;
+}
+.pb-tech:hover:not(:disabled) { border-color: var(--deep); }
+.pb-tech.on { border-color: var(--deep); background: var(--sage); }
+.pb-tech.busy { opacity: 0.55; cursor: not-allowed; background: var(--bg); }
+.pb-tech b { display: block; font-size: 0.85rem; line-height: 1.25; }
+.pb-tech small { display: block; font-size: 0.73rem; color: var(--mute); }
+.pb-tag { flex: 0 0 auto; font-size: 0.7rem; font-weight: 600; padding: 0.16rem 0.52rem; border-radius: 99px; white-space: nowrap; }
+.pb-tag.open { background: #dcfce7; color: #166534; }
+.pb-tag.taken { background: var(--pink); color: var(--red); }
+.pb-tag.off { background: var(--line); color: var(--mute); }

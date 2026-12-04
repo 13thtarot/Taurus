@@ -199,19 +199,20 @@
         ],
         owner: [
           ["dash", "Dashboard", "Operations"],
+          ["daily", "Daily History", "Operations"],
           ["appts", "Appointments", "Operations"],
           ["appr", "Approvals", "Operations"],
-          ["cust", "Customer Records", "Operations"],
+          ["cust", "Customers", "Operations"],
           ["tx", "Transactions", "Finance"],
           ["rep", "Reports & EOD", "Finance"],
-          ["comm", "Commission Reports", "Finance"],
+          ["comm", "Commissions", "Finance"],
           ["hs", "Services & Hours", "Salon Setup"],
-          ["gal", "Gallery & Photos", "Salon Setup"],
-          ["team", "Staff & Technicians", "Salon Setup"],
+          ["gal", "Gallery", "Salon Setup"],
+          ["team", "Team", "Salon Setup"],
           ["bk", "Backup", "Salon Setup"],
         ],
       };
-      let OPAG = {}, HS_TAB = "svc";
+      let OPAG = {}, HS_TAB = "svc", HIST_DAY = today(), HIST_TAB = "all";
       function opage(list, key, per = 15) {
         const total = list.length, pages = Math.max(1, Math.ceil(total / per));
         let cur = OPAG[key] || 1;
@@ -254,8 +255,46 @@
           refunded: "Refunded",
           voided: "Voided",
         };
-      const pill = (s) => `<span class="pill ${s}">${LB[s]}</span>`,
+        LB_TIP = {
+          pending: "Slot is temporarily held while waiting for the customer's GCash/Maya receipt.",
+          expired: "Hold timer ran out before a receipt was uploaded. Slot was released.",
+          confirmed: "Booking is confirmed (deposit verified or phone-booked). Waiting for customer to arrive.",
+          waiting: "Customer has checked in at the salon and is waiting for their technician.",
+          service: "Service is currently in progress in the chair.",
+          completed: "Service is finished and fully paid.",
+          cancelled: "Booking was cancelled and the time slot was released.",
+          noshow: "Customer did not arrive for their confirmed appointment.",
+          refunded: "Payment was previously refunded.",
+          voided: "Unpaid invoice was voided.",
+        };
+      const pill = (s) => `<span class="pill ${s}" data-tip="${esc(LB_TIP[s] || LB[s] || s)}">${LB[s]}</span>`,
         rev = (a) => (a.status === "completed" ? (a.total ?? a.price) : 0);
+      // Global floating hover tooltip (works on cards, pills, buttons, and SVG chart bars/dots)
+      (() => {
+        const el = document.createElement("div");
+        el.id = "ftip";
+        document.body.appendChild(el);
+        let cur = null;
+        const place = (e) => {
+          const pad = 14, w = el.offsetWidth, h = el.offsetHeight;
+          let x = e.clientX + pad, y = e.clientY + pad;
+          if (x + w > innerWidth - 8) x = Math.max(8, e.clientX - w - pad);
+          if (y + h > innerHeight - 8) y = Math.max(8, e.clientY - h - pad);
+          el.style.left = x + "px"; el.style.top = y + "px";
+        };
+        document.addEventListener("mouseover", (e) => {
+          const t = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
+          if (!t) return;
+          const msg = t.getAttribute("data-tip");
+          if (!msg) return;
+          cur = t; el.textContent = msg; el.classList.add("on"); place(e);
+        });
+        document.addEventListener("mousemove", (e) => { if (cur) place(e); });
+        document.addEventListener("mouseout", (e) => {
+          if (cur && (!e.relatedTarget || !cur.contains(e.relatedTarget))) { cur = null; el.classList.remove("on"); }
+        });
+        document.addEventListener("scroll", () => { if (cur) { cur = null; el.classList.remove("on"); } }, true);
+      })();
       const modal = (h) => {
         document.body.classList.remove("rcp");
         $("#md").innerHTML = h
@@ -280,13 +319,90 @@
         },
         inR = (a, f, t) => a.date >= f && a.date <= t;
       // Dashboard: "Performance overview" follows the chosen period; "Today's operations" is always about today.
+      function dashRevChart(allDone, f, t0) {
+        const days = [];
+        for (let d = new Date(f + "T00:00"); fmt(d) <= t0 && days.length < 95; d.setDate(d.getDate() + 1)) days.push(fmt(d));
+        if (days.length === 1) {
+          // Hourly bar chart when viewing "Today"
+          const hrs = [...Array(10)].map((_, i) => 9 + i);
+          const vals = hrs.map((h) => allDone.filter((a) => Math.floor(a.start / 60) === h).reduce((t, a) => t + rev(a), 0));
+          const mx = Math.max(...vals, 1);
+          const bars = vals.map((v, i) => {
+            const x = 32 + i * 54, bh = Math.round((v / mx) * 115), y = 140 - bh;
+            const cnt = allDone.filter((a) => Math.floor(a.start / 60) === hrs[i]).length;
+            const tip = `${m2t(hrs[i] * 60)} — ${php(v)} (${cnt} completed visit${cnt === 1 ? "" : "s"})`;
+            return `<rect x="${x}" y="${y}" width="32" height="${Math.max(bh, v > 0 ? 4 : 0)}" rx="5" fill="var(--deep)" data-tip="${esc(tip)}" style="cursor:pointer"></rect><text x="${x + 16}" y="156" text-anchor="middle" font-size="10" fill="var(--mute)">${hrs[i] > 12 ? hrs[i] - 12 + "p" : hrs[i] + "a"}</text>`;
+          }).join("");
+          return `<svg viewBox="0 0 580 168" style="width:100%;height:auto" role="img" aria-label="Hourly revenue chart"><line x1="24" y1="140" x2="564" y2="140" stroke="var(--line)"/>${bars}<text x="24" y="14" font-size="11" fill="var(--mute)">Peak hour: ${php(mx)}</text></svg>`;
+        }
+        const vals = days.map((d) => allDone.filter((a) => a.date === d).reduce((t, a) => t + rev(a), 0));
+        const mx = Math.max(...vals, 1);
+        const pts = vals.map((v, i) => [24 + (i / Math.max(vals.length - 1, 1)) * 532, 140 - (v / mx) * 115]);
+        const poly = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+        const area = `24,140 ${poly} 556,140`;
+        const dots = vals.length <= 31 ? pts.map(([x, y], i) => {
+          const cnt = allDone.filter((a) => a.date === days[i]).length;
+          const tip = `${days[i]} — ${php(vals[i])} (${cnt} completed visit${cnt === 1 ? "" : "s"})`;
+          return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="var(--deep)" stroke="#fff" stroke-width="1.5" data-tip="${esc(tip)}" style="cursor:pointer"></circle>`;
+        }).join("") : "";
+        return `<svg viewBox="0 0 580 168" style="width:100%;height:auto" role="img" aria-label="Revenue trend chart"><defs><linearGradient id="og" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4e6240" stop-opacity=".28"/><stop offset="100%" stop-color="#4e6240" stop-opacity=".02"/></linearGradient></defs><line x1="24" y1="25" x2="556" y2="25" stroke="var(--line)" stroke-dasharray="3 3"/><line x1="24" y1="82" x2="556" y2="82" stroke="var(--line)" stroke-dasharray="3 3"/><line x1="24" y1="140" x2="556" y2="140" stroke="var(--line)"/><polygon points="${area}" fill="url(#og)"/><polyline points="${poly}" fill="none" stroke="var(--deep)" stroke-width="2.5" stroke-linejoin="round"/>${dots}<text x="24" y="158" font-size="10" fill="var(--mute)">${f}</text><text x="556" y="158" font-size="10" fill="var(--mute)" text-anchor="end">${t0}</text><text x="24" y="14" font-size="11" fill="var(--mute)">Peak day: ${php(mx)}</text></svg>`;
+      }
+      function openDashReport() {
+        const t0 = today(), f = PD === 1 ? t0 : dAgo(PD - 1), live = (a) => !["expired", "cancelled", "voided"].includes(a.status);
+        const due = DB.appts.filter((a) => inR(a, f, t0) && live(a));
+        const done = due.filter((a) => a.status === "completed");
+        const walkDone = (DB.walkSales || []).filter((w) => w.status === "completed" && inR(w, f, t0));
+        const allDone = [...done, ...walkDone];
+        const apptRev = done.reduce((t, a) => t + rev(a), 0);
+        const walkRev = walkDone.reduce((t, a) => t + rev(a), 0);
+        const totRev = apptRev + walkRev;
+        const avgTicket = allDone.length ? totRev / allDone.length : 0;
+        const ns = due.filter((a) => a.status === "noshow").length;
+        const can = DB.appts.filter((a) => inR(a, f, t0) && a.status === "cancelled").length;
+        const byMethod = {}, bySvc = {}, byTech = {};
+        allDone.forEach((a) => {
+          (a.pays || []).filter((p) => p.status === "paid").forEach((p) => {
+            const m = p.method || "other";
+            byMethod[m] = (byMethod[m] || 0) + +p.amount;
+          });
+          linesOf(a).forEach((l) => {
+            const sn = l.n || "Service";
+            bySvc[sn] = bySvc[sn] || { n: sn, cnt: 0, rev: 0 };
+            bySvc[sn].cnt++; bySvc[sn].rev += +l.p || 0;
+            const tn = te(l.tech);
+            byTech[tn] = byTech[tn] || { n: tn, cnt: 0, rev: 0, comm: 0 };
+            byTech[tn].cnt++; byTech[tn].rev += +l.p || 0; byTech[tn].comm += (+l.p || 0) * (l.rate ?? 0.1);
+          });
+        });
+        const svcs = Object.values(bySvc).sort((a, b) => b.rev - a.rev).slice(0, 6);
+        const techs = Object.values(byTech).sort((a, b) => b.rev - a.rev);
+        const meths = Object.entries(byMethod).sort((a, b) => b[1] - a[1]);
+        const periodLbl = PD === 1 ? "Today (" + t0 + ")" : f + " to " + t0 + " (Last " + PD + " days)";
+        modal(`<div class="rpt-modal">
+          <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h3 style="margin:0">Detailed Salon Report</h3><small class="mute">${esc(periodLbl)}</small></div><span class="pill completed">${allDone.length} completed</span></div>
+          <div class="rpt-grid">
+            <div class="rpt-box"><small>Total Revenue</small><b>${php(totRev)}</b><small>${php(apptRev)} appts · ${php(walkRev)} walk-ins</small></div>
+            <div class="rpt-box"><small>Avg. Ticket</small><b>${php(avgTicket)}</b><small>Across ${allDone.length} paid visits</small></div>
+            <div class="rpt-box"><small>Completion Rate</small><b>${due.length ? Math.round((done.length / due.length) * 100) : 0}%</b><small>${done.length} of ${due.length} scheduled</small></div>
+            <div class="rpt-box"><small>No-shows / Cancelled</small><b>${ns} / ${can}</b><small>In selected period</small></div>
+          </div>
+          <h4 style="margin:1rem 0 .4rem">Technician Performance</h4>
+          <div class="tbl"><table><tr><th>Technician</th><th>Services</th><th>Sales (pre-VAT)</th><th>Commission</th></tr>${techs.map((t) => `<tr><td><b>${esc(t.n)}</b></td><td>${t.cnt}</td><td>${php(t.rev)}</td><td>${php(t.comm)}</td></tr>`).join("") || '<tr><td colspan="4" class="mute">No completed services in this period.</td></tr>'}</table></div>
+          <h4 style="margin:1rem 0 .4rem">Top Services by Revenue</h4>
+          <div class="tbl"><table><tr><th>Service</th><th>Availed</th><th>Revenue</th></tr>${svcs.map((s) => `<tr><td>${esc(s.n)}</td><td>${s.cnt}</td><td><b>${php(s.rev)}</b></td></tr>`).join("") || '<tr><td colspan="3" class="mute">No data yet.</td></tr>'}</table></div>
+          <h4 style="margin:1rem 0 .4rem">Collections by Payment Method</h4>
+          <div class="tbl"><table><tr><th>Method</th><th style="text-align:right">Collected</th></tr>${meths.map(([m, v]) => `<tr><td>${esc(m)}</td><td style="text-align:right"><b>${php(v)}</b></td></tr>`).join("") || '<tr><td colspan="2" class="mute">No payments recorded.</td></tr>'}</table></div>
+          ${MF(`<button class="btn w" onclick="modal();RG={f:'${f}',t:'${t0}'};go('rep')">Open Full Reports &amp; EOD →</button><button class="btn w" onclick="print()">Print</button><button class="btn" onclick="modal()">Close</button>`)}
+        </div>`);
+      }
       function odash() {
         const t0 = today(), f = PD === 1 ? t0 : dAgo(PD - 1), live = (a) => !["expired", "cancelled", "voided"].includes(a.status),
-          booked = DB.appts.filter((a) => a.booked && a.booked >= f && a.booked <= t0 && a.status !== "expired"), // new bookings made in the period
-          due = DB.appts.filter((a) => inR(a, f, t0) && live(a)), // appointments whose date fell in the period
+          booked = DB.appts.filter((a) => a.booked && a.booked >= f && a.booked <= t0 && a.status !== "expired"),
+          due = DB.appts.filter((a) => inR(a, f, t0) && live(a)),
           done = due.filter((a) => a.status === "completed"),
           walkDone = (DB.walkSales || []).filter((w) => w.status === "completed" && inR(w, f, t0)),
           allDone = [...done, ...walkDone],
+          totRev = allDone.reduce((t, a) => t + rev(a), 0),
           ns = due.filter((a) => a.status === "noshow").length,
           pop = {}, hr = {};
         allDone.forEach((a) => {
@@ -294,21 +410,84 @@
           const h = Math.floor(a.start / 60);
           hr[h] = (hr[h] || 0) + 1;
         });
-        const tp = Object.entries(pop).sort((a, b) => b[1] - a[1])[0],
+        const topSvcs = Object.entries(pop).sort((a, b) => b[1] - a[1]).slice(0, 5),
+          maxSvc = topSvcs[0] ? topSvcs[0][1] : 1,
           bh = Object.entries(hr).sort((a, b) => b[1] - a[1])[0],
           w = new Date().getDay(),
           pct = (n, d) => (d ? Math.round((n / d) * 100) : 0) + "%",
           per = PD === 1 ? "today" : "in the last " + PD + " days",
-          todays = DB.appts.filter((a) => a.date === t0 && live(a)),
+          todaysAll = DB.appts.filter((a) => a.date === t0 && !["expired"].includes(a.status)).sort((a, b) => a.start - b.start),
+          todays = todaysAll.filter(live),
           now = todays.filter((a) => ["waiting", "service"].includes(a.status)).length,
-          techs = TE.filter((t) => t.on !== false);
-        const card = (cls, label, big, small) => `<div class="card stat ${cls}"><small>${label}</small><b>${big}</b><small>${small}</small></div>`;
-        return `<div class="dhead"><div><h2 style="margin:0">Your salon is blooming.</h2></div></div>
-<section class="dsec"><div class="row dsec-h"><h3>Performance overview</h3><select aria-label="Period" style="width:auto" onchange="PD=+this.value;render()">${[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([n, l]) => `<option value="${n}" ${PD === n ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-<div class="stats">${card("dk", "Total revenue", php(allDone.reduce((t, a) => t + rev(a), 0)), "Completed bookings & walk-ins " + per)}${card("", "Appointments", booked.length, "Booked " + per)}${card("", "Completed", done.length, pct(done.length, due.length) + " completion rate" + (walkDone.length ? " · +" + walkDone.length + " walk-in" + (walkDone.length === 1 ? "" : "s") : ""))}${card("", "No-show rate", pct(ns, due.length), ns + " no-show" + (ns === 1 ? "" : "s") + " " + per)}</div>
-<div class="card"><div class="row"><b>Reporting snapshot</b><a class="pr" style="cursor:pointer" onclick="go('rep')">Open reports →</a></div><p class="mute" style="margin:.4rem 0 0">Top service: <b>${tp ? esc((DB.SV.find((s) => s.id == tp[0]) || { n: "(removed)" }).n) : "-"}</b> · Busiest hour: <b>${bh ? m2t(bh[0] * 60) : "-"}</b></p></div></section>
-<section class="dsec"><div class="row dsec-h"><h3>Today's operations</h3><small class="mute">Always shows today</small></div>
-<div class="stats">${card("", "Appointments today", todays.length, now + " waiting or in service now")}${card("", "Technicians working", techs.filter((t) => t.off !== w).length + "/" + techs.length, "On today's roster")}${card("", "Receptionists", DB.staff.filter((s) => s.on).length, "Active accounts of " + DB.staff.length)}</div></section>`;
+          techs = TE.filter((t) => t.on !== false),
+          workingCount = techs.filter((t) => t.off !== w).length;
+        const card = (cls, label, big, small, tip) => `<div class="card stat ${cls}" data-tip="${esc(tip)}"><small>${label}</small><b>${big}</b><small>${small}</small></div>`;
+        const apptRevOnly = done.reduce((t, a) => t + rev(a), 0), walkRevOnly = walkDone.reduce((t, a) => t + rev(a), 0);
+        const techCards = techs.map((t) => {
+          const isOff = t.off === w;
+          const myToday = todays.filter((a) => a.staff === t.id);
+          const inSvc = myToday.find((a) => a.status === "service");
+          const init = (t.n || "?").split(" ").map((x) => x[0]).join("").slice(0, 2).toUpperCase();
+          const stCls = isOff ? "off" : inSvc ? "busy" : "on";
+          const stTxt = isOff ? "Day off today" : inSvc ? "In service · " + esc(inSvc.name) : "Working · Available";
+          const tTip = isOff
+            ? `${t.n} is scheduled off today (${DN[w]}).`
+            : inSvc
+              ? `${t.n} (${t.sp || "Nail Tech"}) is currently serving ${inSvc.name} (${inSvc.svc}). ${myToday.length} total booking(s) today.`
+              : `${t.n} (${t.sp || "Nail Tech"}) is on duty and available. ${myToday.length} booking(s) assigned today.`;
+          return `<div class="tech-card ${stCls}" data-tip="${esc(tTip)}"><span class="tech-av">${esc(init)}</span><div class="tech-meta"><b>${esc(t.n)}</b><small>${esc(t.sp || "Nail Technician")} · ${myToday.length} appt${myToday.length === 1 ? "" : "s"} today</small><span class="tech-st ${stCls}"><i></i>${stTxt}</span></div></div>`;
+        }).join("");
+        const tpg = opage(todaysAll, "dash_today", 8);
+        return `<div class="dhead row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">Salon Overview</h2><small class="mute">Hover over any metric, chart point, status, or technician for instant details.</small></div><div class="row" style="gap:.5rem"><select aria-label="Period" style="width:auto" onchange="PD=+this.value;render()">${[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([n, l]) => `<option value="${n}" ${PD === n ? "selected" : ""}>${l}</option>`).join("")}</select><button class="btn w sm" data-tip="See every transaction, customer, and shift closing for any specific date" onclick="HIST_DAY=today();go('daily')">Daily History</button><button class="btn sm" data-tip="Open printable executive report with technician performance and payment methods" onclick="openDashReport()">Detailed Report</button></div></div>
+<section class="dsec">
+<div class="stats">${card("dk", "Total revenue", php(totRev), "Completed bookings & walk-ins " + per, `Total collected from completed visits ${per}:\n• Appointments: ${php(apptRevOnly)}\n• Walk-ins: ${php(walkRevOnly)}`)}${card("", "Appointments", booked.length, "Booked " + per, `Total new online and phone bookings created ${per} (excluding expired holds).`)}${card("", "Completed", done.length, pct(done.length, due.length) + " completion rate" + (walkDone.length ? " · +" + walkDone.length + " walk-in" + (walkDone.length === 1 ? "" : "s") : ""), `${done.length} of ${due.length} scheduled appointments finished ${per}, plus ${walkDone.length} standalone walk-in sale(s).`)}${card("", "No-show rate", pct(ns, due.length), ns + " no-show" + (ns === 1 ? "" : "s") + " " + per, `${ns} customer(s) missed their confirmed booking out of ${due.length} scheduled ${per}.`)}</div>
+<div class="dash-grid">
+  <div class="card clk" onclick="openDashReport()" data-tip="Click anywhere on this chart to open the full Detailed Report"><div class="row" style="margin-bottom:.4rem"><b>${PD === 1 ? "Today's hourly revenue" : "Revenue trend (" + per + ")"}</b><b style="color:var(--deep)">${php(totRev)}</b></div>${dashRevChart(allDone, f, t0)}<small class="mute">Hover points for daily totals · Click chart for full detailed report.</small></div>
+  <div class="card"><div class="row" style="margin-bottom:.4rem"><b>Top services (${per})</b><small class="mute">Peak hour: ${bh ? m2t(bh[0] * 60) : "-"}</small></div>${topSvcs.length ? topSvcs.map(([id, cnt]) => { const nm = (DB.SV.find((s) => s.id == id) || { n: "(removed)" }).n; const share = Math.round((cnt / Math.max(allDone.length, 1)) * 100); return `<div class="hbar-row" data-tip="${esc(`${nm}: availed ${cnt} time(s) ${per} (~${share}% of completed visits)`)}"><div class="hbar-top"><span>${esc(nm)}</span><b>${cnt}</b></div><div class="hbar-track"><div class="hbar-fill" style="width:${Math.round((cnt / maxSvc) * 100)}%"></div></div></div>`; }).join("") : '<p class="mute">No completed services in this period yet.</p>'}</div>
+</div></section>
+<section class="dsec"><div class="card"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">Working technicians today</h3><small class="mute">${workingCount} of ${techs.length} on duty · ${now} client${now === 1 ? "" : "s"} waiting or in service right now</small></div><a class="pr" style="cursor:pointer;font-size:.82rem" onclick="go('team')">Manage team →</a></div><div class="tech-grid">${techCards || '<p class="mute">No active technicians configured.</p>'}</div></div></section>
+<section class="dsec"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.6rem"><div><h3 style="margin:0">Appointed today (${todaysAll.length})</h3><small class="mute">${t0} · ${todays.length} active, ${todaysAll.filter((a) => a.status === "completed").length} completed</small></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="HIST_DAY='${t0}';go('daily')">View day's full log</button><button class="btn sm" onclick="pbOpen()">+ New booking</button></div></div>
+${tpg.items.length ? `<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th></th></tr>${tpg.items.map((a) => `<tr><td><b>${m2t(a.start)}</b></td><td>${esc(a.name)}${a.phone ? '<br><small class="mute">' + esc(a.phone) + "</small>" : ""}</td><td>${esc(a.svc)}</td><td>${esc(te(a.staff))}</td><td>${pill(a.status)}</td><td><button class="btn sm w" onclick="showH('${a.id}')">Details</button></td></tr>`).join("")}</table></div>${tpg.html}` : '<p class="mute" style="margin:0">No appointments scheduled for today yet.</p>'}</div></section>`;
+      }
+      function shiftHistDay(delta) {
+        const d = new Date(HIST_DAY + "T00:00");
+        d.setDate(d.getDate() + delta);
+        HIST_DAY = fmt(d);
+        OPAG.hist_tx = 1; OPAG.hist_cust = 1;
+        render();
+      }
+      function odaily() {
+        const day = HIST_DAY || today();
+        const dayAppts = DB.appts.filter((a) => a.date === day && a.status !== "expired").sort((a, b) => a.start - b.start);
+        const dayWalks = (DB.walkSales || []).filter((w) => w.date === day);
+        const dayAll = [...dayAppts, ...dayWalks].sort((a, b) => a.start - b.start);
+        const dayTx = dayAll.filter((a) => a.total != null && (["completed", "voided"].includes(a.status) || ["paid", "voided"].includes(a.saleStatus)));
+        const paidTx = dayTx.filter((a) => a.status === "completed" || a.saleStatus === "paid");
+        const collected = paidTx.reduce((t, a) => t + (+a.total || 0), 0);
+        const uniqCust = new Set(dayAll.map((a) => (a.name || "").trim().toLowerCase() + "|" + (a.phone || ""))).size;
+        const closing = (DB.closings || []).find((c) => c.business_day === day);
+        const eodBadge = closing
+          ? (Math.abs(+closing.variance) < 0.01 ? "Balanced (" + php(closing.actual_total) + ")" : "Variance " + (+closing.variance > 0 ? "+" : "") + php(closing.variance))
+          : "Not closed yet";
+        const dayLabel = new Date(day + "T00:00").toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+
+        const txPg = opage(dayTx, "hist_tx", 10);
+        const custPg = opage(dayAll, "hist_cust", 10);
+
+        const txSection = `<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;margin-bottom:.5rem"><div><h3 style="margin:0">Transactions on ${esc(day)} (${dayTx.length})</h3><small class="mute">Paid and voided bills (appointments + walk-ins)</small></div><b>${php(collected)}</b></div>
+          ${txPg.items.length ? `<div class="tbl"><table><tr><th>Time</th><th>Receipt</th><th>Customer</th><th>Services</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th></tr>${txPg.items.map((a) => `<tr><td>${m2t(a.start)}</td><td>${esc(a.rno || a.code)}</td><td><b>${esc(a.name)}</b>${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}</td><td>${esc(a.svc)}</td><td>${esc(a.method || "-")}</td><td><b>${php(a.total)}</b></td><td>${esc(a.by || "-")}</td><td>${pill(a.status)}</td></tr>`).join("")}</table></div>${txPg.html}` : '<p class="mute" style="margin:0">No transactions recorded on this day.</p>'}</div>`;
+
+        const custSection = `<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;margin-bottom:.5rem"><div><h3 style="margin:0">Customers &amp; Appointments on ${esc(day)} (${dayAll.length})</h3><small class="mute">Everyone who booked, visited, or walked in on this day</small></div></div>
+          ${custPg.items.length ? `<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th>Total</th><th></th></tr>${custPg.items.map((a) => `<tr><td><b>${m2t(a.start)}</b></td><td>${esc(a.name)}${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}${a.phone ? '<br><small class="mute">' + esc(a.phone) + "</small>" : ""}</td><td>${esc(a.svc)}</td><td>${esc(te(a.staff))}</td><td>${pill(a.status)}</td><td>${a.total != null ? php(a.total) : a.price ? '<span class="mute">est. ' + php(a.price) + "</span>" : "-"}</td><td>${a.standalone ? "" : `<button class="btn sm w" onclick="showH('${a.id}')">Details</button>`}</td></tr>`).join("")}</table></div>${custPg.html}` : '<p class="mute" style="margin:0">No customers or appointments on this day.</p>'}</div>`;
+
+        const eodSection = closing
+          ? `<div class="card"><h3 style="margin:0 0 .4rem">End-of-Day Shift Closing Record</h3><div class="rpt-grid"><div class="rpt-box"><small>Cash Counted</small><b>${php(closing.actual_cash)}</b><small>Expected ${php(closing.expected_cash)}</small></div><div class="rpt-box"><small>GCash / Maya</small><b>${php(+closing.actual_gcash + +closing.actual_maya)}</b><small>Expected ${php(+closing.expected_gcash + +closing.expected_maya)}</small></div><div class="rpt-box"><small>Card / Bank</small><b>${php(+closing.actual_card + +closing.actual_bank)}</b><small>Expected ${php(+closing.expected_card + +closing.expected_bank)}</small></div><div class="rpt-box"><small>Variance</small><b style="color:${Math.abs(+closing.variance) < 0.01 ? "var(--deep)" : "var(--red)"}">${Math.abs(+closing.variance) < 0.01 ? "₱0 (Balanced)" : (+closing.variance > 0 ? "+" : "") + php(closing.variance)}</b><small>Closed by ${esc(closing.by || "Staff")}</small></div></div>${closing.notes ? `<p class="mute" style="margin:.4rem 0 0"><b>Notes:</b> ${esc(closing.notes)}</p>` : ""}</div>`
+          : "";
+
+        return `<div class="card noprint" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem"><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="shiftHistDay(-1)">← Prev day</button><input type="date" style="width:auto" value="${day}" onchange="HIST_DAY=this.value||today();OPAG.hist_tx=1;OPAG.hist_cust=1;render()"><button class="btn w sm" onclick="shiftHistDay(1)">Next day →</button><button class="btn w sm" onclick="HIST_DAY=today();OPAG.hist_tx=1;OPAG.hist_cust=1;render()">Today</button></div><button class="btn sm" onclick="print()">Print Day Record</button></div><p class="mute" style="margin:.5rem 0 0">Showing complete daily history for <b>${esc(dayLabel)}</b>.</p></div>
+        <div class="stats" style="margin-bottom:1rem"><div class="card stat dk"><small>Collected on day</small><b>${php(collected)}</b><small>${paidTx.length} paid receipt${paidTx.length === 1 ? "" : "s"}</small></div><div class="card stat"><small>Customers</small><b>${uniqCust}</b><small>${dayAppts.length} booked · ${dayWalks.length} walk-in</small></div><div class="card stat"><small>Completed</small><b>${dayAll.filter((a) => a.status === "completed").length}</b><small>${dayAppts.filter((a) => a.status === "noshow").length} no-show · ${dayAppts.filter((a) => a.status === "cancelled").length} cancelled</small></div><div class="card stat"><small>Shift closing</small><b style="font-size:1.1rem">${eodBadge}</b><small>${closing ? "Closed by " + esc(closing.by || "Staff") : "Open"}</small></div></div>
+        <div class="subtabs noprint">${[["all", "All Day Activity"], ["tx", "Transactions (" + dayTx.length + ")"], ["cust", "Customers (" + dayAll.length + ")"]].map(([k, l]) => `<button type="button" class="subtab ${HIST_TAB === k ? "on" : ""}" onclick="HIST_TAB='${k}';render()">${l}</button>`).join("")}</div>
+        ${HIST_TAB === "tx" ? txSection : HIST_TAB === "cust" ? custSection : txSection + custSection + eodSection}`;
       }
       function orep() {
         RG = RG || { f: dAgo(29), t: today() };
@@ -762,7 +941,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}<button class="btn sm" style="margin-left:auto" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, mark them as no-show, or open Front Desk to bill them.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>When</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${pg.items
           .map(
             (a) =>
-              `<tr><td>${a.date}<br><small>${m2t(a.start)}</small></td><td>${esc(a.name)}${a.phone ? '<br><small class="mute">' + esc(a.phone) + "</small>" : ""}</td><td>${a.svc}</td><td>${te(a.staff)}</td><td>${a.station || "-"}</td><td>${pill(a.status)}${nf(a) ? ' <span class="pill noshow">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed">Paid</span>' : ""}</td><td><div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" onclick="oSetSt('${a.id}','noshow')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Mark as completed</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
+              `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${a.phone ? '<br><small class="mute">' + esc(a.phone) + "</small>" : ""}</td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${a.station || "-"}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}</td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — closes booking and frees slot" onclick="oSetSt('${a.id}','noshow')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" data-tip="Start the nail service in the chair" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
           )
           .join(
             "",
@@ -833,6 +1012,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       const PG = () => ({
         dash: odash,
+        daily: odaily,
         appts: oappts,
         appr: () => apprHTML(),
         pay: () => pckHTML(),
