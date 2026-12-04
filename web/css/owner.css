@@ -389,6 +389,14 @@ td.empty { text-align: center; padding: 1.5rem 0.8rem; color: var(--mute); }
 .pill.completed { background: var(--sage); color: var(--deep); }
 .pill.noshow, .pill.cancelled, .pill.expired, .pill.voided { background: var(--pink); color: var(--red); }
 .st-hint { display: block; font-size: 0.71rem; color: var(--mute); margin-top: 0.18rem; white-space: normal; max-width: 185px; line-height: 1.25; }
+.src-tag {
+  display: inline-block; vertical-align: middle; margin-left: 0.35rem;
+  padding: 0.08rem 0.45rem; border-radius: 99px;
+  font-size: 0.67rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1.35;
+}
+.src-tag.online { background: #e6effa; color: #1e4b8f; }
+.src-tag.walkin { background: var(--gold-soft); color: #8c6626; }
+.src-tag.phone { background: var(--beige); color: var(--head); }
 
 .pager {
   display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem;

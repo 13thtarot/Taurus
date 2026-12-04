@@ -1158,6 +1158,8 @@ body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: col
   color: var(--line); cursor: pointer; padding: 0.1rem 0.25rem;
 }
 .star-btn.on { color: #d49b27; }
+.tech-stars { display: inline-block; color: #b8861e; font-size: .78rem; font-weight: 600; margin-top: .15rem; }
+.tech-stars small { color: var(--mute); font-weight: 400; }
 .legal h3 { margin: 1.1rem 0 0.35rem; font-size: 1.05rem; }
 .legal p, .legal li { color: var(--mute); font-size: 0.92rem; line-height: 1.65; }
 .legal ul { padding-left: 1.2rem; margin: 0.4rem 0; }

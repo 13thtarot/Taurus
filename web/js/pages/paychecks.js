@@ -36,8 +36,9 @@ function pckHTML() {
   if (!PCK.list.length) return head + '<div class="card"><p class="mute" style="margin:0">No payments waiting to be checked.</p></div>';
   var rows = PCK.list.map(function (p) {
     var a = p.appointments, svc = (a.appointment_items || []).map(function (i) { return i.name; }).join(", ");
-    return '<tr><td class="nowrap"><b>' + esc(a.customer_name) + '</b><br><small class="mute">' + esc(a.code) + ' · ' + esc(a.customer_phone || "") + '</small></td>' +
-      '<td class="svc-col">' + esc(svc) + '<br><small class="mute">' + pckWhen(a.start_at) + '</small></td>' +
+    var pastDue = a.start_at && new Date(a.start_at) < new Date();
+    return '<tr><td class="nowrap"><b>' + esc(a.customer_name) + '</b><br><small class="mute">Ref: ' + esc(a.code) + (a.customer_phone ? ' · Tel: ' + esc(a.customer_phone) : "") + '</small></td>' +
+      '<td class="svc-col">' + esc(svc) + '<br><small class="mute">' + pckWhen(a.start_at) + (pastDue ? ' · <span style="color:var(--red);font-weight:600">Past scheduled time</span>' : "") + '</small></td>' +
       '<td class="nowrap"><b>' + pckMoney(p.amount) + '</b><br><small class="mute">' + (p.pay_option === "full" ? "Full payment" : "Down payment") + ' · ' + (p.method === "maya" ? "Maya" : "GCash") + (p.reference_no ? '<br>Ref ' + esc(p.reference_no) : "") + '</small></td>' +
       '<td class="nowrap">' + pckSent(p.created_at) + '</td>' +
       '<td style="text-align:right"><button class="btn sm" onclick="pckView(\'' + p.id + '\')">Check receipt</button></td></tr>';
