@@ -1026,3 +1026,174 @@ body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: col
   .bk { grid-template-columns: minmax(0, 1fr) !important; }
   .bk > div { min-width: 0; }
 }
+
+
+/* ================= About Us: Studio Specialties & FAQ Accordion ================= */
+.spec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+}
+.spec-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.spec-card img {
+  width: 100%;
+  height: 175px;
+  object-fit: cover;
+  display: block;
+}
+.spec-card > div {
+  padding: 0.95rem 1rem 1.05rem;
+}
+.spec-card h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.05rem;
+}
+.spec-card p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--mute);
+  line-height: 1.5;
+}
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.faq-item {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.1rem 1.1rem;
+  transition: border-color 0.15s ease;
+}
+.faq-item[open] {
+  border-color: var(--deep);
+}
+.faq-item summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.9rem 0;
+  font-weight: 600;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after {
+  content: "+";
+  font-size: 1.2rem;
+  font-weight: 400;
+  color: var(--deep);
+  flex: 0 0 auto;
+}
+.faq-item[open] summary::after { content: "−"; }
+.faq-ans {
+  padding: 0 0 0.95rem;
+  color: var(--mute);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+.svt { object-fit: cover; }
+
+
+/* ================= Loyalty Stamp Card, Reviews & Legal Pages ================= */
+.loy-card {
+  margin-bottom: 1.2rem;
+  background: linear-gradient(135deg, #fff 0%, #f6f2e7 100%);
+  border: 1px solid #dfd7c2;
+}
+.loy-kicker {
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+  color: var(--deep);
+}
+.loy-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+@media (max-width: 620px) { .loy-grid { grid-template-columns: repeat(5, 1fr); } }
+.loy-dot {
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 1.5px dashed var(--line);
+  background: var(--card);
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--mute);
+}
+.loy-dot.mile { border-color: #c9a96e; color: var(--head); background: #fbf6ea; }
+.loy-dot.on {
+  border-style: solid;
+  border-color: var(--deep);
+  background: var(--deep);
+  color: #fff;
+}
+.rev-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1rem;
+}
+.rev-card { display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem; }
+.rev-stars { color: #d49b27; font-size: 1.05rem; letter-spacing: 0.06em; }
+.rev-txt { margin: 0; font-size: 0.9rem; line-height: 1.55; color: var(--ink); }
+.star-row { display: flex; gap: 0.35rem; justify-content: center; margin: 0.6rem 0 0.8rem; }
+.star-btn {
+  border: 0; background: none; font-size: 2rem; line-height: 1;
+  color: var(--line); cursor: pointer; padding: 0.1rem 0.25rem;
+}
+.star-btn.on { color: #d49b27; }
+.legal h3 { margin: 1.1rem 0 0.35rem; font-size: 1.05rem; }
+.legal p, .legal li { color: var(--mute); font-size: 0.92rem; line-height: 1.65; }
+.legal ul { padding-left: 1.2rem; margin: 0.4rem 0; }
+
+
+/* ================= Cross-Browser, Responsive & Dark-Mode Compatibility ================= */
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: clip; }
+.pkg-img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; display: block; }
+.svt { aspect-ratio: 1 / 1; object-fit: cover; }
+
+/* Medium laptops / tablets (761px–1040px): keep all 5 header nav items on one clean line */
+@media (min-width: 761px) and (max-width: 1040px) {
+  .top { gap: 0.65rem; padding: 0.65rem 1rem; }
+  .top nav { gap: 0.9rem; font-size: 0.88rem; }
+  .top nav a { white-space: nowrap; }
+}
+
+/* Mobile polish & iOS Safari input auto-zoom prevention */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px; }
+  .spec-grid, .rev-grid { grid-template-columns: 1fr; }
+  .faq-item summary { min-height: 44px; font-size: 0.92rem; }
+  .loy-card { padding: 0.95rem; }
+  .legal { padding: 1.1rem; }
+}
+
+/* Dark mode harmony for Loyalty Card & Reviews */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .loy-card {
+    background: linear-gradient(135deg, #252a21 0%, #2c2a20 100%);
+    border-color: #444032;
+  }
+  :root:not([data-theme="light"]) .loy-dot.mile {
+    background: #332e22;
+    border-color: #b89b6a;
+    color: #e6cfa0;
+  }
+}

@@ -221,7 +221,7 @@
         OPAG[key] = cur;
         const start = (cur - 1) * per, items = list.slice(start, start + per);
         const html = total > per
-          ? `<div class="pager"><span>Showing ${start + 1}–${Math.min(start + per, total)} of ${total}</span><div class="row"><button class="btn w sm" ${cur <= 1 ? "disabled" : ""} onclick="OPAG['${key}']=${cur - 1};render()">← Prev</button><span>Page ${cur} of ${pages}</span><button class="btn w sm" ${cur >= pages ? "disabled" : ""} onclick="OPAG['${key}']=${cur + 1};render()">Next →</button></div></div>`
+          ? `<div class="pager"><span><b>${start + 1}–${Math.min(start + per, total)}</b> of <b>${total}</b></span><span class="pg-btns"><button type="button" class="pg-btn" aria-label="Previous page" data-tip="Newer / Previous page" ${cur <= 1 ? "disabled" : ""} onclick="OPAG['${key}']=${cur - 1};render()">‹</button><button type="button" class="pg-btn" aria-label="Next page" data-tip="Older / Next page" ${cur >= pages ? "disabled" : ""} onclick="OPAG['${key}']=${cur + 1};render()">›</button></span></div>`
           : "";
         return { items, html };
       }
@@ -252,10 +252,9 @@
           completed: "Completed",
           cancelled: "Cancelled",
           noshow: "No-show",
-          refunded: "Refunded",
           voided: "Voided",
         };
-        LB_TIP = {
+        const LB_TIP = {
           pending: "Slot is temporarily held while waiting for the customer's GCash/Maya receipt.",
           expired: "Hold timer ran out before a receipt was uploaded. Slot was released.",
           confirmed: "Booking is confirmed (deposit verified or phone-booked). Waiting for customer to arrive.",
@@ -264,7 +263,6 @@
           completed: "Service is finished and fully paid.",
           cancelled: "Booking was cancelled and the time slot was released.",
           noshow: "Customer did not arrive for their confirmed appointment.",
-          refunded: "Payment was previously refunded.",
           voided: "Unpaid invoice was voided.",
         };
       const pill = (s) => `<span class="pill ${s}" data-tip="${esc(LB_TIP[s] || LB[s] || s)}">${LB[s]}</span>`,
@@ -527,6 +525,22 @@ ${finCard()}<div class="g2"><div class="card"><div class="row"><b>Gross sales ov
 <div class="g2" style="grid-template-columns:1fr 1fr"><div class="card"><b>Busiest hours</b><div class="chart" style="height:120px;margin-top:.6rem">${hr.map((y) => `<i style="height:${(y / hm) * 100}%" title="${y}"></i>`).join("")}</div><div class="heat"><small>9a</small><small></small><small>11a</small><small></small><small>1p</small><small></small><small>3p</small><small></small><small>5p</small><small></small></div></div><div class="card"><b>Most popular services</b>${top.map((t, i) => `<div class="row" style="border-top:1px solid var(--line);padding:.45rem 0"><span><span class="mute">0${i + 1}</span> ${(DB.SV.find((s) => s.id == t[0]) || { n: "(removed)" }).n}</span><b>${t[1]}</b></div>`).join("") || '<p class="mute">No data in this range.</p>'}</div></div>
 ${eodCard()}`;
       }
+      function techRating(id) {
+        const rs = (DB.reviews || []).filter((r) => r.technician_id === id);
+        if (!rs.length) return "—";
+        const avg = (rs.reduce((t, r) => t + +r.rating, 0) / rs.length).toFixed(1);
+        return `★ ${avg} (${rs.length})`;
+      }
+      function revCard() {
+        const list = DB.reviews || [], pg = opage(list, "revs", 8);
+        const rows = pg.items.map((r) => `<tr><td class="nowrap">${new Date(r.created_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}</td><td class="nowrap"><b>${esc(r.customer_name || "Client")}</b></td><td class="nowrap">${esc(te(r.technician_id))}</td><td class="nowrap" style="color:#d49b27"><b>${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</b></td><td class="svc-col">${esc(r.comment || "—")}</td><td class="nowrap"><button class="btn sm w" onclick="toggleRev('${r.id}',${!r.featured})">${r.featured ? "Shown · Hide" : "Hidden · Show"}</button></td></tr>`).join("");
+        return `<div class="card" style="margin-top:1rem"><b>Customer reviews (${list.length})</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Customer</th><th>Technician</th><th>Rating</th><th>Comment</th><th>Public site</th></tr>${rows || '<tr><td colspan="6" class="mute">No customer reviews submitted yet.</td></tr>'}</table></div>${pg.html}</div>`;
+      }
+      async function toggleRev(id, featured) {
+        try { await FN.setReviewFeatured(id, featured); const r = (DB.reviews || []).find((x) => x.id === id); if (r) r.featured = featured; toast(featured ? "Review shown on site" : "Review hidden"); }
+        catch (e) { fail(e); }
+        render();
+      }
       function eodCard() {
         const list = (DB.closings || []).filter((c) => c.business_day >= RG.f && c.business_day <= RG.t);
         const pg = opage(list, "eod", 10);
@@ -535,7 +549,7 @@ ${eodCard()}`;
           const dig = +c.actual_gcash + +c.actual_maya + +c.actual_card + +c.actual_bank;
           return `<tr><td><b>${esc(c.business_day)}</b></td><td>${php(c.actual_cash)}<br><small class="mute">exp ${php(c.expected_cash)}</small></td><td>${php(dig)}</td><td>${php(c.expected_total)}</td><td><b>${php(c.actual_total)}</b></td><td>${vTxt}</td><td>${esc(c.by || "-")}${c.notes ? '<br><small class="mute">' + esc(c.notes) + "</small>" : ""}</td></tr>`;
         }).join("");
-        return `<div class="card" style="margin-top:1rem"><b>End-of-Day shift closings</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Cash counted</th><th>Digital / Card</th><th>Expected</th><th>Counted</th><th>Variance</th><th>Closed by</th></tr>${rows || '<tr><td colspan="7" class="mute">No end-of-day closings recorded in this date range yet.</td></tr>'}</table></div>${pg.html}</div>`;
+        return `<div class="card" style="margin-top:1rem"><b>End-of-Day shift closings</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Cash counted</th><th>Digital / Card</th><th>Expected</th><th>Counted</th><th>Variance</th><th>Closed by</th></tr>${rows || '<tr><td colspan="7" class="mute">No end-of-day closings recorded in this date range yet.</td></tr>'}</table></div>${pg.html}</div>` + revCard();
       }
       const X = (id) => DB.SV.find((s) => s.id === id),
         pm = (v) => {
@@ -741,7 +755,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       const DW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       function oteam() {
         return `<div class="row"><h3 style="margin:0">Receptionist-manager accounts</h3><button class="btn sm" onclick="acc('')">+ Add staff account</button></div><div class="card" style="margin:.6rem 0 1.4rem"><div class="tbl"><table><tr><th>Name</th><th>Email</th><th>Status</th><th></th></tr>${DB.staff.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.user)}</td><td>${s.on ? "Active" : "Inactive"}</td><td><button class="btn sm w" onclick="acc('${s.id}')">Edit name</button> <button class="btn sm w" onclick="askStaffActive('${s.id}',${s.on ? "false" : "true"})">${s.on ? "Deactivate" : "Activate"}</button> <button class="btn sm w" onclick="askStaffDelete('${s.id}')">Delete</button></td></tr>`).join("") || '<tr><td colspan="4">No staff accounts yet.</td></tr>'}</table></div></div>
-<div class="row"><h3 style="margin:0">Nail technicians</h3><button class="btn sm" onclick="addTech()">+ Add technician</button></div><p class="mute">Technicians are records only. They do not have logins; receptionists assign them to appointments.</p><div class="card"><div class="tbl"><table><tr><th>Name</th><th>Specialty</th><th>Weekly day off</th><th>Commission %</th><th>Status</th><th></th></tr>${TE.map((t) => `<tr style="${t.on === false ? "opacity:.55" : ""}"><td><input value="${esc(t.n)}" onchange="techSet(${t.id},'n',this.value)"></td><td><input value="${esc(t.sp)}" onchange="techSet(${t.id},'sp',this.value)"></td><td><select onchange="techSet(${t.id},'off',this.value)"><option value="" ${t.off == null ? "selected" : ""}>None</option>${DW.map((d, i) => `<option value="${i}" ${t.off === i ? "selected" : ""}>${d}</option>`).join("")}</select></td><td><input type="number" min="0" max="100" step="1" style="width:90px" value="${Math.round((t.rate ?? 0.3) * 100)}" onchange="techSet(${t.id},'rate',this.value)"></td><td><button class="btn sm w" onclick="askTechActive(${t.id})">${t.on === false ? "Activate" : "Deactivate"}</button></td><td><button class="btn sm w" onclick="askTechDelete(${t.id})">Delete</button></td></tr>`).join("") || '<tr><td colspan="6" class="empty">No technicians yet.</td></tr>'}</table></div><small>Commission is saved on each sale at the time it is made, so changing a rate never alters past reports.</small></div>`;
+<div class="row"><h3 style="margin:0">Nail technicians</h3><button class="btn sm" onclick="addTech()">+ Add technician</button></div><p class="mute">Technicians are records only. They do not have logins; receptionists assign them to appointments.</p><div class="card"><div class="tbl"><table><tr><th>Name</th><th>Specialty</th><th>Rating</th><th>Weekly day off</th><th>Commission %</th><th>Status</th><th></th></tr>${TE.map((t) => `<tr style="${t.on === false ? "opacity:.55" : ""}"><td><input value="${esc(t.n)}" onchange="techSet(${t.id},'n',this.value)"></td><td><input value="${esc(t.sp)}" onchange="techSet(${t.id},'sp',this.value)"></td><td class="nowrap" style="color:#b8861e;font-weight:600">${techRating(t.id)}</td><td><select onchange="techSet(${t.id},'off',this.value)"><option value="" ${t.off == null ? "selected" : ""}>None</option>${DW.map((d, i) => `<option value="${i}" ${t.off === i ? "selected" : ""}>${d}</option>`).join("")}</select></td><td><input type="number" min="0" max="100" step="1" style="width:90px" value="${Math.round((t.rate ?? 0.3) * 100)}" onchange="techSet(${t.id},'rate',this.value)"></td><td><button class="btn sm w" onclick="askTechActive(${t.id})">${t.on === false ? "Activate" : "Deactivate"}</button></td><td><button class="btn sm w" onclick="askTechDelete(${t.id})">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="empty">No technicians yet.</td></tr>'}</table></div><small>Commission is saved on each sale at the time it is made, so changing a rate never alters past reports.</small></div>`;
       }
       async function techSet(id, f, v) {
         const t = TE.find((x) => x.id === id), old = { ...t };
@@ -872,9 +886,25 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       function ocomm() {
         const L = cmRows(),
-          tot = L.reduce((t, r) => t + r.c, 0);
-        return `<div class="row noprint" style="justify-content:flex-start;margin-bottom:1rem"><select style="width:auto" onchange="CM.t=+this.value;render()">${TE.map((t) => `<option value="${t.id}" ${CM.t === t.id ? "selected" : ""}>${esc(t.n)}</option>`).join("")}</select><input type="date" style="width:auto" value="${CM.f}" onchange="CM.f=this.value;render()"><input type="date" style="width:auto" value="${CM.e}" onchange="CM.e=this.value;render()"><button class="btn w" onclick="csv()">Export CSV</button><button class="btn" onclick="print()">Print Report</button></div>
-<div class="card"><b>Commission report: ${esc(te(CM.t))}</b><br><small>${CM.f} to ${CM.e} · Each technician's commission rate (saved when the sale was made), on the price before VAT. Includes walk-in sales; voided bills are excluded.</small><div class="tbl"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount (before VAT)</th><th>Commission</th></tr>${L.map((r) => `<tr><td>${r.date}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5">No completed service lines in this range.</td></tr>'}<tr><th colspan="4">Total commission</th><th>${php(tot)}</th></tr></table></div></div>`;
+          baseTot = L.reduce((t, r) => t + r.base, 0),
+          tot = L.reduce((t, r) => t + r.c, 0),
+          settled = (DB.payouts || []).find((p) => p.technician_id === CM.t && p.period_from === CM.f && p.period_to === CM.e),
+          pg = opage(DB.payouts || [], "payouts", 10);
+        return `<div class="row noprint" style="justify-content:flex-start;margin-bottom:1rem;flex-wrap:wrap;gap:.45rem"><select style="width:auto" onchange="CM.t=+this.value;render()">${TE.map((t) => `<option value="${t.id}" ${CM.t === t.id ? "selected" : ""}>${esc(t.n)}</option>`).join("")}</select><input type="date" style="width:auto" value="${CM.f}" onchange="CM.f=this.value;render()"><input type="date" style="width:auto" value="${CM.e}" onchange="CM.e=this.value;render()">${tot > 0 ? `<button class="btn" onclick="payCommM(${L.length},${baseTot.toFixed(2)},${tot.toFixed(2)})">${settled ? "Update payout" : "Mark as Paid"}</button>` : ""}<button class="btn w" onclick="csv()">Export CSV</button><button class="btn w" onclick="print()">Print Report</button></div>
+<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><div><b>Commission report: ${esc(te(CM.t))}</b> <span style="color:#b8861e;font-weight:600;margin-left:.3rem">${techRating(CM.t)}</span><br><small>${CM.f} to ${CM.e} · Each technician's commission rate (saved when the sale was made), on the price before VAT. Includes walk-in sales; voided bills are excluded.</small></div>${settled ? `<span class="pill completed" data-tip="Paid via ${esc(settled.method)} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>` : ""}</div><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount (before VAT)</th><th>Commission</th></tr>${L.map((r) => `<tr><td>${r.date}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5">No completed service lines in this range.</td></tr>'}<tr><th colspan="4">Total commission</th><th>${php(tot)}</th></tr></table></div></div>
+<div class="card"><b>Settled commission payouts</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Paid on</th><th>Technician</th><th>Cutoff period</th><th>Services</th><th>Commission paid</th><th>Method</th><th>Notes</th></tr>${pg.items.map((p) => `<tr><td class="nowrap">${new Date(p.paid_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}</td><td class="nowrap"><b>${esc(te(p.technician_id))}</b></td><td class="nowrap">${esc(p.period_from)} to ${esc(p.period_to)}</td><td>${p.service_count}</td><td class="nowrap"><b>${php(p.commission_total)}</b></td><td class="nowrap">${esc(p.method)}</td><td class="svc-col">${esc(p.notes || "—")}</td></tr>`).join("") || '<tr><td colspan="7" class="mute">No commission payouts recorded yet.</td></tr>'}</table></div>${pg.html}</div>`;
+      }
+      function payCommM(cnt, base, tot) {
+        modal(`<h3>Mark commission as paid</h3><p class="mute" style="margin-top:0"><b>${esc(te(CM.t))}</b> · ${esc(CM.f)} to ${esc(CM.e)} (${cnt} service${cnt === 1 ? "" : "s"})<br>Commission total: <b>${php(tot)}</b></p>
+        <label for="cp_m">Payout method</label><select id="cp_m"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option><option value="bank_transfer">Bank transfer</option></select>
+        <label for="cp_n">Notes (optional)</label><input id="cp_n" maxlength="300" placeholder="e.g. Reference number or cutoff note">
+        ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="payCommGo(${cnt},${base},${tot})">Record payout</button>`)}`);
+      }
+      async function payCommGo(cnt, base, tot) {
+        try {
+          await FN.recordCommissionPayout({ techId: CM.t, from: CM.f, to: CM.e, count: cnt, base, total: tot, method: $("#cp_m").value, notes: ($("#cp_n").value || "").trim() });
+          modal(); toast("Commission payout recorded"); await loadAppts(true); render();
+        } catch (e) { fail(e); }
       }
       function csv() {
         const t =
@@ -1101,7 +1131,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           it = r.appointment_items || [],
           sale = Array.isArray(r.sales) ? r.sales[0] : r.sales,
           lines = sale ? (sale.sale_items || []).map((l) => ({ n: l.name, p: +l.unit_price * l.quantity, tech: l.technician_id, rate: +l.commission_rate, sid: l.service_id })) : [],
-          paid = (r.payments || []).filter((x) => ["paid", "partially_refunded", "refunded"].includes(x.status)),
+          paid = (r.payments || []).filter((x) => x.status === "paid"),
           lo = it.reduce((t, i) => t + +i.unit_price, 0);
         return {
           id: r.id, code: r.code, name: r.customer_name, phone: r.customer_phone || "", email: r.customer_email,
@@ -1140,10 +1170,12 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const api = quiet ? FN.raw || FN : FN;
         await (FN.raw || FN).autoMarkNoshows().catch(() => 0);
         const from = dAgo(365), to = fmt(new Date(Date.now() + 90 * 864e5));
-        const [rows, walks, closings] = await Promise.all([
+        const [rows, walks, closings, reviews, payouts] = await Promise.all([
           api.ownerAppointments(from, to),
           api.ownerWalkinSales(from, to).catch(() => []),
           api.listShiftClosings(90).catch(() => []),
+          api.listReviews(100).catch(() => []),
+          api.listCommissionPayouts(120).catch(() => []),
         ]);
         const ids = [...new Set([
           ...rows.map((r) => (Array.isArray(r.sales) ? r.sales[0] : r.sales)).filter(Boolean).map((x) => x.created_by),
@@ -1154,6 +1186,8 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         DB.appts = rows.map((r) => mapAppt(r, names));
         DB.walkSales = walks.map((s) => mapWalkSale(s, names));
         DB.closings = closings.map((c) => ({ ...c, by: names[c.closed_by] || "" }));
+        DB.reviews = reviews || [];
+        DB.payouts = payouts || [];
       }
       async function loadStaff() {
         DB.staff = (await FN.listStaff()).map((x) => ({ id: x.user_id, name: x.full_name || x.email, user: x.email, on: x.active ? 1 : 0 }));

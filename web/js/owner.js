@@ -83,6 +83,17 @@ export const allPayments = (limit = 200) => sb.from("payments").select("*").orde
 export const auditLog = (limit = 200) => sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(limit).then(must);
 export const listShiftClosings = (limit = 60) =>
   sb.from("shift_closings").select("*").order("business_day", { ascending: false }).limit(limit).then(must);
+export const listReviews = (limit = 100) =>
+  sb.from("reviews").select("*").order("created_at", { ascending: false }).limit(limit).then((r) => (r.error ? [] : r.data || []));
+export const setReviewFeatured = (id, featured) =>
+  sb.from("reviews").update({ featured }).eq("id", id).then(must);
+export const listCommissionPayouts = (limit = 120) =>
+  sb.from("commission_payouts").select("*").order("paid_at", { ascending: false }).limit(limit).then((r) => (r.error ? [] : r.data || []));
+export const recordCommissionPayout = ({ techId, from, to, count, base, total, method, notes = "" }) =>
+  sb.rpc("owner_record_commission_payout", {
+    p_tech: techId, p_from: from, p_to: to, p_service_count: count,
+    p_sales_base: base, p_commission_total: total, p_method: method, p_notes: notes,
+  }).then(must);
 
 // ---- backup: export business data as one JSON object
 export async function exportAll() {

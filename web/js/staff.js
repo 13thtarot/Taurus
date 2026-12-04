@@ -52,6 +52,8 @@ export const todaysSales = async (isoDate) => {
   return must(await sb.from("sales").select("*, sale_items(*)").gte("created_at", from).order("created_at", { ascending: false }));
 };
 export const eodExpected = (isoDate) => sb.rpc("eod_expected", { p_day: isoDate }).then(must);
+export const customerLoyaltyStatus = (customerId) =>
+  customerId ? sb.rpc("customer_loyalty_status", { p_customer: customerId }).then((r) => (r.error ? null : r.data)) : Promise.resolve(null);
 export const closeShift = ({ day, cash, gcash, maya, card, bank, notes = "" }) =>
   sb.rpc("staff_close_shift", {
     p_day: day, p_actual_cash: cash, p_actual_gcash: gcash, p_actual_maya: maya,

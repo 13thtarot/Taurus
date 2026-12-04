@@ -1,6 +1,5 @@
 import { sb, must, newKey } from "./client.js";
 import { currentUser } from "./auth.js";
-import { startCheckout } from "./payments.js";
 
 /** Free start-minutes for a day. The SERVER computes this (hours, lunch, days off, tech days off, capacity, holds). */
 export async function getSlots(date, durationMin, techId = null) {
@@ -42,12 +41,6 @@ export async function referenceUrl(path, seconds = 300) {
   const { data, error } = await sb.storage.from("nail-references").createSignedUrl(path, seconds);
   if (error) throw error;
   return data.signedUrl;
-}
-
-/** Step 2: go to PayMongo. Confirmation arrives ONLY via the webhook; the return URL proves nothing. */
-export async function payDeposit(appointmentId) {
-  const { checkout_url } = await startCheckout("deposit", appointmentId);
-  location.href = checkout_url;
 }
 
 export async function myAppointments() {
@@ -96,7 +89,27 @@ export function waitForConfirmation(appointmentId, onChange, timeoutMs = 120000)
   return () => finish("cancelled");
 }
 
-/** TEST MODE (no gateway): records the deposit in the database and confirms the booking. */
-export async function payDepositTest(appointmentId) {
-  return must(await sb.rpc("simulate_deposit_payment", { p_appt: appointmentId, p_method: "test_gcash" }));
+/** Customer reviews & ratings (1 review per completed appointment). */
+export async function submitReview(appointmentId, rating, comment = "") {
+  return must(await sb.rpc("submit_review", { p_appt: appointmentId, p_rating: rating, p_comment: comment || "" }));
+}
+export async function featuredReviews(limit = 12) {
+  const { data, error } = await sb.from("reviews")
+    .select("id, customer_name, technician_id, rating, comment, created_at")
+    .eq("featured", true)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  return error ? [] : data || [];
+}
+export async function myReviewedAppointmentIds() {
+  const u = await currentUser();
+  if (!u) return [];
+  const { data, error } = await sb.from("reviews").select("appointment_id, rating, comment").eq("customer_id", u.id);
+  return error ? [] : data || [];
+}
+export async function myLoyaltyStatus() {
+  const u = await currentUser();
+  if (!u) return { completed_visits: 0, cycle_stamps: 0, next_visit_no: 1, reward_percent: 0 };
+  const { data, error } = await sb.rpc("customer_loyalty_status", { p_customer: u.id });
+  return error || !data ? { completed_visits: 0, cycle_stamps: 0, next_visit_no: 1, reward_percent: 0 } : data;
 }
