@@ -9,6 +9,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 
 const SUBJECTS: Record<string, string> = {
   confirmed: "Your Fairytale Nails booking is confirmed",
+  reminder: "Reminder: your upcoming Fairytale Nails appointment",
+  noshow: "Update on your Fairytale Nails appointment (No-show)",
   receipt_reupload: "Action needed: please re-upload your payment receipt",
   cancelled: "Update on your Fairytale Nails booking",
   rescheduled: "Your Fairytale Nails booking has been moved",

@@ -76,6 +76,13 @@ Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` throug
 - `0029_auto_noshow.sql` — Automatic no-show sweep + configurable grace period + `pg_cron`
 - `0030_facebook_studio_info.sql` — Official Don Antonio QC address, Facebook link & `10:00 AM–6:30 PM` hours
 - `0031_reviews_loyalty_payouts.sql` — Reviews & ratings, Loyalty Card (5%/10%), and Commission Payout tracking
+- `0032_appointment_reminders.sql` — Automated 24-hour appointment reminders + hourly `pg_cron` job
+
+### 2. Automated Verification
+Run the built-in smoke test suite to check JS syntax, `vercel.json` routes & CSP, HTML metadata, asset links, and regression guards:
+```bash
+node scripts/verify.mjs
+```
 
 ### 2. Optional Email Notifications (Edge Function)
 Deploy `supabase/functions/send-notification`, set `RESEND_API_KEY` and `MAIL_FROM` in Supabase Secrets, and create a Database Webhook on `public.notifications` (`INSERT`) pointing to the function.

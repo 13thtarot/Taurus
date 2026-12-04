@@ -225,7 +225,7 @@
         SV, TE: TE0, hours: { o: 600, c: 1110, ls: 720, le: 780 }, openDays: [1, 2, 3, 4, 5, 6],
         owner: null, sms: [], off: [], appts: [], q: [], users: [], staff: [], backup: null,
         deposit: 250, test: true, hold: 15, pay: {},
-        contact: { address: "Quezon City, Metro Manila", phone: "", email: "", facebook: "", instagram: "fairytale_nails.ph" },
+        contact: { address: "16 Holy Spirit Drive, Don Antonio, Quezon City", phone: "", email: "", facebook: "https://www.facebook.com/fairytalenailsph", instagram: "fairytalenails" },
       };
       const TE = DB.TE;
       const save = () => {};
@@ -392,8 +392,8 @@
       // Footer location: a live map of the salon plus a one-tap "Get directions" (the maps app routes from the
       // visitor's current GPS position). Uses the salon address from Settings, so it follows any address change.
       function locationHtml(cls = "") {
-        const c = DB.contact || {}, q = "Fairytale Nails Salon, " + (c.address || "Quezon City, Metro Manila"), e = encodeURIComponent(q);
-        return `<div class="floc ${cls}"><div class="floc-map"><iframe title="Map showing Fairytale Nails Salon" src="https://maps.google.com/maps?q=${e}&amp;z=15&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div><div class="floc-t"><b>${ic("map-pin")} Find us</b><span>${esc(c.address || "Quezon City, Metro Manila")}</span><span class="floc-b"><a class="btn sm" href="https://www.google.com/maps/dir/?api=1&amp;destination=${e}" target="_blank" rel="noopener">${ic("navigation")} Get directions</a><a class="btn sm o" href="https://www.google.com/maps/search/?api=1&amp;query=${e}" target="_blank" rel="noopener">${ic("external-link")} Open in Maps</a></span></div></div>`;
+        const c = DB.contact || {}, q = "Fairytale Nails Salon, " + (c.address || "16 Holy Spirit Drive, Don Antonio, Quezon City"), e = encodeURIComponent(q);
+        return `<div class="floc ${cls}"><div class="floc-map"><iframe title="Map showing Fairytale Nails Salon" src="https://maps.google.com/maps?q=${e}&amp;z=15&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div><div class="floc-t"><b>${ic("map-pin")} Find us</b><span>${esc(c.address || "16 Holy Spirit Drive, Don Antonio, Quezon City")}</span><span class="floc-b"><a class="btn sm" href="https://www.google.com/maps/dir/?api=1&amp;destination=${e}" target="_blank" rel="noopener">${ic("navigation")} Get directions</a><a class="btn sm o" href="https://www.google.com/maps/search/?api=1&amp;query=${e}" target="_blank" rel="noopener">${ic("external-link")} Open in Maps</a></span></div></div>`;
       }
       // "See more" opens the salon's own Facebook or Instagram page, never a generic link.
       const socialBtn = () => {
