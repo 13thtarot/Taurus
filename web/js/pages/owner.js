@@ -692,6 +692,15 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         catch (e) { fail(e); }
         render();
       }
+      async function saveGrace(v) {
+        const m = Math.max(0, Math.min(240, Math.round(+v || 0)));
+        try {
+          await FN.saveSettings({ noshow_grace_minutes: m });
+          DB.noshowGrace = m;
+          toast("Auto no-show grace period saved (" + m + " min)");
+        } catch (e) { fail(e); }
+        render();
+      }
       function ohs() {
         const H = DB.hours;
         const tabs = `<div class="subtabs">${[
@@ -701,7 +710,9 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         ].map(([k, l]) => `<button type="button" class="subtab ${HS_TAB === k ? "on" : ""}" onclick="HS_TAB='${k}';render()">${l}</button>`).join("")}</div>`;
         if (HS_TAB === "pay") return tabs + payCard() + contactCard();
         if (HS_TAB === "hrs") {
+          const gr = DB.noshowGrace ?? 15;
           return tabs + `<div class="card" style="margin-bottom:1rem"><b>Operating hours</b><div class="cards" style="grid-template-columns:repeat(4,1fr)">${tm("Opens", H.o, "o")}${tm("Closes", H.c, "c")}${tm("Lunch starts", H.ls, "ls")}${tm("Lunch ends", H.le, "le")}</div>${HE ? `<div class="msg">${HE}</div>` : ""}<small>Times use 30-minute steps.</small><label>Open days</label><div class="row" style="justify-content:flex-start;gap:1.2rem">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label style="display:inline-flex;gap:.3rem;align-items:center;margin:0;font-weight:400"><input type="checkbox" style="width:auto" ${DB.openDays.includes(d) ? "checked" : ""} onchange="togDay(${d},this.checked)">${DN[d]}</label>`).join("")}</div></div>
+<div class="card" style="margin-bottom:1rem"><b>Automatic No-Show</b><p class="mute" style="margin:.25rem 0 .6rem">Confirmed bookings that are not checked in within this grace period after their scheduled start time are automatically marked as <b>No-show</b>.</p><div class="row" style="justify-content:flex-start;gap:.6rem"><select style="width:auto" onchange="saveGrace(this.value)">${[0, 10, 15, 20, 30, 45, 60].map((m) => `<option value="${m}" ${gr === m ? "selected" : ""}>${m === 0 ? "Right at scheduled time (0 min)" : m + " minutes after start time"}</option>`).join("")}</select></div></div>
 <div class="card" style="margin-bottom:1rem"><b>Days off</b><div class="row" style="justify-content:flex-start;margin:.5rem 0"><input type="date" id="do" style="width:auto"><button class="btn sm" onclick="addOff()">Add day off</button></div><div class="chips">${
           [...DB.off]
             .sort()
@@ -1127,6 +1138,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       async function loadAppts(quiet) {
         const api = quiet ? FN.raw || FN : FN;
+        await (FN.raw || FN).autoMarkNoshows().catch(() => 0);
         const from = dAgo(365), to = fmt(new Date(Date.now() + 90 * 864e5));
         const [rows, walks, closings] = await Promise.all([
           api.ownerAppointments(from, to),
@@ -1154,6 +1166,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         DB.SV = c.SV; DB.CATS = c.raw.cats;
         TE.splice(0, TE.length, ...c.raw.techs.map((t) => ({ id: t.id, n: t.name, sp: t.specialty, off: t.day_off, rate: +t.commission_rate, on: t.active })));
         DB.hours = c.hours; DB.openDays = c.openDays; DB.off = c.off; DB.pay = c.pay || {}; DB.contact = c.contact || {};
+        DB.noshowGrace = c.raw && c.raw.settings && c.raw.settings.noshow_grace_minutes != null ? +c.raw.settings.noshow_grace_minutes : 15;
         tab = GR[0];
       }
       async function afterLogin() {
@@ -1170,10 +1183,13 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           if (OW && !$("#md").innerHTML && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render();
         });
       }
-      // New receipts and reschedule requests also show up without a refresh, even if live updates are off.
+      // New receipts, reschedule requests, and auto no-shows also update without a refresh, even if live updates are off.
       setInterval(async () => {
         if (!OW) return;
-        if ((await countsLoad()) && !$("#md").innerHTML && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render();
+        const ns = await (FN.raw || FN).autoMarkNoshows().catch(() => 0);
+        const chg = await countsLoad();
+        if (ns > 0) await loadAppts(true);
+        if ((chg || ns > 0) && !$("#md").innerHTML && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render();
       }, 60000);
       async function boot() {
         $("#app").innerHTML = ""; // the loading screen is already covering the page
