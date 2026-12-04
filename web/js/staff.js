@@ -47,7 +47,7 @@ export const recordCounterPayment = (saleId, amount, method) =>
 export const voidOpenSale = (saleId, reason) => sb.rpc("void_open_sale", { p_sale: saleId, p_reason: reason }).then(must);
 
 export const receipt = async (saleId) =>
-  must(await sb.from("sales").select("*, sale_items(*), appointments(code, start_at)").eq("id", saleId).single());
+  must(await sb.from("sales").select("*, sale_items(*), payments(id, amount, method, status, paid_at), appointments(code, start_at, customer_name, payments(id, amount, method, status, paid_at))").eq("id", saleId).single());
 export const todaysSales = async (isoDate) => {
   const from = new Date(isoDate + "T00:00:00+08:00").toISOString();
   return must(await sb.from("sales").select("*, sale_items(*)").gte("created_at", from).order("created_at", { ascending: false }));

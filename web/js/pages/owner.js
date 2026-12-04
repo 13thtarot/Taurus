@@ -213,7 +213,7 @@
           ["bk", "Backup", "Salon Setup"],
         ],
       };
-      let OPAG = {}, HS_TAB = "svc", SET_TAB = "acct", HIST_DAY = today(), HIST_TAB = "all",
+      let OPAG = {}, HS_TAB = "svc", SET_TAB = "acct", APPT_TAB = "active", HIST_DAY = today(), HIST_TAB = "all",
         SV_Q = "", SV_G = "", TX_Q = "", TX_M = "", TX_S = "",
         AUDIT = { list: [], names: {}, loaded: false, loading: false, q: "", err: "" };
       function opage(list, key, per = 15) {
@@ -269,6 +269,18 @@
           voided: "Unpaid invoice was voided.",
         };
       const pill = (s) => `<span class="pill ${s}" data-tip="${esc(LB_TIP[s] || LB[s] || s)}">${LB[s]}</span>`,
+        stHint = (a) => {
+          const s = a.status;
+          if (s === "pending") return "Awaiting receipt approval";
+          if (s === "confirmed") return "Waiting to arrive · click Check in";
+          if (s === "waiting") return "At salon · click Start for chair";
+          if (s === "service") return a.saleStatus === "paid" ? "Bill paid · click Mark completed" : "In chair · bill at Front Desk when done";
+          if (s === "completed") return "Finished & paid";
+          if (s === "expired") return "Hold expired (no receipt)";
+          if (s === "cancelled") return "Booking cancelled";
+          if (s === "noshow") return "Customer did not arrive";
+          return "";
+        },
         rev = (a) => (a.status === "completed" ? (a.total ?? a.price) : 0);
       // Global floating hover tooltip (works on cards, pills, buttons, and SVG chart bars/dots)
       (() => {
@@ -468,7 +480,7 @@
 </div></section>
 <section class="dsec"><div class="card"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">Working technicians today</h3><small class="mute">${workingCount} of ${techs.length} on duty · ${now} client${now === 1 ? "" : "s"} waiting or in service right now</small></div><button class="btn w sm" onclick="go('team')">Manage team →</button></div><div class="tech-grid">${techCards || '<p class="mute">No active technicians configured.</p>'}</div></div></section>
 <section class="dsec"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.6rem"><div><h3 style="margin:0">Appointed today (${todaysAll.length})</h3><small class="mute">${t0} · ${todays.length} active, ${todaysAll.filter((a) => a.status === "completed").length} completed</small></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="HIST_DAY='${t0}';go('daily')">View day's full log</button><button class="btn sm" onclick="pbOpen()">+ New booking</button></div></div>
-${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${tpg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${a.phone ? '<br><small class="mute">' + esc(a.phone) + "</small>" : ""}</td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${pill(a.status)}</td><td style="text-align:right"><button class="btn sm w" onclick="showH('${a.id}')">Details</button></td></tr>`).join("")}</table></div>${tpg.html}` : '<p class="mute" style="margin:0">No appointments scheduled for today yet.</p>'}</div></section>`;
+${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${tpg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b><br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td style="text-align:right"><button class="btn sm w" onclick="showH('${a.id}')">Details</button></td></tr>`).join("")}</table></div>${tpg.html}` : '<p class="mute" style="margin:0">No appointments scheduled for today yet.</p>'}</div></section>`;
       }
       function shiftHistDay(delta) {
         const d = new Date(HIST_DAY + "T00:00");
@@ -1230,19 +1242,40 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       const tdy = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map((x) => [x.type, x.value])); return p.year + "-" + p.month + "-" + p.day; };
       function oappts() {
+        const todayStr = tdy();
+        const staffHref = /\.html$/i.test(location.pathname) ? "staff-ui-enhanced.html" : "/staff";
+        const isAct = (a) => ["pending", "confirmed", "waiting", "service"].includes(a.status);
+        const isArch = (a) => ["cancelled", "expired", "noshow", "voided"].includes(a.status);
+        const nf = (a) => ["confirmed", "waiting", "service"].includes(a.status) && a.date < todayStr;
+        const nAct = DB.appts.filter(isAct).length,
+          nUp = DB.appts.filter((a) => isAct(a) && a.date >= todayStr).length,
+          nDone = DB.appts.filter((a) => a.status === "completed").length,
+          nArch = DB.appts.filter(isArch).length,
+          nAttn = DB.appts.filter(nf).length;
         let L = [...DB.appts];
+        if (!F.s) {
+          if (APPT_TAB === "active") L = L.filter(isAct);
+          else if (APPT_TAB === "upcoming") L = L.filter((a) => isAct(a) && a.date >= todayStr);
+          else if (APPT_TAB === "completed") L = L.filter((a) => a.status === "completed");
+          else if (APPT_TAB === "archived") L = L.filter(isArch);
+        }
         const q = F.q.toLowerCase();
-        const nf = (a) => ["confirmed", "waiting", "service"].includes(a.status) && a.date < tdy();
-        const nAttn = L.filter(nf).length;
         if (F.s === "attn") L = L.filter(nf);
         else if (F.s) L = L.filter((a) => a.status === F.s);
         if (q)
           L = L.filter((a) =>
-            (a.name + a.svc + a.code).toLowerCase().includes(q),
+            (a.name + a.svc + a.code + (a.phone || "")).toLowerCase().includes(q),
           );
         L.sort((a, b) => key(b).localeCompare(key(a)));
         const pg = opage(L, "appts", 15);
-        return `<div class="row" style="justify-content:flex-start;margin-bottom:.8rem"><input style="max-width:240px" placeholder="Search" value="${esc(F.q)}" onchange="F.q=this.value;OPAG.appts=1;render()"><select style="max-width:200px" onchange="F.s=this.value;OPAG.appts=1;render()"><option value="">All statuses</option><option value="attn" ${F.s === "attn" ? "selected" : ""}>Needs attention (${nAttn})</option>${Object.keys(
+        const tabBar = `<div class="subtabs">${[
+          ["active", `Active (${nAct})`],
+          ["upcoming", `Upcoming (${nUp})`],
+          ["completed", `Completed (${nDone})`],
+          ["archived", `Cancelled / Expired (${nArch})`],
+          ["all", `All (${DB.appts.length})`],
+        ].map(([k, l]) => `<button type="button" class="subtab ${!F.s && APPT_TAB === k ? "on" : ""}" onclick="APPT_TAB='${k}';F.s='';OPAG.appts=1;render()">${l}</button>`).join("")}</div>`;
+        return `${tabBar}<div class="row" style="justify-content:flex-start;margin-bottom:.8rem;gap:.45rem"><input style="max-width:250px" placeholder="Search name, ref code, phone, service…" value="${esc(F.q)}" onchange="F.q=this.value;OPAG.appts=1;render()"><select style="max-width:200px" onchange="F.s=this.value;OPAG.appts=1;render()"><option value="">Filter by status…</option><option value="attn" ${F.s === "attn" ? "selected" : ""}>Needs attention (${nAttn})</option>${Object.keys(
           LB,
         )
           .map(
@@ -1251,14 +1284,14 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )
           .join(
             "",
-          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}<button class="btn sm" style="margin-left:auto" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, mark them as no-show, or open Front Desk to bill them.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items
+          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}<button class="btn sm" style="margin-left:auto" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, mark them as no-show, or open Front Desk to bill them.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items
           .map(
             (a) =>
-              `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${a.phone ? '<br><small class="mute">' + esc(a.phone) + "</small>" : ""}</td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${a.station || "-"}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}</td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — closes booking and frees slot" onclick="oSetSt('${a.id}','noshow')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" data-tip="Start the nail service in the chair" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
+              `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b><br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${a.station || "-"}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — closes booking and frees slot" onclick="oSetSt('${a.id}','noshow')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" data-tip="Start the nail service in the chair" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>` : a.status === "service" ? `<a class="btn sm" href="${staffHref}" style="text-decoration:none" data-tip="Customer finished? Open Front Desk to bill & take payment">Bill at Front Desk →</a>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
           )
           .join(
             "",
-          )}${pg.items.length ? "" : `<tr><td colspan="7" class="empty">${q ? `No appointments match “${esc(F.q)}”${F.s ? " with this status" : ""}. <a class="pr" style="cursor:pointer" onclick="F.q='';OPAG.appts=1;render()">Clear the search</a>` : F.s === "attn" ? "No unfinished bookings. Everything from past days has been completed or closed." : F.s ? `No ${esc(LB[F.s] || F.s).toLowerCase()} appointments.` : "No appointments yet."}${F.s ? ` <a class="pr" style="cursor:pointer" onclick="F.s='';OPAG.appts=1;render()">Show all statuses</a>` : ""}</td></tr>`}</table></div>${pg.html}</div>`;
+          )}${pg.items.length ? "" : `<tr><td colspan="7" class="empty">${q ? `No appointments match “${esc(F.q)}”${F.s ? " with this status" : ""}. <a class="pr" style="cursor:pointer" onclick="F.q='';OPAG.appts=1;render()">Clear the search</a>` : APPT_TAB === "active" && !F.s ? 'No active bookings right now. <a class="pr" style="cursor:pointer" onclick="APPT_TAB=\'all\';render()">View all bookings</a>' : F.s === "attn" ? "No unfinished bookings. Everything from past days has been completed or closed." : F.s ? `No ${esc(LB[F.s] || F.s).toLowerCase()} appointments.` : "No appointments yet."}${F.s ? ` <a class="pr" style="cursor:pointer" onclick="F.s='';OPAG.appts=1;render()">Show all statuses</a>` : ""}</td></tr>`}</table></div>${pg.html}</div>`;
       }
       function otx() {
         const q = TX_Q.trim().toLowerCase();

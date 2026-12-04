@@ -388,6 +388,7 @@ td.empty { text-align: center; padding: 1.5rem 0.8rem; color: var(--mute); }
 .pill.service { background: #e5effc; color: #1e4b8f; }
 .pill.completed { background: var(--sage); color: var(--deep); }
 .pill.noshow, .pill.cancelled, .pill.expired, .pill.voided { background: var(--pink); color: var(--red); }
+.st-hint { display: block; font-size: 0.71rem; color: var(--mute); margin-top: 0.18rem; white-space: normal; max-width: 185px; line-height: 1.25; }
 
 .pager {
   display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem;
