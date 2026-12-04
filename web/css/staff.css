@@ -314,10 +314,18 @@
         color: var(--ink);
         border-radius: 16px;
         padding: 1.4rem;
-        width: min(460px, 100%);
+        width: min(580px, 100%);
         max-height: 90vh;
         overflow: auto;
       }
+      .sumlist { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 1rem; margin: 0.6rem 0; font-size: 0.9rem; }
+      .sumlist dt { color: var(--mute); font-weight: 500; }
+      .sumlist dd { margin: 0; }
+      .subtabs { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0 0 1rem; border-bottom: 1px solid var(--line); padding-bottom: 0.6rem; }
+      .subtab { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 99px; padding: 0.42rem 0.95rem; font: inherit; font-size: 0.88rem; cursor: pointer; }
+      .subtab.on { background: var(--deep); color: #fff; border-color: var(--deep); }
+      .pager { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-top: 0.85rem; padding-top: 0.7rem; border-top: 1px solid var(--line); font-size: 0.84rem; color: var(--mute); flex-wrap: wrap; }
+      .pager .row { gap: 0.35rem; }
       .mc hr {
         border: 0;
         border-top: 1px dashed var(--line);

@@ -5,7 +5,7 @@ const MN=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Manila",year:"numeric",
 parts=d=>Object.fromEntries(MN.formatToParts(new Date(d)).map(x=>[x.type,x.value])),
 today=()=>{const p=parts(Date.now());return `${p.year}-${p.month}-${p.day}`},
 hm=iso=>{const p=parts(iso);return `${p.hour}:${p.minute}`};
-const LB={confirmed:"Confirmed",waiting:"Waiting",service:"In service",completed:"Completed",cancelled:"Cancelled",noshow:"No-show",held:"Pending",refunded:"Refunded",voided:"Voided",expired:"Expired"},
+const LB={confirmed:"Confirmed",waiting:"Waiting",service:"In service",completed:"Completed",cancelled:"Cancelled",noshow:"No-show",held:"Held",refunded:"Refunded",voided:"Voided",expired:"Expired"},
 pill=s=>`<span class="pill ${s==="held"?"waiting":s}">${LB[s]||esc(s)}</span>`,
 ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",DISCOUNT_ID_REQUIRED:"Enter the Senior Citizen or PWD ID number.",INVALID_DISCOUNT:"Enter a valid discount amount or percentage.",REASON_REQUIRED:"Enter a short reason.",FORBIDDEN:"This account isn't allowed to do that."},
 toast=m=>{const d=document.createElement("div");d.className="toast noprint";d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2800)},
@@ -16,9 +16,16 @@ box=(t,v,s)=>`<div class="stat"><small>${t}</small><b>${v}</b><small>${s||""}</s
 opts=(list,sel,blank)=>(blank?`<option value="">${blank}</option>`:"")+list.map(x=>`<option value="${x.id}" ${String(x.id)===String(sel)?"selected":""}>${esc(x.n)}</option>`).join("");
 function togglePassword(id,b){const i=document.getElementById(id);if(!i)return;i.type=i.type==="password"?"text":"password";if(b)b.textContent=i.type==="password"?"Show":"Hide"}
 
-const NAV=[["dash","Dashboard"],["appts","Appointments & Queue"],["pay","Payment checks"],["resched","Reschedule requests"],["cust","Customer Records"],["bill","Billing & Payment"]];
-let ST=null,P="dash",DAY=today(),unwatch=null,
+const NAV=[["dash","Dashboard"],["appts","Appointments & Queue"],["appr","Approvals"],["cust","Customer Records"],["bill","Billing & Payment"]];
+let ST=null,P="dash",DAY=today(),unwatch=null,PG_NO={},
 DB={SV:[],TE:[],STN:[],hours:{o:540,c:1140,ls:720,le:780},appts:[],walk:[],sales:[],cust:[],q:""};
+function paginate(list,key,per=10){
+  const total=list.length,pages=Math.max(1,Math.ceil(total/per));
+  let cur=PG_NO[key]||1;if(cur>pages)cur=pages;if(cur<1)cur=1;PG_NO[key]=cur;
+  const start=(cur-1)*per,items=list.slice(start,start+per);
+  const html=total>per?`<div class="pager"><span>Showing ${start+1}–${Math.min(start+per,total)} of ${total}</span><div class="row"><button class="btn w sm" ${cur<=1?"disabled":""} onclick="PG_NO['${key}']=${cur-1};render()">← Prev</button><span>Page ${cur} of ${pages}</span><button class="btn w sm" ${cur>=pages?"disabled":""} onclick="PG_NO['${key}']=${cur+1};render()">Next →</button></div></div>`:"";
+  return {items,html};
+}
 const sale=a=>Array.isArray(a.sales)?a.sales[0]:a.sales,
 svcs=a=>(a.appointment_items||[]).map(i=>i.name).join(", ")||"—",
 who=id=>(DB.TE.find(t=>t.id===id)||{n:"Unassigned"}).n,
@@ -66,12 +73,11 @@ function dash(){
   <div class="card"><h3>Up next</h3>${next.length?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th></th></tr>${next.map(x=>`<tr><td>${hm(x.start_at)}</td><td>${esc(x.customer_name)}<br><small>${esc(x.code)}${x.customer_phone?" · "+esc(x.customer_phone):""}</small></td><td>${esc(svcs(x))}${(x.appointment_references||[]).length?' <small class="mute">· photo</small>':""}${x.notes?' <small class="mute">· note</small>':""}</td><td>${esc(who(x.technician_id))}</td><td><button class="btn w sm" onclick="apptInfo('${x.id}')">Details</button></td></tr>`).join("")}</table></div>`:'<p class="mute">Nothing waiting to arrive.</p>'}</div>`;
 }
 function acts(a){
-  const b=(l,s,c="")=>`<button class="btn w ${c}" onclick="setSt('${a.id}','${s}')">${l}</button>`,
-    det=`<button class="btn w" onclick="apptInfo('${a.id}')">Details</button>`,
-    mv=`<button class="btn w" onclick="staffReschedM('${a.id}')">Move</button>`;
-  if(a.status==="confirmed")return det+b("Check in","waiting")+mv+b("No-show","noshow")+b("Cancel","cancelled");
-  if(a.status==="waiting")return det+b("Start","service")+mv+b("Cancel","cancelled");
-  if(a.status==="service"){const s=sale(a);return det+(s&&s.status==="paid"?`<span class="pill completed">Paid</span><button class="btn" onclick="askDone('${a.id}')">Mark as completed</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w" onclick="invoice('${a.id}')">Edit bill</button><button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment ${php(s.balance_due)}</button>`:`<button class="btn" onclick="invoice('${a.id}')">Bill</button>`)}
+  const b=(l,s,c="")=>`<button class="btn ${c}" onclick="setSt('${a.id}','${s}')">${l}</button>`,
+    det=`<button class="btn w" onclick="apptInfo('${a.id}')">Details</button>`;
+  if(a.status==="confirmed")return b("Check in","waiting")+det;
+  if(a.status==="waiting")return b("Start","service")+det;
+  if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed">Paid</span><button class="btn" onclick="askDone('${a.id}')">Mark as completed</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w" onclick="invoice('${a.id}')">Edit bill</button><button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment ${php(s.balance_due)}</button>`:`<button class="btn" onclick="invoice('${a.id}')">Bill</button>`)+det}
   return det;
 }
 function scheduleGrid(){
@@ -104,26 +110,28 @@ function scheduleGrid(){
 }
 function appts(){
   if(AV.on)return allView();
-  const rows=DB.appts.map(a=>{const refs=(a.appointment_references||[]).length,note=a.notes&&a.notes.trim();
+  const pg=paginate(DB.appts,"appts",10);
+  const rows=pg.items.map(a=>{const refs=(a.appointment_references||[]).length,note=a.notes&&a.notes.trim();
     return `<tr><td>${hm(a.start_at)}</td><td>${esc(a.customer_name)}${a.is_walkin?" <small>(walk-in)</small>":""}<br><small>${esc(a.code)}${a.customer_phone?" · "+esc(a.customer_phone):""}</small></td><td>${esc(svcs(a))}${refs||note?`<br><small class="mute">${refs?refs+" ref photo"+(refs>1?"s":""):""}${refs&&note?" · ":""}${note?"Has note":""}</small>`:""}</td>
   <td>${live(a)?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:esc(who(a.technician_id))}</td>
   <td>${live(a)&&DB.STN.length?`<select onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,"—")}</select>`:"—"}</td><td>${pill(a.status)}</td><td><div class="row" style="justify-content:flex-start;gap:.4rem">${acts(a)}</div></td></tr>`}).join("");
   return `<div class="card"><div class="row"><b>Day</b><input type="date" value="${DAY}" onchange="setDay(this.value)"><button class="btn w" onclick="setDay(today())">Today</button><button class="btn ${AV.grid?"w":""}" onclick="AV.grid=false;render()">List</button><button class="btn ${AV.grid?"":"w"}" onclick="AV.grid=true;render()">Schedule grid</button><button class="btn w" onclick="openAll()">Show all appointments</button><button class="btn" onclick="pbOpen()">+ New booking</button></div>
-  ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${rows}</table></div>`:'<p class="mute">No appointments on this day.</p>')}</div>
+  ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${rows}</table></div>${pg.html}`:'<p class="mute">No appointments on this day.</p>')}</div>
   <div class="card"><h3>Walk-in queue</h3>${DB.walk.length?DB.walk.map(w=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:.5rem 0"><span><b>${esc(w.guest_name)}</b> · ${esc(w.service_name)}<br><small>waiting since ${hm(w.created_at)}</small></span><span class="row"><button class="btn" onclick="act2(()=>FN.checkinWalkin(${w.id}),'Checked in')">Check in</button><button class="btn w" onclick="act2(()=>FN.removeWalkin(${w.id}),'Removed')">Remove</button></span></div>`).join(""):'<p class="mute">Nobody is waiting.</p>'}
   <div class="row" style="margin-top:.8rem"><input id="wn" placeholder="Customer name"><select id="ws">${opts(DB.SV,"","Service…")}</select><button class="btn" onclick="addW()">Add walk-in</button></div></div>`;
 }
 function cust(){
+  const pg=paginate(DB.cust,"cust",10);
   return `<div class="card"><div class="row"><input id="cq" placeholder="Search name, email or phone" value="${esc(DB.q)}" onkeydown="if(event.key==='Enter')findC()"><button class="btn" onclick="findC()">Search</button></div>
-  ${DB.cust.length?`<div class="tbl"><table><tr><th>Name</th><th>Phone</th><th>Email</th><th></th></tr>${DB.cust.map(c=>`<tr><td>${esc(c.full_name||c.username||"—")}</td><td>${esc(c.phone||"—")}</td><td>${esc(c.email||"—")}</td><td><button class="btn w" onclick="viewC('${c.id}','${esc(c.full_name||c.username||"Customer")}')">History</button></td></tr>`).join("")}</table></div>`:'<p class="mute">Search to find a customer.</p>'}</div>`;
+  ${pg.items.length?`<div class="tbl"><table><tr><th>Name</th><th>Phone</th><th>Email</th><th></th></tr>${pg.items.map(c=>`<tr><td>${esc(c.full_name||c.username||"—")}</td><td>${esc(c.phone||"—")}</td><td>${esc(c.email||"—")}</td><td><button class="btn w" onclick="viewC('${c.id}','${esc(c.full_name||c.username||"Customer")}')">History</button></td></tr>`).join("")}</table></div>${pg.html}`:'<p class="mute">Search to find a customer.</p>'}</div>`;
 }
 function bill(){
-  const mine=DB.appts.filter(a=>live(a)||sale(a)),
+  const mine=DB.appts.filter(a=>live(a)||sale(a)),pg=paginate(mine,"bill",10),
   row=a=>{const s=sale(a);
     return `<tr><td>${hm(a.start_at)}</td><td>${esc(a.customer_name)}<br><small>${esc(a.code)}</small></td><td>${esc(svcs(a))}</td><td>${s?php(s.total):"—"}</td><td>${s?php(s.balance_due):"—"}</td><td>${s?pill(s.status==="paid"?"completed":s.status==="open"?"waiting":s.status):pill(a.status)}</td>
     <td><div class="row" style="justify-content:flex-start;gap:.4rem">${live(a)&&(!s||s.status==="open")?`<button class="btn w" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment</button><button class="btn w" onclick="voidM('${s.id}')">Void</button>`:""}${s&&s.status==="paid"?`<button class="btn w" onclick="rcpt('${s.id}')">Receipt</button>`:""}</div></td></tr>`};
   return `<div class="card"><div class="row" style="justify-content:space-between"><span><b>${DAY===today()?"Today":DAY}</b></span><span class="row" style="gap:.4rem"><button class="btn w" onclick="openEod()">End-of-Day Closing</button><button class="btn" onclick="invoice(null)">New walk-in sale</button></span></div>
-  ${mine.length?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr>${mine.map(row).join("")}</table></div>`:'<p class="mute">Nothing to bill yet.</p>'}</div>`;
+  ${pg.items.length?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr>${pg.items.map(row).join("")}</table></div>${pg.html}`:'<p class="mute">Nothing to bill yet.</p>'}</div>`;
 }
 /* ---------- "Show all appointments": every booking across dates, so staff can find where one is ---------- */
 let AV={on:false,list:[],f:"attn",q:""};
@@ -136,22 +144,23 @@ function allView(){
   const q=AV.q.toLowerCase(),F={attn:["Needs attention",attn],up:["Upcoming",a=>dOf(a.start_at)>=today()&&["held","confirmed","waiting","service"].includes(a.status)],all:["All",()=>true]},
   L=AV.list.filter(F[AV.f][1]).filter(a=>!q||[a.customer_name,a.code,svcs(a),who(a.technician_id)].join(" ").toLowerCase().includes(q));
   if(AV.f!=="up")L.reverse();
-  const n=AV.list.filter(attn).length;
+  const n=AV.list.filter(attn).length,pg=paginate(L,"all",15);
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>All appointments</b><button class="btn w" onclick="AV.on=false;render()">Back to day view</button></div>
-  <div class="row" style="margin:.6rem 0">${Object.entries(F).map(([k,[l]])=>`<button class="btn ${AV.f===k?"":"w"} sm" onclick="AV.f='${k}';render()">${l}${k==="attn"?" ("+n+")":""}</button>`).join("")}<input id="avq" placeholder="Search name, booking no., service or technician" value="${esc(AV.q)}" oninput="AV.q=this.value;render();const i=$('#avq');i.focus();i.setSelectionRange(i.value.length,i.value.length)" style="flex:1;min-width:12rem"></div>
+  <div class="row" style="margin:.6rem 0">${Object.entries(F).map(([k,[l]])=>`<button class="btn ${AV.f===k?"":"w"} sm" onclick="AV.f='${k}';PG_NO.all=1;render()">${l}${k==="attn"?" ("+n+")":""}</button>`).join("")}<input id="avq" placeholder="Search name, booking no., service or technician" value="${esc(AV.q)}" oninput="AV.q=this.value;PG_NO.all=1;render();const i=$('#avq');i.focus();i.setSelectionRange(i.value.length,i.value.length)" style="flex:1;min-width:12rem"></div>
   ${AV.f==="attn"?'<p class="mute" style="margin-top:0">Bookings whose day has passed but were never finished. Open the day to check them in, bill them and mark them completed, or mark them as no-show.</p>':""}
-  ${L.length?`<div class="tbl"><table><tr><th>Date</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th></th></tr>${L.map(a=>`<tr><td>${dLabel(a.start_at)}<br><small>${hm(a.start_at)}</small></td><td>${esc(a.customer_name)}<br><small>${esc(a.code)}</small></td><td>${esc(svcs(a))}</td><td>${esc(who(a.technician_id))}</td><td>${pill(a.status)}${attn(a)?' <span class="pill noshow">Not finished</span>':""}</td><td><button class="btn sm" onclick="goDay('${dOf(a.start_at)}')">Open day</button></td></tr>`).join("")}</table></div><small class="mute">Showing bookings from the last 60 days and the next 90 days.</small>`:'<p class="mute">No appointments here.</p>'}</div>`;
+  ${pg.items.length?`<div class="tbl"><table><tr><th>Date</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th></th></tr>${pg.items.map(a=>`<tr><td>${dLabel(a.start_at)}<br><small>${hm(a.start_at)}</small></td><td>${esc(a.customer_name)}<br><small>${esc(a.code)}</small></td><td>${esc(svcs(a))}</td><td>${esc(who(a.technician_id))}</td><td>${pill(a.status)}${attn(a)?' <span class="pill noshow">Not finished</span>':""}</td><td><button class="btn sm" onclick="goDay('${dOf(a.start_at)}')">Open day</button></td></tr>`).join("")}</table></div>${pg.html}<small class="mute">Showing bookings from the last 60 days and the next 90 days.</small>`:'<p class="mute">No appointments here.</p>'}</div>`;
 }
-const PG={dash,appts,pay:()=>pckHTML(),resched:()=>rsqHTML(),cust,bill};
+const PG={dash,appts,appr:()=>apprHTML(),pay:()=>pckHTML(),resched:()=>rsqHTML(),cust,bill};
 
 /* ---------- handlers ---------- */
 const askDone=id=>{const a=DB.appts.find(x=>x.id===id);modal(`<h3>Mark as completed?</h3><p>${a?esc(a.customer_name)+" · "+esc(svcs(a)):""}</p><p class="mute">Do this once the customer's service is finished. The bill is already paid.</p>${MF(`<button class="btn w" onclick="modal()">Not yet</button><button class="btn" onclick="modal();act(()=>FN.completeAppointment('${id}'),'Appointment completed')">Mark as completed</button>`)}`)};
+const askSt=(id,s)=>{const a=DB.appts.find(x=>x.id===id),lbl=s==="noshow"?"Mark as no-show":"Cancel this booking";modal(`<h3>${lbl}?</h3><p>${a?esc(a.customer_name)+" · "+esc(a.code)+" · "+esc(svcs(a)):""}</p><p class="mute">${s==="noshow"?"The booking will be closed as a no-show and the slot freed.":"The booking will be cancelled and the time slot released."}</p>${MF(`<button class="btn w" onclick="apptInfo('${id}')">Back</button><button class="btn" onclick="modal();setSt('${id}','${s}')">${lbl}</button>`)}`)};
 const setSt=(id,s)=>act(()=>FN.setStatus(id,s),s==="service"?"Service started":"Updated"),
 assign=(id,t,s)=>act(()=>FN.assign(id,t?+t:null,s?+s:null),"Updated"),
 act2=(fn,m)=>act(fn,m);
-async function setDay(d){if(!d)return;DAY=d;try{await loadDay()}catch(e){fail(e)}render()}
+async function setDay(d){if(!d)return;DAY=d;PG_NO.appts=1;PG_NO.bill=1;try{await loadDay()}catch(e){fail(e)}render()}
 function addW(){const n=$("#wn").value.trim(),s=$("#ws").value;if(n.length<2||!s)return toast("Enter a name and pick a service.");act(()=>FN.addWalkin(n,+s),"Added to the queue")}
-async function findC(){DB.q=$("#cq").value.trim();try{DB.cust=await FN.customers(DB.q)}catch(e){return fail(e)}render()}
+async function findC(){DB.q=$("#cq").value.trim();PG_NO.cust=1;try{DB.cust=await FN.customers(DB.q)}catch(e){return fail(e)}render()}
 async function viewC(id,name){
   try{const r=await FN.customerAppointments(id);
     modal(`<h3>${esc(name)}</h3>${r.length?`<div class="tbl"><table><tr><th>When</th><th>Services</th><th>Status</th></tr>${r.map(a=>`<tr><td>${parts(a.start_at).year}-${parts(a.start_at).month}-${parts(a.start_at).day} ${hm(a.start_at)}</td><td>${esc(svcs(a))}</td><td>${pill(a.status)}</td></tr>`).join("")}</table></div>`:'<p class="mute">No appointments yet.</p>'}${MF('<button class="btn w" onclick="modal()">Close</button>')}`)}catch(e){fail(e)}
@@ -221,7 +230,7 @@ async function apptInfo(id){
   ${a.notes&&a.notes.trim()?`<div class="card" style="margin:.8rem 0;background:var(--bg)"><small class="mute">Customer notes</small><p style="margin:.25rem 0 0">${esc(a.notes)}</p></div>`:""}
   ${photos?`<h4 style="margin:.9rem 0 .2rem">Nail design reference</h4>${photos}<small class="mute">Tap the photo to open full size.</small>`:""}
   ${hist.length?`<h4 style="margin:.9rem 0 .3rem">History</h4>${hist.map(h=>`<div style="border-top:1px solid var(--line);padding:.35rem 0"><small class="mute">${when(h.created_at)}${h.actor?" · "+esc(h.actor):""}</small><br>${esc(h.action)}</div>`).join("")}`:""}
-  ${MF(`${canMove?`<button class="btn w" onclick="staffReschedM('${a.id}')">Reschedule</button>`:""}<button class="btn" onclick="modal()">Close</button>`)}`);
+  ${MF(`${canMove?`<button class="btn w" onclick="staffReschedM('${a.id}')">Reschedule</button>`:""}${a.status==="confirmed"?`<button class="btn w" onclick="askSt('${a.id}','noshow')">No-show</button>`:""}${canMove?`<button class="btn w" onclick="askSt('${a.id}','cancelled')">Cancel booking</button>`:""}<button class="btn" onclick="modal()">Close</button>`)}`);
 }
 
 /* ---------- staff-initiated reschedule (keeps paid deposit intact) ---------- */
