@@ -209,10 +209,11 @@
           ["hs", "Services & Hours", "Salon Setup"],
           ["gal", "Gallery", "Salon Setup"],
           ["team", "Team", "Salon Setup"],
+          ["set", "Owner Settings", "Salon Setup"],
           ["bk", "Backup", "Salon Setup"],
         ],
       };
-      let OPAG = {}, HS_TAB = "svc", HIST_DAY = today(), HIST_TAB = "all";
+      let OPAG = {}, HS_TAB = "svc", SET_TAB = "acct", HIST_DAY = today(), HIST_TAB = "all";
       function opage(list, key, per = 15) {
         const total = list.length, pages = Math.max(1, Math.ceil(total / per));
         let cur = OPAG[key] || 1;
@@ -955,6 +956,153 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const b = DB.backup;
         return `<div class="card" style="max-width:480px"><b>Backup</b><p>Status: <b style="color:${b ? "var(--deep)" : "var(--red)"}">${b ? "Exported" : "No export yet"}</b><br><small>${b ? "Last export " + new Date(b.t).toLocaleString() : "No export has been made in this session."}</small></p><button class="btn" onclick="doBk()">Export data now</button><p class="mute" style="margin-bottom:0">Downloads a JSON file with services, technicians, settings, appointments, sales, and payments. Your data lives in Supabase, which also keeps its own backups. Keep this file somewhere private.</p></div>`;
       }
+      function oset() {
+        const p = OWNR() || {};
+        const init = esc(String(p.name || p.user || "O").trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase());
+        const tabs = `<div class="subtabs">${[
+          ["acct", "Account & Profile"],
+          ["sec", "Security & Password"],
+          ["salon", "Salon Policies & Payments"],
+        ].map(([k, l]) => `<button type="button" class="subtab ${SET_TAB === k ? "on" : ""}" onclick="SET_TAB='${k}';render()">${l}</button>`).join("")}</div>`;
+
+        if (SET_TAB === "sec") {
+          return tabs + `<div class="card" style="max-width:560px;margin-bottom:1rem">
+            <h3 style="margin:0 0 .2rem">Change password</h3>
+            <p class="mute" style="margin:0 0 .8rem">Use at least 8 characters with uppercase, lowercase, a number, and a special character.</p>
+            <label for="os_p1">New password</label>
+            <div class="pwrow"><input id="os_p1" type="password" autocomplete="new-password" maxlength="72" placeholder="Enter new password"><button class="eye" type="button" onclick="togglePassword('os_p1',this)">Show</button></div>
+            <label for="os_p2">Confirm new password</label>
+            <div class="pwrow"><input id="os_p2" type="password" autocomplete="new-password" maxlength="72" placeholder="Re-enter new password" onkeydown="if(event.key==='Enter')saveOwnerPw()"><button class="eye" type="button" onclick="togglePassword('os_p2',this)">Show</button></div>
+            <div id="os_pe"></div>
+            <p style="margin:.9rem 0 0"><button class="btn" onclick="saveOwnerPw()">Update password</button></p>
+          </div>
+          <div class="card" style="max-width:560px">
+            <h3 style="margin:0 0 .2rem">Session</h3>
+            <p class="mute" style="margin:0 0 .8rem">Signed in as <b>${esc(p.name || p.user || "Owner")}</b>${p.email ? " (" + esc(p.email) + ")" : ""}.</p>
+            <div class="row" style="justify-content:flex-start;gap:.5rem">
+              <button class="btn w" onclick="doSignOut()">Sign out of Owner Portal</button>
+            </div>
+          </div>`;
+        }
+
+        if (SET_TAB === "salon") {
+          const gr = DB.noshowGrace ?? 15;
+          return tabs + payCard() + contactCard() + `<div class="card" style="margin-bottom:1rem"><b>Automatic No-Show Grace Period</b><p class="mute" style="margin:.25rem 0 .6rem">Confirmed bookings not checked in within this window after their scheduled start time are automatically marked as <b>No-show</b>.</p><div class="row" style="justify-content:flex-start;gap:.6rem"><select style="width:auto" onchange="saveGrace(this.value)">${[0, 10, 15, 20, 30, 45, 60].map((m) => `<option value="${m}" ${gr === m ? "selected" : ""}>${m === 0 ? "Right at scheduled time (0 min)" : m + " minutes after start time"}</option>`).join("")}</select></div></div>`;
+        }
+
+        return tabs + `<div class="card" style="max-width:640px;margin-bottom:1rem">
+          <h3 style="margin:0 0 .25rem">Owner profile</h3>
+          <p class="mute" style="margin:0 0 .9rem">Your name and photo appear in the Owner Portal sidebar and activity logs.</p>
+          <div class="row" style="justify-content:flex-start;gap:1rem;margin-bottom:1rem">
+            <span class="av big">${p.avatar ? `<img src="${esc(p.avatar)}" alt="${esc(p.name || "Owner")}">` : init}</span>
+            <div>
+              <div class="row" style="justify-content:flex-start;gap:.45rem">
+                <label class="btn w sm" style="margin:0;cursor:pointer">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="ownerAvatarUp(this)"></label>
+                ${p.avatar ? '<button type="button" class="btn w sm" onclick="ownerAvatarRm()">Remove photo</button>' : ""}
+              </div>
+              <small class="mute" style="display:block;margin-top:.35rem">JPG, PNG, or WebP. Automatically cropped to a square.</small>
+            </div>
+          </div>
+          <div class="sv2">
+            <div><label for="os_fn">Full name</label><input id="os_fn" maxlength="80" value="${esc(p.full_name || "")}" placeholder="e.g. Fairytale Owner"></div>
+            <div><label for="os_un">Username</label><input id="os_un" maxlength="40" autocapitalize="none" value="${esc(p.username || "")}" placeholder="e.g. owner"></div>
+          </div>
+          <label for="os_ph">Mobile number</label>
+          <input id="os_ph" inputmode="numeric" maxlength="15" value="${esc(p.phone || "")}" placeholder="09XXXXXXXXX">
+          <div id="os_ae"></div>
+          <p style="margin:.9rem 0 0"><button class="btn" onclick="saveOwnerProfile()">Save profile</button></p>
+        </div>
+        <div class="card" style="max-width:640px">
+          <h3 style="margin:0 0 .25rem">Login email</h3>
+          <p class="mute" style="margin:0 0 .7rem">Used for signing in and password reset links.</p>
+          <label for="os_em">Email address</label>
+          <input id="os_em" type="email" maxlength="120" value="${esc(p.email || "")}" placeholder="owner@example.com">
+          <div id="os_ee"></div>
+          <p style="margin:.9rem 0 0"><button class="btn w" onclick="saveOwnerEmail()">Update login email</button></p>
+        </div>`;
+      }
+      async function ownerAvatarUp(inp) {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        try {
+          const p = await FN.setAvatar(f);
+          OWNP.avatar = p && p.avatar_path ? FN.avatarUrl(p.avatar_path) : "";
+          toast("Profile photo updated");
+          render();
+        } catch (e) { fail(e); }
+      }
+      async function ownerAvatarRm() {
+        try {
+          await FN.removeAvatar();
+          OWNP.avatar = "";
+          toast("Profile photo removed");
+          render();
+        } catch (e) { fail(e); }
+      }
+      async function saveOwnerProfile() {
+        const fn = ($("#os_fn").value || "").trim().replace(/\s+/g, " ");
+        const un = ($("#os_un").value || "").trim();
+        const ph = ($("#os_ph").value || "").trim().replace(/\D/g, "");
+        const err = (m) => ($("#os_ae").innerHTML = `<div class="msg">${esc(m)}</div>`);
+        $("#os_ae").innerHTML = "";
+        if (fn.length < 2) return err("Enter your full name (at least 2 characters).");
+        if (un && !/^[A-Za-z0-9._-]{3,30}$/.test(un)) return err("Username must be 3–30 letters, numbers, dots, underscores, or hyphens.");
+        if (ph && !/^09\d{9}$/.test(ph)) return err("Mobile number must be 11 digits starting with 09.");
+        try {
+          if (un && un.toLowerCase() !== (OWNP.username || "").toLowerCase()) {
+            const ok = await FN.usernameAvailable(un);
+            if (!ok) return err("That username is already taken.");
+          }
+          const patch = { full_name: fn, phone: ph || null };
+          if (un) patch.username = un;
+          const p = await FN.saveProfile(patch);
+          OWNP.full_name = p.full_name || fn;
+          OWNP.username = p.username || un;
+          OWNP.phone = p.phone || "";
+          OWNP.name = OWNP.full_name || OWNP.username || OWNP.email;
+          OWNP.user = OWNP.username || OWNP.email;
+          toast("Profile saved");
+          render();
+        } catch (e) { err((e && e.message) || "Could not save profile."); }
+      }
+      async function saveOwnerEmail() {
+        const em = ($("#os_em").value || "").trim().toLowerCase();
+        const err = (m) => ($("#os_ee").innerHTML = `<div class="msg">${esc(m)}</div>`);
+        $("#os_ee").innerHTML = "";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return err("Enter a valid email address.");
+        if (em === (OWNP.email || "").toLowerCase()) return toast("That is already your current email.");
+        try {
+          const r = await FN.changeEmail(em);
+          if (r && r.pending) {
+            $("#os_ee").innerHTML = '<div class="msg ok">Confirmation link sent. Check your inbox to complete the email change.</div>';
+          } else {
+            OWNP.email = em;
+            toast("Login email updated");
+            render();
+          }
+        } catch (e) { err((e && e.message) || "Could not update email."); }
+      }
+      async function saveOwnerPw() {
+        const a = $("#os_p1").value, b = $("#os_p2").value;
+        const err = (m) => ($("#os_pe").innerHTML = `<div class="msg">${esc(m)}</div>`);
+        $("#os_pe").innerHTML = "";
+        const rules = typeof PWR_RULES !== "undefined" ? PWR_RULES : [
+          ["at least 8 characters", (p) => p.length >= 8],
+          ["an uppercase letter", (p) => /[A-Z]/.test(p)],
+          ["a lowercase letter", (p) => /[a-z]/.test(p)],
+          ["a number", (p) => /\d/.test(p)],
+          ["a special character", (p) => /[^A-Za-z0-9\s]/.test(p)],
+        ];
+        const missing = rules.filter((r) => !r[1](a)).map((r) => r[0]);
+        if (missing.length) return err("Your password still needs " + missing.join(", ") + ".");
+        if (a !== b) return err("The two passwords do not match.");
+        try {
+          await FN.updatePassword(a);
+          $("#os_p1").value = ""; $("#os_p2").value = "";
+          $("#os_pe").innerHTML = '<div class="msg ok">Password updated successfully.</div>';
+          toast("Password updated");
+        } catch (e) { err((e && e.message) || "Could not update password."); }
+      }
       async function doBk() {
         try {
           const d = await FN.exportAll();
@@ -1081,6 +1229,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         hs: ohs,
         gal: ogal,
         team: oteam,
+        set: oset,
         comm: ocomm,
         bk: obk,
       });
@@ -1132,8 +1281,9 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           return `${hdr}<div class="nv ${P === k ? "on" : ""}" onclick="go('${k}')">${l}${navCount(k)}</div>`;
         }).join("");
         const titleRow = NAVS[V].find((x) => x[0] === P) || NAVS[V][0];
+        const meAv = o && OWNR() && OWNR().avatar ? `<img src="${esc(OWNR().avatar)}" alt="${nmEsc}">` : init;
         $("#app").innerHTML =
-          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small>${o ? "OWNER" : "STAFF"} PORTAL</small>${navHtml}<a class="nv nv-switch" href="${staffHref}">Front Desk (Staff) →</a><div class="me"><span class="av">${init}</span><span><b title="${nmEsc}">${nmEsc}</b><small>${o ? "Salon Owner" : "Receptionist-manager"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nmEsc}</b></span></div><div class="pad">${pg}</div></section></div>`;
+          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small>${o ? "OWNER" : "STAFF"} PORTAL</small>${navHtml}<a class="nv nv-switch" href="${staffHref}">Front Desk (Staff) →</a><div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Owner Settings">${meAv}</span><span><b title="${nmEsc}" style="cursor:pointer" onclick="go('set')">${nmEsc}</b><small>${o ? "Salon Owner" : "Receptionist-manager"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nmEsc}</b></span></div><div class="pad">${pg}</div></section></div>`;
       }
 
       /* ================= Supabase data layer ================= */
@@ -1222,7 +1372,16 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       async function afterLogin() {
         const p = await FN.myProfile();
-        OWNP = { name: p.full_name || p.username || p.email, user: p.username || p.email };
+        OWNP = {
+          id: p.id,
+          name: p.full_name || p.username || p.email,
+          full_name: p.full_name || "",
+          user: p.username || p.email,
+          username: p.username || "",
+          email: p.email || "",
+          phone: p.phone || "",
+          avatar: p.avatar_path && FN.avatarUrl ? FN.avatarUrl(p.avatar_path) : "",
+        };
         OW = 1;
         await Promise.all([loadCatalogData(), loadAppts(), loadStaff(), loadGal(), countsLoad()]);
         if (unwatch) unwatch();
