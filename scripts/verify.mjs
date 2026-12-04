@@ -69,6 +69,8 @@ for (const f of [...jsFiles, ...walk(WEB, ".html")]) {
 }
 check("Zero PayMongo references in web/", paymongoHits.length === 0, paymongoHits.join(", "));
 check("Zero 'refunded' UI labels in web/js/", refundHits.length === 0, refundHits.join(", "));
+const staffPageTxt = fs.readFileSync(path.join(WEB, "js", "pages", "staff.js"), "utf8");
+check("Zero Senior Citizen / PWD discount options in Staff POS", !/Senior Citizen|PWD/i.test(staffPageTxt));
 
 console.log("\n4. SQL migrations check");
 const migs = fs.readdirSync(path.join(ROOT, "supabase", "migrations")).sort();
@@ -80,6 +82,7 @@ for (const m of [
   "20260101000030_facebook_studio_info.sql",
   "20260101000031_reviews_loyalty_payouts.sql",
   "20260101000032_appointment_reminders.sql",
+  "20260101000033_logic_integrity_fixes.sql",
 ]) {
   check(`Migration present: ${m}`, migs.includes(m));
 }

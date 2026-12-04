@@ -821,7 +821,13 @@ ${reviewsSection()}
           const top = Math.max(0, ...Object.values(sc).map((x) => x.n));
           const L = [...L0].sort((x, y) => sc[y.id].n - sc[x.id].n);
           const best = L.filter((t) => top > 0 && sc[t.id].n === top), good = L.filter((t) => !best.includes(t) && sc[t.id].n > 0), rest = L.filter((t) => !sc[t.id].n);
-          const card = (t, b) => `<button class="opt ${B.tech === t.id ? "on" : ""}${b === 2 ? " best" : ""}" onclick="pickT(${t.id})"><span>${b === 2 ? '<span class="bestTag">★ Best match</span><br>' : ""}<b>${esc(t.n)}</b><br><small>${esc(t.sp)}${tm ? "" : " · day off " + DN[t.off]}</small>${b ? `<br><small class="bestWhy">${b === 2 ? "Great" : "Good"} for ${esc(sc[t.id].names.join(", "))}</small>` : ""}</span></button>`;
+          const card = (t, b) => {
+            const tr = techRatingStats(t.id);
+            const starLine = tr.cnt
+              ? `<span class="tech-stars">★ ${tr.avg} <small>(${tr.cnt} review${tr.cnt === 1 ? "" : "s"})</small></span> <a class="pr" style="font-size:.74rem;cursor:pointer" onclick="event.stopPropagation();showTechReviews(${t.id})">Read reviews</a>`
+              : `<small class="mute">☆ No reviews yet</small>`;
+            return `<button class="opt ${B.tech === t.id ? "on" : ""}${b === 2 ? " best" : ""}" onclick="pickT(${t.id})"><span>${b === 2 ? '<span class="bestTag">★ Best match</span><br>' : ""}<b>${esc(t.n)}</b><br><small>${esc(t.sp)}${tm ? "" : " · day off " + DN[t.off]}</small><br>${starLine}${b ? `<br><small class="bestWhy">${b === 2 ? "Great" : "Good"} for ${esc(sc[t.id].names.join(", "))}</small>` : ""}</span></button>`;
+          };
           h = `<h3>${tm ? "Technicians available at " + m2t(B.slot) : "Choose a technician"}</h3>${best.length ? `<p class="mute" style="margin:.2rem 0 .6rem">Recommended for your services</p><div class="sg">${best.map((t) => card(t, 2)).join("")}</div>${good.length ? `<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Also a good fit</h3><div class="sg">${good.map((t) => card(t, 1)).join("")}</div>` : ""}<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Other technicians</h3>` : ""}<div class="sg"><button class="opt ${!B.tech ? "on" : ""}" onclick="pickT(0)"><span><b>Any available technician</b><br><small>We will assign the best fit</small></span></button>${(best.length ? rest : L).map((t) => card(t, 0)).join("")}</div>`;
         }
         if (k === "time") {
@@ -943,8 +949,12 @@ ${reviewsSection()}
           sk = sortKey(),
           list = [...T[MT]].sort(SORTS[sk][1]);
         const nx = DB.appts.filter((a) => a.uid === U.id && ["pending", "verifying", "confirmed", "waiting"].includes(a.status) && a.date >= today()).sort((x, y) => key(x).localeCompare(key(y)))[0];
+        const unrated = T.Completed.find((a) => !MY_REV[a.id]);
+        const ratePrompt = unrated
+          ? `<div class="card" style="margin-bottom:1rem;border-color:var(--gold,#c6a66c);background:linear-gradient(135deg,#fffdf8 0%,#f5f8f1 100%)"><div class="row" style="justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap"><div><small style="letter-spacing:.1em;font-weight:600;color:var(--deep)">SHARE YOUR EXPERIENCE</small><h3 style="margin:.15rem 0 .2rem">How was your visit${unrated.staff ? " with " + esc(te(unrated.staff)) : ""}?</h3><small class="mute">${esc(unrated.svc)} · ${bfl(unrated.date)}</small></div><div class="row" style="gap:.35rem">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn" style="font-size:1.35rem;padding:.15rem" onclick="openRate('${unrated.id}',${n})" aria-label="Rate ${n} out of 5 stars" title="Rate ${n}/5 stars">★</button>`).join("")}<button type="button" class="btn sm" onclick="openRate('${unrated.id}')">Write feedback</button></div></div></div>`
+          : "";
         return W(
-          `<h2>Hello, ${esc(U.name || U.user)}</h2>${loyaltyCardHtml()}<div class="card next"><div class="next-b"><small>Next appointment</small>${nx ? `<h3 style="margin:.3rem 0">${esc(nx.svc)}</h3><p style="margin:0">${bfl(nx.date)} at ${m2t(nx.start)} ${pill(nx.status)}<br><small>Confirmation ${esc(nx.code)}</small></p>` : '<p class="mute" style="margin:.3rem 0 0">You have no upcoming appointments.</p>'}</div>${nx ? `<button class="btn sm w next-d" onclick="apptDetails('${nx.id}')">Show details ${ic("chevron-right")}</button>` : ""}</div><h2 style="margin-top:1.4rem">My Appointments</h2><div class="tabs">${Object.keys(T).map((t) => `<button class="${MT === t ? "on" : ""}" onclick="MT='${t}';MS='';render()">${t} (${T[t].length})</button>`).join("")}</div>
+          `<h2>Hello, ${esc(U.name || U.user)}</h2>${ratePrompt}${loyaltyCardHtml()}<div class="card next"><div class="next-b"><small>Next appointment</small>${nx ? `<h3 style="margin:.3rem 0">${esc(nx.svc)}</h3><p style="margin:0">${bfl(nx.date)} at ${m2t(nx.start)} ${pill(nx.status)}<br><small>Confirmation ${esc(nx.code)}</small></p>` : '<p class="mute" style="margin:.3rem 0 0">You have no upcoming appointments.</p>'}</div>${nx ? `<button class="btn sm w next-d" onclick="apptDetails('${nx.id}')">Show details ${ic("chevron-right")}</button>` : ""}</div><h2 style="margin-top:1.4rem">My Appointments</h2><div class="tabs">${Object.keys(T).map((t) => `<button class="${MT === t ? "on" : ""}" onclick="MT='${t}';MS='';render()">${t} (${T[t].length})</button>`).join("")}</div>
 <div class="sortbar"><label for="msort">Sort by</label><select id="msort" onchange="MS=this.value;render()">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${k === sk ? "selected" : ""}>${l}</option>`).join("")}</select><small>${list.length} appointment${list.length === 1 ? "" : "s"}</small></div>
 ${list.map((a) => `<div class="card appt">${dateBox(a)}<div class="appt-b"><div class="row"><b>${esc(a.svc)}</b>${pill(a.status)}</div><small>${ic("clock")} ${m2t(a.start)} to ${m2t(a.start + a.dur)} · ${a.estD}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small><br><small>${a.estP || php(a.price)} · Confirmation <b>${esc(a.code)}</b></small>${apptActs(a)}</div></div>`).join("") || '<p class="mute">Nothing here yet.</p>'}`,
           720,
@@ -1275,30 +1285,43 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         }).join("");
         return `<div class="card loy-card"><div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:.5rem"><div><small class="loy-kicker">FAIRYTALE LOYALTY CARD</small><h3 style="margin:.1rem 0 0">${stamps} / 10 stamps</h3></div><span class="pill ${pct ? "completed" : "confirmed"}">${pct ? pct + "% OFF next visit" : done + " total visit" + (done === 1 ? "" : "s")}</span></div><div class="loy-grid">${dots}</div><p class="mute" style="margin:.55rem 0 0;font-size:.84rem">${msg} <small>(5th visit: 5% off · 10th visit: 10% off)</small></p></div>`;
       }
+      function techRatingStats(techId) {
+        const rs = (PUB_REV || []).filter((r) => r.technician_id === techId);
+        if (!rs.length) return { avg: 0, cnt: 0, list: [] };
+        const avg = (rs.reduce((t, r) => t + +r.rating, 0) / rs.length).toFixed(1);
+        return { avg, cnt: rs.length, list: rs };
+      }
+      function showTechReviews(techId) {
+        const t = TE.find((x) => x.id === techId), tr = techRatingStats(techId);
+        const stars = (n) => "★".repeat(Math.round(n)) + "☆".repeat(Math.max(0, 5 - Math.round(n)));
+        modal(`<div class="dlg"><h3>${esc(t ? t.n : "Technician")} · Reviews</h3><p class="mute" style="margin-top:0">${t ? esc(t.sp) + " · " : ""}<b style="color:#b8861e">★ ${tr.avg} / 5.0</b> (${tr.cnt} verified review${tr.cnt === 1 ? "" : "s"})</p><div style="max-height:340px;overflow:auto">${tr.list.map((r) => `<div style="border-top:1px solid var(--line);padding:.65rem 0"><div style="color:#d49b27;font-size:.95rem">${stars(r.rating)} <small class="mute" style="margin-left:.3rem">${r.rating}/5</small></div><p style="margin:.25rem 0">${r.comment ? "“" + esc(r.comment) + "”" : '<span class="mute">Verified visit at Fairytale Nails.</span>'}</p><small class="mute"><b>${esc(r.customer_name || "Verified Client")}</b> · ${new Date(r.created_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}</small></div>`).join("") || '<p class="mute">No reviews yet.</p>'}</div>${MF(`<button class="btn w" onclick="modal()">Close</button><button class="btn" onclick="modal();pickT(${techId})">Select ${esc(t ? t.n : "technician")}</button>`)}</div>`);
+      }
       function reviewsSection() {
         if (!PUB_REV || !PUB_REV.length) return "";
         const avg = (PUB_REV.reduce((t, r) => t + +r.rating, 0) / PUB_REV.length).toFixed(1);
         const stars = (n) => "★".repeat(Math.round(n)) + "☆".repeat(Math.max(0, 5 - Math.round(n)));
         return `<section class="hm rev-sec"><div class="wrap"><h2 class="h center">What our clients say</h2><p class="mute" style="text-align:center;margin:0 0 1.4rem"><b style="color:var(--head)">★ ${avg} / 5.0</b> across ${PUB_REV.length} verified studio visit${PUB_REV.length === 1 ? "" : "s"}</p><div class="rev-grid">${PUB_REV.slice(0, 6).map((r) => `<div class="card rev-card"><div class="rev-stars">${stars(r.rating)}</div><p class="rev-txt">${r.comment ? "“" + esc(r.comment) + "”" : "Verified 5-star visit at Fairytale Nails."}</p><small class="mute"><b>${esc(r.customer_name || "Verified Client")}</b>${r.technician_id ? " · with " + esc(te(r.technician_id)) : ""}</small></div>`).join("")}</div></div></section>`;
       }
+      const STAR_LBL = { 1: "1/5 — Needs improvement", 2: "2/5 — Fair", 3: "3/5 — Good", 4: "4/5 — Very good", 5: "5/5 — Excellent!" };
       let RATE_ST = { id: null, stars: 5, comment: "" };
-      function openRate(id) {
+      function openRate(id, presetStars) {
         const a = DB.appts.find((x) => x.id === id), prev = MY_REV[id];
         if (!a) return;
-        RATE_ST = { id, stars: prev ? prev.rating : 5, comment: prev ? prev.comment : "" };
+        RATE_ST = { id, stars: presetStars || (prev ? prev.rating : 5), comment: prev ? prev.comment : "" };
         drawRate(a);
       }
       function drawRate(a) {
         a = a || DB.appts.find((x) => x.id === RATE_ST.id);
-        const btns = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn ${n <= RATE_ST.stars ? "on" : ""}" onclick="RATE_ST.stars=${n};drawRate()" aria-label="${n} stars">★</button>`).join("");
-        modal(`<div class="dlg"><h3>Rate your visit</h3><p class="mute" style="margin-top:0">${a ? esc(a.svc) + (a.staff ? " with " + esc(te(a.staff)) : "") : ""}</p><div class="star-row">${btns}</div><label for="rt_c">Your review (optional)</label><textarea id="rt_c" rows="3" maxlength="500" placeholder="Share how your nails turned out or how your visit felt…" oninput="RATE_ST.comment=this.value">${esc(RATE_ST.comment)}</textarea>${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveRate()">Submit review</button>')}</div>`);
+        const tName = a && a.staff ? te(a.staff) : "your nail technician";
+        const btns = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn ${n <= RATE_ST.stars ? "on" : ""}" onclick="RATE_ST.stars=${n};drawRate()" aria-label="${n} out of 5 stars">★</button>`).join("");
+        modal(`<div class="dlg"><h3>Rate ${esc(tName)} &amp; your service</h3><p class="mute" style="margin-top:0">${a ? esc(a.svc) + " · " + bfl(a.date) : ""}</p><div class="star-row">${btns}</div><p style="margin:-.2rem 0 .7rem;font-size:.86rem;font-weight:600;color:#b8861e">${STAR_LBL[RATE_ST.stars] || ""}</p><label for="rt_c">Share your experience during the service</label><textarea id="rt_c" rows="3" maxlength="500" placeholder="How was your experience with ${esc(tName)} and how did your nails turn out?" oninput="RATE_ST.comment=this.value">${esc(RATE_ST.comment)}</textarea>${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveRate()">Submit feedback</button>')}</div>`);
       }
       async function saveRate() {
         try {
           await FN.submitReview(RATE_ST.id, RATE_ST.stars, RATE_ST.comment);
           MY_REV[RATE_ST.id] = { rating: RATE_ST.stars, comment: RATE_ST.comment };
-          PUB_REV = await (FN.raw || FN).featuredReviews(12).catch(() => PUB_REV);
-          modal(); notice("Thank you for your review!"); render();
+          PUB_REV = await (FN.raw || FN).featuredReviews(100).catch(() => PUB_REV);
+          modal(); notice("Thank you for rating your experience!"); render();
         } catch (e) { notice((e && e.message) || "Could not save your review."); }
       }
       async function loadCustomerExtras() {
@@ -1387,7 +1410,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           DB.SV = c.SV; TE.splice(0, TE.length, ...c.TE);
           DB.hours = c.hours; DB.openDays = c.openDays; DB.off = c.off; DB.deposit = c.depositAmount; DB.test = c.testMode; DB.hold = c.holdMinutes || 15; DB.pay = c.pay || {}; if (c.contact) DB.contact = c.contact;
           tab = GR[0];
-          PUB_REV = await api.featuredReviews(12).catch(() => []);
+          PUB_REV = await api.featuredReviews(100).catch(() => []);
           if (P !== "reset" && (await api.currentUser())) { await startSession(); resolveWant(); }
         } catch (e) {
           console.error(e);
@@ -1801,7 +1824,7 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
           f = RSC.date ? free(RSC.date, a.dur, 0, RSC.tech) : [],
           grp = [["Morning", (x) => x < 720], ["Afternoon", (x) => x >= 720 && x < 1020], ["Evening", (x) => x >= 1020]];
         return W(`<h2>Reschedule appointment</h2><div class="card"><small>Current booking · ${esc(a.code)}</small><br><b>${esc(a.svc)}</b><br><small>${bfl(a.date)} at ${m2t(a.start)} · ${a.estD}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small></div>
-<label for="rs_t">Technician</label><select id="rs_t" onchange="RSC.tech=+this.value;RSC.slot=null;RSC.warn='';render()"><option value="0">Any available technician</option>${TE.map((t) => `<option value="${t.id}" ${RSC.tech === t.id ? "selected" : ""}>${esc(t.n)} · ${esc(t.sp)}</option>`).join("")}</select>
+<label for="rs_t">Technician</label><select id="rs_t" onchange="RSC.tech=+this.value;RSC.slot=null;RSC.warn='';render()"><option value="0">Any available technician</option>${TE.map((t) => { const tr = techRatingStats(t.id); return `<option value="${t.id}" ${RSC.tech === t.id ? "selected" : ""}>${esc(t.n)} · ${esc(t.sp)}${tr.cnt ? ` (★ ${tr.avg})` : ""}</option>`; }).join("")}</select>
 <h3 style="margin:1rem 0 .3rem">Pick a new date and time</h3><div class="row" style="margin-top:.6rem"><button class="btn sm w" ${RSC.ds ? "" : "disabled"} onclick="RSC.ds--;render()" aria-label="Previous week">‹</button><b>${bfl(fmt(days[0]))} to ${bfl(fmt(days[6]))}</b><button class="btn sm w" ${RSC.ds >= 7 ? "disabled" : ""} onclick="RSC.ds++;render()" aria-label="Next week">›</button></div><div class="dstrip">${days.map((d) => { const iso = fmt(d), di = dayInfo(iso, a.dur, RSC.tech); return `<button class="chip ${RSC.date === iso ? "on" : ""}" ${di.ok ? "" : "disabled"} ${di.why ? `title="${di.why}"` : ""} onclick="RSC.date='${iso}';RSC.slot=null;RSC.warn='';render()"><small>${DN[d.getDay()]}</small><br><b>${d.getDate()}</b>${di.tag ? `<small class="why">${di.tag}</small>` : ""}</button>`; }).join("")}</div>${dayNote(days, a.dur, RSC.tech)}${RSC.warn ? `<div class="msg">${esc(RSC.warn)}</div>` : ""}${RSC.date ? timeChips(RSC.date, a.dur, RSC.tech, RSC.slot, "RSC.warn='';RSC.slot=") : '<p class="mute">Pick a day to see the available times.</p>'}
 <p class="mute">The salon will review your request. Your current time stays booked until they approve it, and your payment and booking number stay the same.</p><p class="row" style="justify-content:flex-start;gap:.6rem"><button class="btn w" onclick="RSC=null;render()">Back</button><button class="btn" ${RSC.slot == null ? 'disabled style="opacity:.4"' : ""} onclick="askResched()">Request new time</button></p>`, 720);
       }

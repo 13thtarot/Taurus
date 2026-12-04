@@ -35,17 +35,24 @@ export const staffCreateBooking = (b) =>
     p_customer: b.customerId || null, p_idem: b.idem,
   }).then(must);
 
-/** Books an instant walk-in using the current arrival time (falls back to nearest slot if migration 0028 isn't applied yet). */
+/** Books an instant walk-in using the current arrival time (falls back cleanly if migration 0033/0028 isn't applied yet). */
 export async function staffCreateWalkin(b) {
-  const res = await sb.rpc("staff_create_walkin", {
+  let res = await sb.rpc("staff_create_walkin", {
     p_service_ids: b.serviceIds, p_tech: b.techId || 0,
     p_name: b.name, p_phone: b.phone || "", p_email: b.email || "",
-    p_notes: b.notes || "", p_idem: b.idem,
+    p_notes: b.notes || "", p_idem: b.idem, p_force: !!b.force,
   });
+  if (res.error && (res.error.code === "PGRST202" || /Could not find the function/i.test(res.error.message || ""))) {
+    res = await sb.rpc("staff_create_walkin", {
+      p_service_ids: b.serviceIds, p_tech: b.techId || 0,
+      p_name: b.name, p_phone: b.phone || "", p_email: b.email || "",
+      p_notes: b.notes || "", p_idem: b.idem,
+    });
+  }
   if (!res.error) return res.data;
   if (res.error.code === "PGRST202" || /Could not find the function/i.test(res.error.message || "")) {
     const slots = await slotsFor(b.date, b.durationMin || 30, b.techId || 0);
-    if (!slots.length) throw new Error("No open slot left today. Run migration 0028 for anytime walk-ins.");
+    if (!slots.length) throw new Error("No open slot left today. Run migration 0033 for anytime walk-ins.");
     const note = (b.notes ? b.notes + " · " : "") + "Walk-in arrived at " + b.arrivedAt;
     return staffCreateBooking({ ...b, startMin: slots[0], notes: note, customerId: null });
   }

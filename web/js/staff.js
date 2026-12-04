@@ -23,6 +23,7 @@ export const customerAppointments = async (customerId) =>
   must(await sb.from("appointments").select("*, appointment_items(name)").eq("customer_id", customerId).order("start_at", { ascending: false }));
 
 export const completeAppointment = (id) => sb.rpc("staff_complete_appointment", { p_appt: id }).then(must);
+export const reopenNoshow = (id) => sb.rpc("staff_reopen_noshow", { p_appt: id }).then(must);
 export const autoMarkNoshows = () => sb.rpc("auto_mark_noshows").then((r) => (r.error ? 0 : r.data || 0));
 export const sendDueReminders = () => sb.rpc("send_due_reminders").then((r) => (r.error ? 0 : r.data || 0));
 export const setStatus = (id, status) => sb.rpc("staff_set_status", { p_appt: id, p_status: status }).then(must);
@@ -43,6 +44,8 @@ export const newPaymentAttempt = () => (payKey = newKey());
 export const recordCounterPayment = (saleId, amount, method) =>
   sb.rpc("record_counter_payment", { p_sale: saleId, p_amount: amount, p_method: method, p_idem: (payKey ||= newKey()) })
     .then(must).finally(() => { /* key cleared by caller via newPaymentAttempt() after success */ });
+export const recordSaleCashTender = (saleId, tendered, change) =>
+  sb.rpc("record_sale_cash_tender", { p_sale: saleId, p_tendered: tendered || 0, p_change: change || 0 }).then(() => true).catch(() => false);
 
 export const voidOpenSale = (saleId, reason) => sb.rpc("void_open_sale", { p_sale: saleId, p_reason: reason }).then(must);
 

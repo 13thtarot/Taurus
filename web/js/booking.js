@@ -93,7 +93,7 @@ export function waitForConfirmation(appointmentId, onChange, timeoutMs = 120000)
 export async function submitReview(appointmentId, rating, comment = "") {
   return must(await sb.rpc("submit_review", { p_appt: appointmentId, p_rating: rating, p_comment: comment || "" }));
 }
-export async function featuredReviews(limit = 12) {
+export async function featuredReviews(limit = 100) {
   const { data, error } = await sb.from("reviews")
     .select("id, customer_name, technician_id, rating, comment, created_at")
     .eq("featured", true)

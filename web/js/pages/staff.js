@@ -23,7 +23,14 @@ stHint=a=>{
   return "";
 },
 payLbl=m=>({cash:"Cash",gcash:"GCash",gcash_counter:"GCash",maya:"Maya",maya_counter:"Maya"})[String(m||"").toLowerCase()]||String(m||"—"),
-ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",DISCOUNT_ID_REQUIRED:"Enter the Senior Citizen or PWD ID number.",INVALID_DISCOUNT:"Enter a valid discount amount or percentage.",REASON_REQUIRED:"Enter a short reason.",FORBIDDEN:"This account isn't allowed to do that."},
+srcTag=a=>{
+  const isW=(a&&a._walk)||a.is_walkin||a.book_method==="walkin"||a.book_method==="pos_walkin";
+  const isPh=!isW&&(a.book_method==="phone"||(+a.deposit_required===0&&a.created_by&&a.created_by!==a.customer_id));
+  const k=isW?"walkin":isPh?"phone":"online";
+  return `<span class="src-tag ${k}">${k==="walkin"?"Walk-in":k==="phone"?"Phone":"Online"}</span>`;
+},
+depPaidOf=a=>((a&&a.payments)||[]).filter(p=>p.status==="paid"&&p.kind==="deposit").reduce((t,p)=>t+ +p.amount,0),
+ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NO_TECH_AVAILABLE:"All on-duty technicians are currently busy.",SALON_CLOSED:"The salon is currently outside operating hours.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",LOYALTY_NOT_ELIGIBLE:"Only registered loyalty members on their 5th (5%) or 10th (10%) visit qualify for a Loyalty Card discount.",DISCOUNT_EXCEEDS_UNPAID_BALANCE:"That discount would drop the total below what the customer already paid online.",INVALID_DISCOUNT:"Only Loyalty Card (5% / 10%) discounts are supported.",REOPEN_SAME_DAY_ONLY:"No-shows can only be reopened on the same day.",NOT_NOSHOW:"This appointment is not marked as a no-show.",REASON_REQUIRED:"Enter a short reason.",FORBIDDEN:"This account isn't allowed to do that."},
 toast=m=>{const d=document.createElement("div");d.className="toast noprint";d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2800)},
 fail=e=>toast(ERR[String((e&&e.message)||"").trim()]||(e&&e.message)||"Something went wrong."),
 modal=h=>{document.body.classList.remove("rcp");$("#md").innerHTML=h?`<div class="mb" onclick="if(event.target===this)modal()"><div class="mc">${h}</div></div>`:""},
@@ -61,7 +68,7 @@ const NAV=[
   ["set","Staff Settings","Records"]
 ];
 let ST=null,P="dash",DAY=today(),unwatch=null,PG_NO={},SHOW_ARCH=false,
-DB={SV:[],TE:[],STN:[],hours:{o:540,c:1140,ls:720,le:780},appts:[],walk:[],sales:[],cust:[],q:""};
+DB={SV:[],TE:[],STN:[],hours:{o:600,c:1110,ls:720,le:780},openDays:[1,2,3,4,5,6],off:[],appts:[],walk:[],sales:[],cust:[],q:""};
 function paginate(list,key,per=10){
   const total=list.length,pages=Math.max(1,Math.ceil(total/per));
   let cur=PG_NO[key]||1;if(cur>pages)cur=pages;if(cur<1)cur=1;PG_NO[key]=cur;
@@ -83,7 +90,7 @@ async function loadDay(q){
   const [a,w,s]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(today())]);
   DB.appts=a;DB.walk=w;DB.sales=s;
 }
-async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=(c.raw.techs||[]).filter(t=>t.active!==false).map(t=>({id:t.id,n:t.name,sp:t.specialty||"",off:t.day_off}));DB.hours=c.hours||{o:540,c:1140,ls:720,le:780};DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
+async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=(c.raw.techs||[]).filter(t=>t.active!==false).map(t=>({id:t.id,n:t.name,sp:t.specialty||"",off:t.day_off}));DB.hours=c.hours||{o:600,c:1110,ls:720,le:780};DB.openDays=c.openDays||[1,2,3,4,5,6];DB.off=c.off||[];DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
 async function afterLogin(){
   const [p,roles]=await Promise.all([FN.myProfile(),FN.myRoles().catch(()=>[])]);
   ST={name:p.full_name||p.username||p.email,full_name:p.full_name||"",username:p.username||"",email:p.email||"",phone:p.phone||"",isOwner:roles.includes("owner")};
@@ -175,14 +182,15 @@ function dash(){
   </div>
   <div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">Working technicians today</h3><small class="mute">${working} of ${DB.TE.length} on duty</small></div><button class="btn w sm" onclick="AV.grid=true;go('appts')">Open schedule grid →</button></div><div class="tech-grid">${techCards||'<p class="mute">No technicians loaded.</p>'}</div></div>
   <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.6rem"><div><h3 style="margin:0">Appointed today (${liveList.length} active · ${a.length} total)</h3><small class="mute">${DAY===today()?"Today":DAY} · ${SHOW_ARCH?"showing all including expired/cancelled":"showing active bookings only"}</small></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="SHOW_ARCH=!SHOW_ARCH;PG_NO.dash_appts=1;render()">${SHOW_ARCH?"Hide expired/cancelled":"Show expired/cancelled ("+(a.length-liveList.length)+")"}</button><button class="btn w sm" onclick="AV.grid=false;go('appts')">View full schedule →</button></div></div>
-  ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items.map(x=>`<tr><td class="nowrap">${dtCell(x.start_at)}</td><td class="nowrap"><b>${esc(x.customer_name)}</b>${x.is_walkin?" <small>(walk-in)</small>":""}<br><small class="mute">Ref: ${esc(x.code)}${x.customer_phone?" · Tel: "+esc(x.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(x))}${(x.appointment_references||[]).length?' <small class="mute">· photo</small>':""}${x.notes?' <small class="mute">· note</small>':""}</td><td class="nowrap">${esc(who(x.technician_id))}</td><td class="nowrap">${pill(x.status)}<span class="st-hint">${stHint(x)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(x)}</div></td></tr>`).join("")}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${a.length&&!SHOW_ARCH?'No active appointments right now. Click <b>Show expired/cancelled</b> above to view past holds/cancellations.':'No appointments scheduled for today.'}</p>`}</div>`;
+  ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items.map(x=>`<tr><td class="nowrap">${dtCell(x.start_at)}</td><td class="nowrap"><b>${esc(x.customer_name)}</b>${srcTag(x)}<br><small class="mute">Ref: ${esc(x.code)}${x.customer_phone?" · Tel: "+esc(x.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(x))}${(x.appointment_references||[]).length?' <small class="mute">· photo</small>':""}${x.notes?' <small class="mute">· note</small>':""}</td><td class="nowrap">${esc(who(x.technician_id))}</td><td class="nowrap">${pill(x.status)}<span class="st-hint">${stHint(x)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(x)}</div></td></tr>`).join("")}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${a.length&&!SHOW_ARCH?'No active appointments right now. Click <b>Show expired/cancelled</b> above to view past holds/cancellations.':'No appointments scheduled for today.'}</p>`}</div>`;
 }
 function acts(a){
   const b=(l,s,tp)=> `<button class="btn sm" data-tip="${esc(tp)}" onclick="setSt('${a.id}','${s}')">${l}</button>`,
     det=`<button class="btn w sm" data-tip="View contact info, notes, nail reference photos, history, reschedule or cancel" onclick="apptInfo('${a.id}')">Details</button>`;
   if(a.status==="confirmed")return b("Check in","waiting","Mark customer as arrived and waiting at the salon")+det;
   if(a.status==="waiting")return b("Start","service","Move customer into the chair (In service)")+det;
-  if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed" data-tip="Bill is fully paid — ready to mark completed.">Paid</span><button class="btn sm" data-tip="Finish and close this appointment" onclick="askDone('${a.id}')">Complete</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w sm" data-tip="Edit services or discounts on this open invoice" onclick="invoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Record remaining counter payment (${php(s.balance_due)})" onclick="payM('${s.id}',${+s.balance_due})">Pay ${php(s.balance_due)}</button>`:`<button class="btn sm" data-tip="Generate invoice and apply any discounts" onclick="invoice('${a.id}')">Bill</button>`)+det}
+  if(a.status==="noshow"&&dOf(a.start_at)===today())return `<button class="btn w sm" data-tip="Customer arrived? Reopen from No-show and check them in (keeps paid deposit)" onclick="reopenNs('${a.id}')">Reopen</button>`+det;
+  if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed" data-tip="Bill is fully paid — ready to mark completed.">Paid</span><button class="btn sm" data-tip="Finish and close this appointment" onclick="askDone('${a.id}')">Complete</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w sm" data-tip="Edit services or discounts on this open invoice" onclick="invoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Record remaining counter payment (${php(s.balance_due)})" onclick="payM('${s.id}',${+s.balance_due})">Pay ${php(s.balance_due)}</button>`:`<button class="btn sm" data-tip="Generate invoice and take payment" onclick="invoice('${a.id}')">Bill</button>`)+det}
   return det;
 }
 function scheduleGrid(){
@@ -218,7 +226,7 @@ function appts(){
   const activeDay=DB.appts.filter(a=>!["cancelled","expired","noshow"].includes(a.status));
   const list=SHOW_ARCH?DB.appts:activeDay,pg=paginate(list,"appts",10);
   const rows=pg.items.map(a=>{const refs=(a.appointment_references||[]).length,note=a.notes&&a.notes.trim();
-    return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b>${a.is_walkin?" <small>(walk-in)</small>":""}<br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${refs||note?`<br><small class="mute">${refs?refs+" ref photo"+(refs>1?"s":""):""}${refs&&note?" · ":""}${note?"Has note":""}</small>`:""}</td>
+    return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${refs||note?`<br><small class="mute">${refs?refs+" ref photo"+(refs>1?"s":""):""}${refs&&note?" · ":""}${note?"Has note":""}</small>`:""}</td>
   <td class="nowrap">${live(a)?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:esc(who(a.technician_id))}</td>
   <td class="nowrap">${live(a)&&DB.STN.length?`<select onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,"—")}</select>`:"—"}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
   return `<div class="card"><div class="row" style="margin-bottom:.75rem"><div class="row" style="gap:.4rem"><b>Day</b><input type="date" style="width:auto" value="${DAY}" onchange="setDay(this.value)"><button class="btn w sm" onclick="setDay(today())">Today</button><button class="btn sm ${AV.grid?"w":""}" onclick="AV.grid=false;render()">List</button><button class="btn sm ${AV.grid?"":"w"}" onclick="AV.grid=true;render()">Schedule grid</button><button class="btn w sm" onclick="SHOW_ARCH=!SHOW_ARCH;PG_NO.appts=1;render()">${SHOW_ARCH?"Hide expired/cancelled":"Show expired/cancelled ("+(DB.appts.length-activeDay.length)+")"}</button><button class="btn w sm" onclick="openAll()">All appointments</button></div><button class="btn sm" onclick="pbOpen()">+ New booking</button></div>
@@ -239,8 +247,8 @@ function bill(){
   }));
   const combined=[...walkSales,...apptRows].sort((a,b)=>String(b.start_at).localeCompare(String(a.start_at)));
   const pg=paginate(combined,"bill",10),
-  row=x=>{const s=x.sale,a=x.appt;
-    return `<tr><td class="nowrap">${dtCell(x.start_at)}</td><td class="nowrap"><b>${esc(x.customer_name)}</b>${x._walk?' <small class="mute">(walk-in)</small>':""}<br><small class="mute">Ref: ${esc(x.code)}</small></td><td class="svc-col">${esc(x.svcs)}</td><td class="nowrap">${s?php(s.total):"—"}</td><td class="nowrap">${s?php(s.balance_due):"—"}</td><td class="nowrap">${s?pill(s.status==="paid"?"completed":s.status==="open"?"waiting":s.status):pill(a.status)}</td>
+  row=x=>{const s=x.sale,a=x.appt,dep=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0);
+    return `<tr><td class="nowrap">${dtCell(x.start_at)}</td><td class="nowrap"><b>${esc(x.customer_name)}</b>${srcTag(x._walk?{_walk:true}:a)}<br><small class="mute">Ref: ${esc(x.code)}</small></td><td class="svc-col">${esc(x.svcs)}</td><td class="nowrap">${s?php(s.total):"—"}${dep>0?`<br><small style="color:var(--deep)">−${php(dep)} down payment</small>`:""}</td><td class="nowrap"><b>${s?php(s.balance_due):"—"}</b></td><td class="nowrap">${s?pill(s.status==="paid"?"completed":s.status==="open"?"waiting":s.status):pill(a.status)}</td>
     <td><div class="row" style="justify-content:flex-end;gap:.35rem">${!x._walk&&live(a)&&(!s||s.status==="open")?`<button class="btn w sm" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn sm" onclick="payM('${s.id}',${+s.balance_due})">Take payment</button><button class="btn w sm" onclick="voidM('${s.id}')">Void</button>`:""}${s&&s.status==="paid"?`<button class="btn w sm" onclick="rcpt('${s.id}')">Receipt</button>`:""}</div></td></tr>`};
   return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.75rem"><span><b>${DAY===today()?"Today ("+DAY+")":DAY}</b> · <small class="mute">Appointments &amp; Counter POS sales</small></span><span class="row" style="gap:.4rem"><button class="btn w sm" onclick="openEod()">End-of-Day Closing</button><button class="btn sm" data-tip="Skip the schedule and create an instant bill & receipt at the counter" onclick="invoice(null)">+ Direct Counter Sale (POS)</button></span></div>
   ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items.map(row).join("")}</table></div>${pg.html}`:'<p class="mute" style="margin:0">Nothing to bill yet.</p>'}</div>`;
@@ -308,7 +316,28 @@ const PG={dash,appts,appr:()=>apprHTML(),pay:()=>pckHTML(),resched:()=>rsqHTML()
 /* ---------- handlers ---------- */
 const askDone=id=>{const a=DB.appts.find(x=>x.id===id);modal(`<h3>Mark as completed?</h3><p>${a?esc(a.customer_name)+" · "+esc(svcs(a)):""}</p><p class="mute">Do this once the customer's service is finished. The bill is already paid.</p>${MF(`<button class="btn w" onclick="modal()">Not yet</button><button class="btn" onclick="modal();act(()=>FN.completeAppointment('${id}'),'Appointment completed')">Mark as completed</button>`)}`)};
 const askSt=(id,s)=>{const a=DB.appts.find(x=>x.id===id),lbl=s==="noshow"?"Mark as no-show":"Cancel this booking";modal(`<h3>${lbl}?</h3><p>${a?esc(a.customer_name)+" · "+esc(a.code)+" · "+esc(svcs(a)):""}</p><p class="mute">${s==="noshow"?"The booking will be closed as a no-show and the slot freed.":"The booking will be cancelled and the time slot released."}</p>${MF(`<button class="btn w" onclick="apptInfo('${id}')">Back</button><button class="btn" onclick="modal();setSt('${id}','${s}')">${lbl}</button>`)}`)};
-const setSt=(id,s)=>act(()=>FN.setStatus(id,s),s==="service"?"Service started":"Updated"),
+function salonClosedReason(){
+  const t=today(),p=parts(Date.now()),nowM=+p.hour*60+ +p.minute,dow=new Date(t+"T00:00:00+08:00").getDay();
+  const h=DB.hours||{o:600,c:1110};
+  if((DB.off||[]).includes(t))return "Today is marked as a salon day off.";
+  if(!(DB.openDays||[1,2,3,4,5,6]).includes(dow))return "The salon is closed today.";
+  if(nowM<h.o||nowM>=h.c)return `Salon operating hours are ${srFmtMin(h.o)} – ${srFmtMin(h.c)}.`;
+  return "";
+}
+function setSt(id,s,force){
+  const a=DB.appts.find(x=>x.id===id);
+  if(a&&["waiting","service"].includes(s)&&dOf(a.start_at)>today()){
+    return toast("Cannot check in or start a future-date appointment before its scheduled day.");
+  }
+  if(s==="service"&&!force){
+    const why=salonClosedReason();
+    if(why){
+      return modal(`<h3>Outside salon hours</h3><p>${esc(why)}</p><p class="mute">Are you sure you want to start this service now (overtime or testing)?</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="modal();setSt('${id}','${s}',true)">Start anyway</button>`)}`);
+    }
+  }
+  act(()=>FN.setStatus(id,s),s==="service"?"Service started":"Updated");
+}
+const reopenNs=id=>act(()=>FN.reopenNoshow(id),"Reopened from No-show and checked in"),
 assign=(id,t,s)=>act(()=>FN.assign(id,t?+t:null,s?+s:null),"Updated"),
 act2=(fn,m)=>act(fn,m);
 async function setDay(d){if(!d)return;DAY=d;PG_NO.appts=1;PG_NO.bill=1;try{await loadDay()}catch(e){fail(e)}render()}
@@ -327,6 +356,18 @@ function lineRow(l,i){
   const priceCol=rng
     ?`<input type="number" min="${sv.p}" max="${sv.px}" placeholder="${sv.p}–${sv.px}" value="${esc(l.unit_price||sv.p)}" aria-label="Service price" oninput="LN[${i}].unit_price=this.value;invSumDraw()">`
     :`<div class="inv-price">${sv?php(sv.p):"—"}</div>`;
+  if(l.locked){
+    const svcLbl=sv?esc(sv.n):esc(l.name||"Booked service");
+    const techCol=l.technician_id
+      ?`<div class="mute" style="font-size:.84rem;padding:.45rem .6rem;background:var(--card);border:1px solid var(--line);border-radius:10px">${esc(who(+l.technician_id))}</div>`
+      :`<select aria-label="Technician" onchange="LN[${i}].technician_id=this.value">${opts(DB.TE,l.technician_id,"Technician…")}</select>`;
+    return `<div class="inv-line">
+      <div style="padding:.45rem .6rem;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:.86rem"><b>${svcLbl}</b> <small class="mute">· booked</small></div>
+      ${techCol}
+      ${priceCol}
+      <span style="text-align:center;color:var(--mute);font-size:.75rem" title="Booked service cannot be removed">Locked</span>
+    </div>`;
+  }
   return `<div class="inv-line">
     <select aria-label="Service" onchange="LN[${i}].service_id=this.value;LN[${i}].unit_price='';invDraw()">${invSvcOpts(l.service_id)}</select>
     <select aria-label="Technician" onchange="LN[${i}].technician_id=this.value">${opts(DB.TE,l.technician_id,"Technician…")}</select>
@@ -334,7 +375,7 @@ function lineRow(l,i){
     <button type="button" class="inv-rm" ${LN.length<=1?"disabled":""} onclick="LN.splice(${i},1);invDraw()" aria-label="Remove line" title="Remove service">${ic("x")}</button>
   </div>`;
 }
-let INV=null,DISC={type:"none",mode:"amount",value:"",id_no:"",reason:""};
+let INV=null,DISC={type:"none"};
 function invSumDraw(){
   const box=$("#invs");if(!box)return;
   const sub=LN.reduce((sum,l)=>{
@@ -343,18 +384,28 @@ function invSumDraw(){
     return sum+u;
   },0);
   let discAmt=0,discLbl="";
-  if(DISC.type==="loyalty5"){discAmt=sub*0.05;discLbl="Loyalty Card (5%)";}
-  else if(DISC.type==="loyalty10"){discAmt=sub*0.10;discLbl="Loyalty Card (10%)";}
-  else if(DISC.type==="senior"||DISC.type==="pwd"){discAmt=(sub/1.12)*0.20+(sub-sub/1.12);discLbl=(DISC.type==="senior"?"Senior Citizen":"PWD")+" (20% + VAT exempt)";}
-  else if((DISC.type==="promo"||DISC.type==="manual")&&+DISC.value>0){
-    discAmt=DISC.mode==="percent"?sub*(Math.min(100,+DISC.value)/100):Math.min(sub,+DISC.value);
-    discLbl=DISC.reason?DISC.reason:"Promo / Manual";
-  }
-  const est=Math.max(0,sub-discAmt);
+  if(DISC.type==="loyalty5"){discAmt=Math.round(sub*5)/100;discLbl="Loyalty Card (5% · 5th visit)";}
+  else if(DISC.type==="loyalty10"){discAmt=Math.round(sub*10)/100;discLbl="Loyalty Card (10% · 10th visit)";}
+  const est=Math.max(0,sub-discAmt),paidOnline=INV&&INV.dep?INV.dep:0,overDisc=discAmt>0&&est<paidOnline;
+  const dep=Math.min(paidOnline,est),due=Math.max(0,est-dep);
+  const isCash=!INV||INV.method==="cash";
+  const gWrap=$("#inv_gwrap");if(gWrap)gWrap.style.display=isCash?"block":"none";
+  const hasGiven=isCash&&INV&&INV.given!=="",given=hasGiven?Math.max(0,+INV.given||0):0,diff=given-due;
+  const chgHtml=!isCash
+    ?`<div class="inv-sum-row" style="color:var(--deep)"><span>Exact payment via ${payLbl(INV.method)}</span><b>${php(due)}</b></div>`
+    :hasGiven
+      ?(diff>=0
+        ?`<div class="inv-sum-row"><span>Money given by customer</span><span>${php(given)}</span></div><div class="inv-sum-row" style="color:var(--deep);font-weight:600"><span>Change (${php(given)} − ${php(due)})</span><b>${php(diff)}</b></div>`
+        :`<div class="msg" style="margin:.45rem 0 0">Money given (${php(given)}) is short by <b>${php(Math.abs(diff))}</b>.</div>`)
+      :"";
   box.innerHTML=`<div class="inv-sum">
     <div class="inv-sum-row"><span>Services subtotal</span><span>${php(sub)}</span></div>
     ${discAmt>0?`<div class="inv-sum-row"><span>Discount (${esc(discLbl)})</span><span style="color:var(--red)">−${php(discAmt)}</span></div>`:""}
-    <div class="inv-sum-row tot"><span>Estimated total</span><b>${php(est)}</b></div>
+    <div class="inv-sum-row"${paidOnline>0?' style="font-weight:600;color:var(--ink)"':""}><span>Service total</span><span>${php(est)}</span></div>
+    ${paidOnline>0?`<div class="inv-sum-row" style="color:var(--deep)"><span>Less: Down payment already paid</span><b>−${php(dep)}</b></div>`:""}
+    <div class="inv-sum-row tot"><span>${paidOnline>0?"Remaining balance to pay":"Total to pay"}</span><b>${php(due)}</b></div>
+    ${overDisc?`<div class="msg" style="margin:.45rem 0 0">Loyalty discount cannot reduce the total below the <b>${php(paidOnline)}</b> already paid online (no-refund policy).</div>`:""}
+    ${chgHtml}
   </div>`;
 }
 function invDraw(){
@@ -364,13 +415,9 @@ function invDraw(){
 function discDraw(){
   const w=$("#invd");if(!w)return;
   const t=DISC.type;
-  if(t==="senior"||t==="pwd"){
-    w.innerHTML=`<label for="d_id">${t==="senior"?"Senior Citizen":"PWD"} ID number</label><input id="d_id" maxlength="60" placeholder="Enter ID number" value="${esc(DISC.id_no||"")}" oninput="DISC.id_no=this.value"><small class="mute">Applies 20% statutory discount + VAT exemption (BIR standard).</small>`;
-  }else if(t==="loyalty5"||t==="loyalty10"){
+  if(t==="loyalty5"||t==="loyalty10"){
     const pct=t==="loyalty10"?10:5;
-    w.innerHTML=`<small class="mute" style="display:block;margin-top:.35rem">Applies <b>${pct}% Loyalty Card discount</b> (${pct===10?"10th":"5th"} visit) and records it directly on the sales receipt.</small>`;
-  }else if(t==="promo"||t==="manual"){
-    w.innerHTML=`<div class="inv-disc-row"><select aria-label="Discount mode" onchange="DISC.mode=this.value;discDraw()"><option value="amount" ${DISC.mode==="amount"?"selected":""}>₱ off</option><option value="percent" ${DISC.mode==="percent"?"selected":""}>% off</option></select><input id="d_val" type="number" min="1" step="0.01" placeholder="${DISC.mode==="percent"?"e.g. 10":"e.g. 100"}" value="${esc(DISC.value||"")}" oninput="DISC.value=this.value;invSumDraw()"><input id="d_why" maxlength="200" placeholder="Reason / promo name" value="${esc(DISC.reason||"")}" oninput="DISC.reason=this.value;invSumDraw()"></div>`;
+    w.innerHTML=`<small class="mute" style="display:block;margin-top:.35rem">Applies <b>${pct}% Loyalty Card discount</b> (${pct===10?"10th":"5th"} visit) and records it directly on the receipt.</small>`;
   }else w.innerHTML="";
   invSumDraw();
 }
@@ -380,47 +427,89 @@ function applyLoyalty(pct){
   discDraw();
 }
 function invoice(id){
-  const a=id&&DB.appts.find(x=>x.id===id),s=a&&sale(a);INV={id:id||null};
-  LN=a?(a.appointment_items||[]).map(i=>({service_id:i.service_id,technician_id:a.technician_id||"",unit_price:""})):[{service_id:"",technician_id:"",unit_price:""}];
-  const initType=s&&s.discount_type==="loyalty"?(/10%/.test(s.discount_reason||"")?"loyalty10":"loyalty5"):(s&&s.discount_type)||"none";
-  DISC=s&&s.discount_type&&s.discount_type!=="none"
-    ?{type:initType,mode:"amount",value:s.discount_amount||"",id_no:s.discount_id_no||"",reason:s.discount_reason||""}
-    :{type:"none",mode:"amount",value:"",id_no:"",reason:""};
+  const a=id&&DB.appts.find(x=>x.id===id),s=a&&sale(a);
+  const depPaid=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0);
+  INV={id:id||null,dep:depPaid,method:"cash",given:"",loyReward:0};
+  LN=a?(a.appointment_items||[]).map(i=>({service_id:i.service_id,name:i.name,technician_id:a.technician_id||"",unit_price:"",locked:true})):[{service_id:"",technician_id:"",unit_price:"",locked:false}];
+  const initType=s&&s.discount_type==="loyalty"?(/10%/.test(s.discount_reason||"")?"loyalty10":"loyalty5"):"none";
+  DISC={type:initType};
   modal(`<div class="inv-pos">
-    <div class="inv-head"><h3>${a?"Invoice · "+esc(a.customer_name):"Direct Counter Sale (POS)"}</h3><small class="mute">${a?"Review services, apply any eligible discount, and collect the remaining balance.":"Skip the schedule — record services, take payment, and print a Fairytale Nails receipt right away."}</small></div>
+    <div class="inv-head"><h3>${a?"Invoice · "+esc(a.customer_name):"Direct Counter Sale (POS)"}</h3><small class="mute">${a?"Review services, enter the customer's payment, and generate the receipt.":"Skip the schedule — record services, enter money given, and print a Fairytale Nails receipt right away."}</small></div>
     <div id="invloy"></div>
     ${a?"":'<label for="iw">Customer name</label><input id="iw" placeholder="e.g. Maria Santos">'}
     <div class="inv-sec">
-      <div class="inv-sec-h"><b>Services &amp; Technicians</b><button type="button" class="btn w sm" onclick="LN.push({service_id:\'\',technician_id:\'\',unit_price:\'\'});invDraw()">+ Add service</button></div>
+      <div class="inv-sec-h"><b>Services &amp; Technicians</b><button type="button" class="btn w sm" onclick="LN.push({service_id:\'\',technician_id:\'\',unit_price:\'\',locked:false});invDraw()">${a?"+ Add extra / add-on":"+ Add service"}</button></div>
       <div id="invl"></div>
     </div>
-    <label for="d_tp">Discount (optional)</label>
-    <select id="d_tp" onchange="DISC.type=this.value;discDraw()"><option value="none" ${DISC.type==="none"?"selected":""}>No discount</option><option value="loyalty5" ${DISC.type==="loyalty5"?"selected":""}>Loyalty Card — 5% off (5th visit)</option><option value="loyalty10" ${DISC.type==="loyalty10"?"selected":""}>Loyalty Card — 10% off (10th visit)</option><option value="senior" ${DISC.type==="senior"?"selected":""}>Senior Citizen (20% + VAT exempt)</option><option value="pwd" ${DISC.type==="pwd"?"selected":""}>PWD (20% + VAT exempt)</option><option value="promo" ${DISC.type==="promo"?"selected":""}>Promo / Manual discount</option></select>
-    <div id="invd"></div>
+    <label for="d_tp">Loyalty Card discount</label>
+    <select id="d_tp" onchange="DISC.type=this.value;discDraw()">
+      <option value="none" ${DISC.type==="none"?"selected":""}>No discount</option>
+      <option id="d_opt5" value="loyalty5" ${DISC.type==="loyalty5"?"selected":""} ${DISC.type==="loyalty5"?"":"disabled"}>Loyalty Card — 5% off (5th visit)</option>
+      <option id="d_opt10" value="loyalty10" ${DISC.type==="loyalty10"?"selected":""} ${DISC.type==="loyalty10"?"":"disabled"}>Loyalty Card — 10% off (10th visit)</option>
+    </select>
+    <div id="invd">${a&&a.customer_id?'<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>':'<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) apply to registered customer accounts.</small>'}</div>
+    <div class="pb-two" style="margin-top:.4rem">
+      <div><label for="inv_pm">Payment method</label><select id="inv_pm" onchange="INV.method=this.value;invSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option><option value="maya_counter">Maya (at counter)</option></select></div>
+      <div id="inv_gwrap"><label for="inv_given">Customer money given (₱)</label><input id="inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(INV.given)}" oninput="INV.given=this.value;invSumDraw()"></div>
+    </div>
     <div id="invs"></div>
-    ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveInv()">Save &amp; take payment</button>')}
+    ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a?'<button class="btn w" onclick="saveInv(false)">Save bill only</button>':""}<button class="btn" onclick="saveInv(true)">Pay &amp; Show Receipt</button>`)}
   </div>`);
   invDraw();discDraw();
   if(a&&a.customer_id&&FN.customerLoyaltyStatus){
     (FN.raw||FN).customerLoyaltyStatus(a.customer_id).then(loy=>{
-      const box=$("#invloy");if(!box||!loy)return;
+      const box=$("#invloy");if(!box||!loy||!INV)return;
+      INV.loyReward=loy.reward_percent||0;
+      const o5=$("#d_opt5"),o10=$("#d_opt10");
+      if(o5)o5.disabled=INV.loyReward!==5;
+      if(o10)o10.disabled=INV.loyReward!==10;
       if(loy.reward_percent){
         box.innerHTML=`<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Unlocked!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="applyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
       }else{
-        box.innerHTML=`<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits===1?"":"s"})</small>`;
+        box.innerHTML=`<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits===1?"":"s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
       }
     }).catch(()=>{});
   }
 }
-async function saveInv(){
+async function saveInv(payNow=true){
   const lines=LN.filter(l=>l.service_id).map(l=>({service_id:+l.service_id,technician_id:l.technician_id?+l.technician_id:null,...(l.unit_price?{unit_price:+l.unit_price}:{})}));
   if(!lines.length)return toast(ERR.NO_LINES);
   if(lines.some(l=>!l.technician_id))return toast(ERR.TECHNICIAN_REQUIRED);
+  const isDirectPos=!INV.id;
+  const m=INV.method||"cash",hasGiven=m==="cash"&&INV.given!=="",givenVal=hasGiven?+INV.given:0;
   const disc=DISC.type==="none"?null
     :DISC.type==="loyalty5"?{type:"loyalty",value:5,reason:"Loyalty Card (5th visit - 5%)"}
-    :DISC.type==="loyalty10"?{type:"loyalty",value:10,reason:"Loyalty Card (10th visit - 10%)"}
-    :{type:DISC.type,mode:DISC.mode,value:DISC.value?+DISC.value:0,id_no:(DISC.id_no||"").trim(),reason:(DISC.reason||"").trim()};
-  try{const r=await FN.createInvoice(INV.id,INV.id?null:($("#iw")||{}).value,lines,disc);modal();await refresh();if(r&&r.status==="open"&&+r.balance_due>0){toast("Bill saved. Now collect the balance.");payM(r.id,+r.balance_due)}else toast(r&&r.status==="paid"?"Bill saved and already fully paid. You can mark it completed.":"Bill saved")}catch(e){fail(e)}
+    :DISC.type==="loyalty10"?{type:"loyalty",value:10,reason:"Loyalty Card (10th visit - 10%)"}:null;
+  try{
+    const r=await FN.createInvoice(INV.id,INV.id?null:($("#iw")||{}).value,lines,disc);
+    if(payNow&&r&&r.status==="open"&&+r.balance_due>0){
+      const due=+r.balance_due;
+      if(hasGiven&&givenVal<due){
+        await refresh();
+        toast("Bill saved, but cash given is less than "+php(due)+". Enter full payment below.");
+        return payM(r.id,due);
+      }
+      FN.newPaymentAttempt();
+      await FN.recordCounterPayment(r.id,due,m);
+      FN.newPaymentAttempt();
+      const tend=m==="cash"?(hasGiven?givenVal:due):0,chg=m==="cash"?Math.max(0,tend-due):0;
+      if(m==="cash"&&FN.recordSaleCashTender)await (FN.raw||FN).recordSaleCashTender(r.id,tend,chg);
+      if(isDirectPos&&r.appointment_id)await (FN.raw||FN).completeAppointment(r.appointment_id).catch(()=>{});
+      await refresh();
+      toast(chg>0?`Paid · Change: ${php(chg)}`:"Payment recorded");
+      return await rcpt(r.id,{method:m,paid:due,tendered:tend,change:chg});
+    }
+    if(isDirectPos&&r&&r.status==="paid"&&r.appointment_id){
+      await (FN.raw||FN).completeAppointment(r.appointment_id).catch(()=>{});
+    }
+    await refresh();
+    if(r&&r.status==="paid"){
+      toast("Bill fully paid.");
+      return await rcpt(r.id);
+    }
+    modal();
+    toast("Bill saved");
+  }catch(e){fail(e)}
 }
 function payCalc(){
   const m=$("#pm")&&$("#pm").value,w=$("#pt_wrap"),chg=$("#p_chg");
@@ -450,11 +539,12 @@ async function savePay(sid){
   if(!(amt>0))return toast("Enter an amount.");
   if(m==="cash"&&$("#pt")&&$("#pt").value!==""&&tend<amt)return toast("Cash tendered is less than the amount to apply.");
   try{
-    const chg=m==="cash"&&tend>amt?tend-amt:0;
+    const cashIn=m==="cash"?(tend||amt):0,chg=m==="cash"&&cashIn>amt?cashIn-amt:0;
     await FN.recordCounterPayment(sid,amt,m);FN.newPaymentAttempt();
+    if(m==="cash"&&FN.recordSaleCashTender)await (FN.raw||FN).recordSaleCashTender(sid,cashIn,chg);
     toast(chg>0?`Payment recorded · Change: ${php(chg)}`:"Payment recorded");
     await refresh();
-    await rcpt(sid,{method:m,paid:amt,tendered:m==="cash"?(tend||amt):0,change:chg});
+    await rcpt(sid,{method:m,paid:amt,tendered:cashIn,change:chg});
   }catch(e){fail(e)}
 }
 const voidM=sid=>modal(`<h3>Void this invoice?</h3><p class="mute">Only unpaid invoices can be voided.</p><label>Reason</label><input id="vr" placeholder="Reason">${MF(`<button class="btn w" onclick="modal()">Keep</button><button class="btn" onclick="doVoid('${sid}')">Void invoice</button>`)}`);
@@ -478,7 +568,7 @@ async function apptInfo(id){
   ${a.notes&&a.notes.trim()?`<div class="card" style="margin:.8rem 0;background:var(--bg)"><small class="mute">Customer notes</small><p style="margin:.25rem 0 0">${esc(a.notes)}</p></div>`:""}
   ${photos?`<h4 style="margin:.9rem 0 .2rem">Nail design reference</h4>${photos}<small class="mute">Tap the photo to open full size.</small>`:""}
   ${hist.length?`<h4 style="margin:.9rem 0 .3rem">History</h4>${hist.map(h=>`<div style="border-top:1px solid var(--line);padding:.35rem 0"><small class="mute">${when(h.created_at)}${h.actor?" · "+esc(h.actor):""}</small><br>${esc(h.action)}</div>`).join("")}`:""}
-  ${MF(`${canMove?`<button class="btn w" onclick="staffReschedM('${a.id}')">Reschedule</button>`:""}${a.status==="confirmed"?`<button class="btn w" onclick="askSt('${a.id}','noshow')">No-show</button>`:""}${canMove?`<button class="btn w" onclick="askSt('${a.id}','cancelled')">Cancel booking</button>`:""}<button class="btn" onclick="modal()">Close</button>`)}`);
+  ${MF(`${canMove?`<button class="btn w" onclick="staffReschedM('${a.id}')">Reschedule</button>`:""}${a.status==="noshow"&&dOf(a.start_at)===today()?`<button class="btn w" onclick="modal();reopenNs('${a.id}')">Reopen &amp; Check in</button>`:""}${a.status==="confirmed"?`<button class="btn w" onclick="askSt('${a.id}','noshow')">No-show</button>`:""}${canMove?`<button class="btn w" onclick="askSt('${a.id}','cancelled')">Cancel booking</button>`:""}<button class="btn" onclick="modal()">Close</button>`)}`);
 }
 
 /* ---------- staff-initiated reschedule (keeps paid deposit intact) ---------- */
@@ -518,7 +608,7 @@ async function srSave(){
 }
 async function rcpt(sid,payInfo){
   try{
-    const s=await FN.receipt(sid),disc=+s.discount_amount>0,vatEx=["senior","pwd"].includes(s.discount_type);
+    const s=await FN.receipt(sid),disc=+s.discount_amount>0;
     const items=s.sale_items||[],blankCount=Math.max(0,5-items.length);
     const custName=s.customer_name||(s.appointments&&s.appointments.customer_name)||"Walk-in Guest";
     const refNo=s.receipt_no||(s.appointments&&s.appointments.code)||"Walk-in";
@@ -530,6 +620,9 @@ async function rcpt(sid,payInfo){
     const tulips='<svg class="rcp-tulips" width="46" height="44" viewBox="0 0 48 46" fill="none" aria-hidden="true"><path d="M14 42V22" stroke="#85a170" stroke-width="2" stroke-linecap="round"/><path d="M14 35C9 33 7 29 7 26C10 27 13 30 14 35Z" fill="#99b484"/><path d="M14 37C19 35 21 31 21 28C18 29 15 32 14 37Z" fill="#85a170"/><path d="M9 13C9 20 11 23 14 23C17 23 19 20 19 13L16.5 16.5L14 11L11.5 16.5L9 13Z" fill="#ead089"/><path d="M33 42V25" stroke="#85a170" stroke-width="2" stroke-linecap="round"/><path d="M33 36C29 34 27 31 27 28C30 29 32 32 33 36Z" fill="#99b484"/><path d="M33 38C37 36 39 33 39 30C36 31 34 34 33 38Z" fill="#85a170"/><path d="M28.5 17C28.5 23 30.5 26 33 26C35.5 26 37.5 23 37.5 17L35.2 20L33 15L30.8 20L28.5 17Z" fill="#e9b9b9"/></svg>';
     const rowsHtml=items.map(l=>`<tr><td>${esc(l.name)}</td><td>${l.quantity||1}</td><td>${php(l.unit_price)}</td><td>${php((+l.unit_price||0)*(l.quantity||1))}</td></tr>`).join("")
       +Array.from({length:blankCount}).map(()=>'<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>').join("");
+    const cashTend=payInfo&&payInfo.tendered>0?+payInfo.tendered:(+s.cash_tendered||0);
+    const cashChg=payInfo&&payInfo.tendered>0?(+payInfo.change||0):(+s.change_given||0);
+    const counterPaid=payInfo&&payInfo.paid>0?+payInfo.paid:Math.max(0,paidTot-(+s.deposit_applied||0));
     modal(`<div class="rcp-sheet">
       <div class="rcp-top">
         <div class="rcp-meta">
@@ -550,11 +643,12 @@ async function rcpt(sid,payInfo){
         ${tulips}
         <div class="rcp-totals">
           <div class="rcp-trow"><span>Sub Total</span><span>${php(s.subtotal)}</span></div>
-          ${disc?`<div class="rcp-trow"><span>Discount (${esc(s.discount_reason||s.discount_type)}${s.discount_id_no?" · ID "+esc(s.discount_id_no):""})</span><span style="color:var(--red)">−${php(s.discount_amount)}</span></div>`:""}
-          ${vatEx?`<div class="rcp-trow"><small>VAT-exempt (${s.discount_type==="senior"?"Senior Citizen":"PWD"})</small><span>₱0</span></div>`:+s.tax_amount>0?`<div class="rcp-trow"><small>VAT included (${Math.round(+s.tax_rate*100)}%)</small><span>${php(s.tax_amount)}</span></div>`:""}
+          ${disc?`<div class="rcp-trow"><span>Discount (${esc(s.discount_reason||s.discount_type)})</span><span style="color:var(--red)">−${php(s.discount_amount)}</span></div>`:""}
+          ${+s.tax_amount>0?`<div class="rcp-trow"><small>VAT included (${Math.round(+s.tax_rate*100)}%)</small><span>${php(s.tax_amount)}</span></div>`:""}
           <div class="rcp-trow sub"><span>Total</span><span>${php(s.total)}</span></div>
-          <div class="rcp-trow pay"><span>Payment (${esc(methods)})</span><b>${php(paidTot)}</b></div>
-          ${payInfo&&payInfo.tendered>0?`<div class="rcp-trow"><span>Cash Tendered</span><span>${php(payInfo.tendered)}</span></div><div class="rcp-trow"><span>Change</span><b>${php(payInfo.change||0)}</b></div>`:""}
+          ${+s.deposit_applied>0?`<div class="rcp-trow" style="color:var(--deep)"><span>Less: Down payment paid</span><b>−${php(s.deposit_applied)}</b></div>`:""}
+          <div class="rcp-trow pay"><span>Total Paid (${esc(methods)})</span><b>${php(paidTot)}</b></div>
+          ${cashTend>0?`<div class="rcp-trow"><span>Cash Given</span><span>${php(cashTend)}</span></div><div class="rcp-trow" style="color:var(--deep);font-weight:600"><span>Change (${php(cashTend)} − ${php(counterPaid)})</span><b>${php(cashChg)}</b></div>`:""}
           ${+s.balance_due>0?`<div class="rcp-trow"><span style="color:var(--red)">Remaining Balance</span><b style="color:var(--red)">${php(s.balance_due)}</b></div>`:""}
         </div>
       </div>

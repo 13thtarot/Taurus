@@ -48,6 +48,7 @@ export const renameProfile = (id, fullName) => sb.from("profiles").update({ full
 
 // ---- data for the owner views
 export const completeAppointment = (id) => sb.rpc("staff_complete_appointment", { p_appt: id }).then(must);
+export const reopenNoshow = (id) => sb.rpc("staff_reopen_noshow", { p_appt: id }).then(must);
 export const autoMarkNoshows = () => sb.rpc("auto_mark_noshows").then((r) => (r.error ? 0 : r.data || 0));
 export const sendDueReminders = () => sb.rpc("send_due_reminders").then((r) => (r.error ? 0 : r.data || 0));
 export const setStatus = (id, status) => sb.rpc("staff_set_status", { p_appt: id, p_status: status }).then(must);

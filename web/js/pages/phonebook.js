@@ -37,11 +37,21 @@ function pbMinOf(iso) {
     .formatToParts(new Date(iso)).forEach(function (x) { p[x.type] = x.value; });
   return (+p.hour || 0) * 60 + (+p.minute || 0);
 }
+function pbSalonClosed() {
+  var h = (typeof DB !== "undefined" && DB.hours) || { o: 600, c: 1110 };
+  var days = (typeof DB !== "undefined" && DB.openDays) || [1, 2, 3, 4, 5, 6];
+  var offs = (typeof DB !== "undefined" && DB.off) || [];
+  var t = pbToday(), nowM = pbNowMin(), dow = new Date(t + "T00:00:00+08:00").getDay();
+  if (offs.indexOf(t) >= 0) return "Today is marked as a salon day off.";
+  if (days.indexOf(dow) < 0) return "The salon is closed today.";
+  if (nowM < h.o || nowM >= h.c) return "Salon is currently outside operating hours (" + pbTime(h.o) + " – " + pbTime(h.c) + ").";
+  return "";
+}
 function pbOpen() {
   var cats = [];
   pbServices().forEach(function (s) { if (cats.indexOf(s.g) < 0) cats.push(s.g); });
   PB = { ctype: "walkin", q: "", found: null, cust: null, name: "", phone: "", email: "", notes: "", sel: [], cat: cats[0] || "", tech: 0,
-    date: pbToday(), slot: null, slots: null, slotsKey: "", dayBusy: null, dayKey: "", err: "", busy: false, review: false, idem: pbKey() };
+    date: pbToday(), slot: null, slots: null, slotsKey: "", dayBusy: null, dayKey: "", err: "", busy: false, review: false, force: false, idem: pbKey() };
   pbDraw();
 }
 
@@ -222,6 +232,7 @@ function pbCheck() {
 }
 function pbReviewDraw() {
   var isWalkin = PB.ctype === "walkin", sel = pbSel(), t = pbTechs().find(function (x) { return x.id === PB.tech; });
+  var closedWhy = isWalkin ? pbSalonClosed() : "";
   modal('<h3>' + (isWalkin ? "Check in walk-in?" : "Book this appointment?") + '</h3><dl class="sumlist">' +
     "<dt>Customer</dt><dd>" + esc(PB.name) + "<br><small>" + esc(PB.phone) + (PB.email ? " · " + esc(PB.email) : "") + (PB.cust ? " · linked to their account" : " · walk-in") + "</small></dd>" +
     "<dt>Services</dt><dd>" + sel.map(function (s) { return esc(s.n); }).join(", ") + "</dd>" +
@@ -230,18 +241,19 @@ function pbReviewDraw() {
       : "<dt>When</dt><dd><b>" + pbDay(PB.date) + " at " + pbTime(PB.slot) + "</b> to " + pbTime(PB.slot + pbMins()) + "</dd>") +
     "<dt>Technician</dt><dd>" + (t ? esc(t.n) : "Any available technician") + "</dd>" +
     (PB.notes ? "<dt>Note</dt><dd>" + esc(PB.notes) + "</dd>" : "") + "</dl>" +
+    (closedWhy ? '<div class="msg" style="margin:.6rem 0"><b>Outside salon hours:</b> ' + esc(closedWhy) + ' Confirm only if serving overtime or testing.</div>' : "") +
     '<p class="mute">' + (isWalkin ? "Recorded as an in-person walk-in and paid at the salon." : "The booking is confirmed now and paid at the salon." + (PB.cust ? " The customer sees it in My Appointments." : "")) + "</p>" +
     (PB.err ? '<div class="msg">' + esc(PB.err) + "</div>" : "") +
-    MF('<button class="btn w" onclick="PB.review=false;pbDraw()">Back</button><button class="btn" ' + (PB.busy ? "disabled" : "") + ' onclick="pbSave()">' + (PB.busy ? "Saving…" : isWalkin ? "Confirm walk-in" : "Book appointment") + "</button>"));
+    MF('<button class="btn w" onclick="PB.review=false;pbDraw()">Back</button><button class="btn" ' + (PB.busy ? "disabled" : "") + ' onclick="pbSave(' + (closedWhy ? "true" : "false") + ')">' + (PB.busy ? "Saving…" : closedWhy ? "Confirm walk-in anyway" : isWalkin ? "Confirm walk-in" : "Book appointment") + "</button>"));
 }
-async function pbSave() {
+async function pbSave(forceHours) {
   if (!PB || PB.busy) return;
   var isWalkin = PB.ctype === "walkin";
   PB.busy = true; PB.err = ""; pbDraw();
   try {
     var r = isWalkin && FN.staffCreateWalkin
       ? await FN.staffCreateWalkin({ serviceIds: PB.sel.slice(), date: PB.date, durationMin: pbMins(), techId: PB.tech,
-          name: PB.name, phone: PB.phone, email: PB.email, notes: PB.notes, arrivedAt: PB.arrivedAt || pbTime(pbNowMin()), idem: PB.idem })
+          name: PB.name, phone: PB.phone, email: PB.email, notes: PB.notes, arrivedAt: PB.arrivedAt || pbTime(pbNowMin()), force: !!forceHours, idem: PB.idem })
       : await FN.staffCreateBooking({ serviceIds: PB.sel.slice(), date: PB.date, startMin: PB.slot, techId: PB.tech,
           name: PB.name, phone: PB.phone, email: PB.email, notes: PB.notes, customerId: PB.cust ? PB.cust.id : null, idem: PB.idem });
     var a = (r && r.appointment) || {}, when = isWalkin ? "Walk-in · arrived at " + (PB.arrivedAt || pbTime(pbNowMin())) : pbDay(PB.date) + " at " + pbTime(PB.slot), who = PB.name, day = PB.date;
@@ -253,6 +265,8 @@ async function pbSave() {
     var m = String((e && e.message) || "");
     PB.busy = false;
     if (/SLOT_UNAVAILABLE|just taken/i.test(m)) { PB.review = false; PB.slot = null; PB.slotsKey = ""; PB.err = "That time was just taken. Pick another time."; }
+    else if (/NO_TECH_AVAILABLE/i.test(m)) { PB.review = false; PB.err = "All on-duty technicians are currently busy. Try scheduling a later time slot instead."; }
+    else if (/SALON_CLOSED/i.test(m)) { PB.err = "The salon is currently outside operating hours."; }
     else PB.err = m || "Something went wrong. Please try again.";
     pbDraw();
   }
