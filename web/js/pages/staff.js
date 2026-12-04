@@ -54,7 +54,10 @@ live=a=>["confirmed","waiting","service"].includes(a.status),
 api=q=>q?FN.raw||FN:FN;
 
 async function loadDay(q){
-  await (FN.raw||FN).autoMarkNoshows().catch(()=>0);
+  await Promise.all([
+    (FN.raw||FN).autoMarkNoshows().catch(()=>0),
+    (FN.raw||FN).sendDueReminders().catch(()=>0),
+  ]);
   const [a,w,s]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(today())]);
   DB.appts=a;DB.walk=w;DB.sales=s;
 }

@@ -1,0 +1,139 @@
+// Automated smoke & integrity test suite for Taurus (zero dependencies).
+// Run: node scripts/verify.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+
+const ROOT = process.cwd();
+const WEB = path.join(ROOT, "web");
+let passed = 0;
+let failed = 0;
+
+function check(name, cond, detail = "") {
+  if (cond) {
+    passed++;
+    console.log(`  PASS  ${name}`);
+  } else {
+    failed++;
+    console.error(`  FAIL  ${name}${detail ? " — " + detail : ""}`);
+  }
+}
+
+function walk(dir, ext) {
+  const out = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) out.push(...walk(p, ext));
+    else if (!ext || p.endsWith(ext)) out.push(p);
+  }
+  return out;
+}
+
+console.log("\n1. JavaScript syntax checks");
+const jsFiles = walk(path.join(WEB, "js"), ".js");
+for (const f of jsFiles) {
+  const rel = path.relative(ROOT, f);
+  try {
+    execFileSync(process.execPath, ["--check", f], { stdio: "pipe" });
+    check(`Syntax OK: ${rel}`, true);
+  } catch (e) {
+    check(`Syntax OK: ${rel}`, false, String(e.stderr || e.message).trim());
+  }
+}
+
+console.log("\n2. Config, security headers & cleanup checks");
+check("Duplicate web/vercel.json removed", !fs.existsSync(path.join(WEB, "vercel.json")));
+check("Unused redesign-preview removed", !fs.existsSync(path.join(ROOT, "redesign-preview")));
+check("Legacy web/js/payments.js removed", !fs.existsSync(path.join(WEB, "js", "payments.js")));
+
+const vcfg = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
+check("vercel.json outputDirectory is 'web'", vcfg.outputDirectory === "web");
+const cspHeader = (vcfg.headers || [])
+  .flatMap((h) => h.headers || [])
+  .find((h) => h.key.toLowerCase() === "content-security-policy");
+check("Content-Security-Policy header configured", !!cspHeader && cspHeader.value.includes("supabase.co") && cspHeader.value.includes("cdn.jsdelivr.net") && cspHeader.value.includes("maps.google.com"));
+check("Clean path redirects configured (/services, /about, /privacy, /terms)",
+  ["/services", "/about", "/privacy", "/terms"].every((s) => (vcfg.redirects || []).some((r) => r.source === s)));
+
+console.log("\n3. Regression guards (no PayMongo, no 'refunded' UI labels)");
+let paymongoHits = [];
+let refundHits = [];
+for (const f of [...jsFiles, ...walk(WEB, ".html")]) {
+  const txt = fs.readFileSync(f, "utf8");
+  if (/paymongo|payments\.js|create-checkout|payDeposit|payBalanceOnline|startCheckout/i.test(txt)) {
+    paymongoHits.push(path.relative(ROOT, f));
+  }
+  if (f.endsWith(".js") && /refunded/i.test(txt)) {
+    refundHits.push(path.relative(ROOT, f));
+  }
+}
+check("Zero PayMongo references in web/", paymongoHits.length === 0, paymongoHits.join(", "));
+check("Zero 'refunded' UI labels in web/js/", refundHits.length === 0, refundHits.join(", "));
+
+console.log("\n4. SQL migrations check");
+const migs = fs.readdirSync(path.join(ROOT, "supabase", "migrations")).sort();
+for (const m of [
+  "20260101000026_priority1_salon_flow.sql",
+  "20260101000027_priority2_pos_eod.sql",
+  "20260101000028_walkin_now_booking.sql",
+  "20260101000029_auto_noshow.sql",
+  "20260101000030_facebook_studio_info.sql",
+  "20260101000031_reviews_loyalty_payouts.sql",
+  "20260101000032_appointment_reminders.sql",
+]) {
+  check(`Migration present: ${m}`, migs.includes(m));
+}
+
+console.log("\n5. Routing, HTML metadata & asset integrity checks");
+const REWRITES = Object.fromEntries((vcfg.rewrites || []).map((r) => [r.source, r.destination + ".html"]));
+const REDIRECTS = Object.fromEntries((vcfg.redirects || []).map((r) => [r.source, r.destination]));
+
+// Verify clean-path redirects
+for (const p of ["/services", "/about", "/gallery", "/book", "/privacy", "/terms"]) {
+  check(`Redirect ${p} -> /#${p}`, REDIRECTS[p] === `/#${p}`);
+}
+
+// Verify robots.txt and 404.html
+const robPath = path.join(WEB, "robots.txt");
+const robTxt = fs.existsSync(robPath) ? fs.readFileSync(robPath, "utf8") : "";
+check("/robots.txt exists and disallows /staff & /owner", robTxt.includes("Disallow: /staff") && robTxt.includes("Disallow: /owner"));
+
+const nfPath = path.join(WEB, "404.html");
+const nfTxt = fs.existsSync(nfPath) ? fs.readFileSync(nfPath, "utf8") : "";
+check("Branded /404.html exists", nfTxt.includes("Page not found") && nfTxt.includes("Fairytale Nails"));
+
+// Verify each portal HTML and every local src/href asset resolves to a real file
+const portals = [
+  { path: "/", must: ['property="og:title"', 'property="og:image"', 'rel="icon"'] },
+  { path: "/staff", must: ['name="robots" content="noindex, nofollow"', 'rel="icon"', 'name="theme-color"'] },
+  { path: "/owner", must: ['name="robots" content="noindex, nofollow"', 'rel="icon"', 'name="theme-color"'] },
+];
+
+for (const portal of portals) {
+  const relFile = REWRITES[portal.path];
+  const fullHtml = relFile ? path.resolve(WEB, "." + relFile) : "";
+  const exists = !!fullHtml && fs.existsSync(fullHtml);
+  check(`Portal ${portal.path} maps to ${relFile}`, exists);
+  if (!exists) continue;
+  const html = fs.readFileSync(fullHtml, "utf8");
+  for (const needle of portal.must) {
+    check(`Portal ${portal.path} contains ${needle}`, html.includes(needle));
+  }
+  const refs = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1].replace(/^\./, ""));
+  for (const ref of refs) {
+    const assetFull = path.resolve(WEB, "." + ref);
+    check(`Asset exists (${portal.path}): ${ref}`, assetFull.startsWith(WEB) && fs.existsSync(assetFull));
+  }
+}
+
+// Verify every photo in customer.js SVPOOL exists on disk
+const custJs = fs.readFileSync(path.join(WEB, "js", "pages", "customer.js"), "utf8");
+const poolMatch = custJs.match(/const SVPOOL = \[([^\]]+)\]/);
+const keys = poolMatch ? [...poolMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
+check("SVPOOL photo keys parsed (19 photos)", keys.length === 19, `found ${keys.length}`);
+for (const k of keys) {
+  check(`Service photo exists: /img/${k}.webp`, fs.existsSync(path.join(WEB, "img", `${k}.webp`)));
+}
+
+console.log(`\nResult: ${passed} passed, ${failed} failed.\n`);
+process.exit(failed ? 1 : 0);

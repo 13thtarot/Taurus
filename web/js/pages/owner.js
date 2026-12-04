@@ -1168,7 +1168,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       async function loadAppts(quiet) {
         const api = quiet ? FN.raw || FN : FN;
-        await (FN.raw || FN).autoMarkNoshows().catch(() => 0);
+        await Promise.all([
+          (FN.raw || FN).autoMarkNoshows().catch(() => 0),
+          (FN.raw || FN).sendDueReminders().catch(() => 0),
+        ]);
         const from = dAgo(365), to = fmt(new Date(Date.now() + 90 * 864e5));
         const [rows, walks, closings, reviews, payouts] = await Promise.all([
           api.ownerAppointments(from, to),
