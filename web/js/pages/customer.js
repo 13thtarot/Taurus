@@ -74,26 +74,25 @@
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120">${art}</svg>`;
         return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
       };
-      // Real studio photos (web/img/sv/<key>.jpg, square crops) for services they truly show.
-      // Foot, spa, removal and plain cleaning services keep their drawn illustration: there is no honest photo for them.
-      // Each photo is used for ONE service only (no repeats); every other service keeps its drawing.
+      // Real studio nail photos in web/img/<key>.webp mapped to matching services (owner-uploaded image_url still wins).
       const SVPH = [
-        [/^kids manicure$/i, "hearts"], [/^gel french manicure$/i, "french"], [/^gel manicure$/i, "blue"],
-        [/cat-eye/i, "mauve"], [/^soft ?gel extensions$/i, "emerald"], [/^biab builder/i, "milky"],
-        [/^self-care day$/i, "seashell"], [/^full glam$/i, "berry"], [/^glitter accent$/i, "goldflake"],
-        [/^hand-painted design$/i, "candy"], [/^complex$/i, "wine"], [/^super$/i, "holiday"],
-        [/^custom \/ character design$/i, "fruit"], [/^3d florals$/i, "florals"], [/^charms/i, "lace"],
-        [/^3d embossed/i, "dark"], [/^sticker/i, "star"], [/^chrome \/ mirror/i, "cobalt"], [/^ombre/i, "ombre"],
+        [/kids/i, "hearts"], [/french/i, "french"], [/cat-eye|velvet/i, "mauve"],
+        [/soft ?gel|extension|polygel/i, "emerald"], [/biab|builder|milky/i, "milky"],
+        [/self-care|spa|paraffin/i, "seashell"], [/full glam|package|combo/i, "berry"],
+        [/glitter|gold|flake/i, "goldflake"], [/hand-painted|painted/i, "candy"],
+        [/complex|burgundy|wine/i, "wine"], [/super|holiday|christmas/i, "holiday"],
+        [/character|custom|anime|cartoon/i, "fruit"], [/3d floral|floral|flower/i, "florals"],
+        [/charm|pearl|lace|ribbon/i, "lace"], [/3d|emboss|sculpt/i, "dark"],
+        [/sticker|decal|star/i, "star"], [/chrome|mirror|aurora/i, "cobalt"],
+        [/ombre|gradient|aura/i, "ombre"], [/gel/i, "blue"],
+        [/pedi/i, "seashell"], [/mani|classic|regular|basic/i, "milky"],
       ];
-      let SVUSE = null; // photo key -> the one service id that shows it (first match in menu order)
-      const svPhoto = (s, big) => {
-        if (!SVUSE) {
-          const m = {};
-          SVA().forEach((x) => { const h = SVPH.find(([re]) => re.test(x.n || "")); if (h && !(h[1] in m)) m[h[1]] = x.id; });
-          if (SVA().length) SVUSE = m; else return "";
-        }
-        const h = SVPH.find(([re]) => re.test(s.n || ""));
-        return h && SVUSE[h[1]] === s.id ? `img/sv/${h[1]}${big ? "-m" : ""}.jpg` : "";
+      const SVPOOL = ["french", "milky", "florals", "mauve", "goldflake", "ombre", "seashell", "berry", "blue", "candy", "cobalt", "emerald", "fruit", "hearts", "holiday", "lace", "star", "wine", "dark"];
+      const svPhoto = (s) => {
+        const text = `${s.n || ""} ${s.g || ""}`;
+        const h = SVPH.find(([re]) => re.test(text));
+        const key = h ? h[1] : SVPOOL[Math.abs(Number(s.id) || 0) % SVPOOL.length];
+        return `img/${key}.webp`;
       };
       const svImg = (s, big) => {
         const candidate = s.image_url || s.imageUrl || s.photo_url || s.img || "";
@@ -277,7 +276,7 @@
       V = "customer";
       P = "home";
       /* ---------- page addresses (TC-20): every screen has its own #/… link, so Refresh, Back and shared links keep your place ---------- */
-      const ROUTES = { home: "", services: "services", gallery: "gallery", about: "about", login: "login", signup: "signup", forgot: "forgot-password", reset: "reset-password", book: "book", mine: "appointments", acct: "account" };
+      const ROUTES = { home: "", services: "services", gallery: "gallery", about: "about", privacy: "privacy", terms: "terms", login: "login", signup: "signup", forgot: "forgot-password", reset: "reset-password", book: "book", mine: "appointments", acct: "account" };
       const PAGE_OF = { ...Object.fromEntries(Object.entries(ROUTES).map(([k, v]) => [v, k])), home: "home", mine: "mine", acct: "acct", forgot: "forgot" }; // older #mine / #acct links still work
       const STEPS = ["svc", "tech", "time", "review", "confirm"]; // booking steps, same order as bord()
       const DRAFT_KEY = "ft_booking_draft";
@@ -307,7 +306,6 @@
           completed: "Completed",
           cancelled: "Cancelled",
           noshow: "No-show",
-          refunded: "Refunded",
           voided: "Voided",
         };
       const pill = (s) => `<span class="pill ${s}">${LB[s]}</span>`;
@@ -429,19 +427,24 @@
           `Pay by GCash or Maya: a ₱${DB.deposit} down payment for ₱500+ bookings, the full amount below that`,
           "We confirm once we've checked your payment",
         ];
-        const info = [["Studio hours", `${openTxt()}<br>${m2t(DB.hours.o)} to ${m2t(DB.hours.c)} (lunch break ${m2t(DB.hours.ls)} to ${m2t(DB.hours.le)})`]];
-        if (c.address) info.push(["Location", `<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent("Fairytale Nails Salon, " + c.address)}" target="_blank" rel="noopener">${esc(c.address)}</a>`]);
+        const addr = c.address || "16 Holy Spirit Drive, Don Antonio, Quezon City";
+        const fbLink = fbUrl(c.facebook || "https://www.facebook.com/fairytalenailsph");
+        const igHandle = c.instagram || "fairytalenails";
+        const info = [
+          ["Location", `<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent("Fairytale Nails Salon, " + addr)}" target="_blank" rel="noopener">${esc(addr)}</a>`],
+          ["Studio hours", `${openTxt()}<br>${m2t(DB.hours.o)} to ${m2t(DB.hours.c)} (lunch break ${m2t(DB.hours.ls)} to ${m2t(DB.hours.le)})`],
+        ];
         if (c.phone) info.push(["Phone", `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ""))}">${esc(c.phone)}</a>`]);
         if (c.email) info.push(["Email", `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`]);
-        if (c.instagram) info.push(["Instagram", `<a href="https://www.instagram.com/${encodeURIComponent(c.instagram)}/" target="_blank" rel="noopener">@${esc(c.instagram)}</a>`]);
-        if (c.facebook) info.push(["Facebook", `<a href="${esc(fbUrl(c.facebook))}" target="_blank" rel="noopener">Fairytale on Facebook</a>`]);
+        info.push(["Facebook", `<a href="${esc(fbLink)}" target="_blank" rel="noopener">facebook.com/fairytalenailsph</a>`]);
+        info.push(["Instagram", `<a href="https://www.instagram.com/${encodeURIComponent(igHandle)}/" target="_blank" rel="noopener">@${esc(igHandle)}</a>`]);
         const HB = ["berry", "mauve", "wine"]; // one photo behind each hero message
         return `<section class="hero photo-hero">${HB.map((k, i) => `<picture class="hbg${i ? "" : " on"}"><source srcset="img/${k}.webp" type="image/webp"><img src="img/${k}.jpg" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async"></picture>`).join("")}<svg class="leaf" style="left:-40px;top:20px;width:260px;transform:rotate(-20deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-50px;top:90px;width:300px;transform:rotate(160deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:12%;bottom:90px;width:150px;transform:rotate(25deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><div class="hslides" aria-live="polite">${[
           ["#Nails with a little magic", "Gel care, soft-gel extensions and hand-crafted nail art, done slowly and beautifully in a cozy studio made for you."],
           ["Your little luxury", "Take a quiet hour for yourself. We take our time with every set, so you leave feeling cared for."],
           ["Hand-made, just for you", "From clean classics to 3D florals and chrome, every design is painted and built by hand."],
         ].map(([t, d], i) => `<div class="hslide${i ? "" : " on"}"${i ? ' aria-hidden="true"' : ""}><h${i ? 2 : 1} class="script">${t}</h${i ? 2 : 1}><p>${d}</p></div>`).join("")}</div><button class="harr prev" aria-label="Previous message" onclick="heroGo(-1)">‹</button><button class="harr next" aria-label="Next message" onclick="heroGo(1)">›</button><div class="ctas"><button class="btn lt" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button><button class="btn ghost" onclick="go('services')">See services &amp; prices</button></div></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C240 120 480 0 720 40s480 70 720 10v60H0z"/></svg></section>
-<section class="hm about"><div class="wrap"><div class="photo">${pic("seashell", "Seashell and pearl")}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. We take our time with every set, from clean, classic manicures to detailed nail art, so you leave feeling cared for and a little more like yourself.</p><p class="lead">Choose your services, pick a time that fits your day, and book your slot online in a few taps.</p><button class="btn" onclick="go('about')">Read more</button></div></div></section>
+<section class="hm about"><div class="wrap"><div class="photo">${pic("seashell", "Seashell and pearl")}</div><div><h2 class="h"><span class="script">Fairytale Nails,</span> Nail Art Studio in Quezon City</h2><p class="lead">Located at <b>${esc(c.address || "16 Holy Spirit Drive, Don Antonio, Quezon City")}</b>, Fairytale Nails is a cozy, botanical-inspired nail studio known for clean classic manicures, high-retention gel &amp; BIAB sets, 3D florals, and intricate hand-painted nail art.</p><p class="lead">Choose your services, pick your preferred nail artist, and reserve your slot online in just a few taps.</p><button class="btn" onclick="go('about')">About us &amp; FAQ</button></div></div></section>
 <section class="hm svc"><div class="wrap"><h2 class="h center">Our services</h2><p class="sub center">From everyday care to statement nail art. See every service and price on the full menu.</p><div class="grid">${svc
           .map(([k, t, d, g, test]) => `<button class="card" onclick="svJump('${g}')">${pic(k, t)}<div><h3>${esc(t)}</h3><p>${d}</p>${fromPrice(test) ? `<b class="from">${fromPrice(test)}</b>` : ""}<span class="more">View prices ${ic("arrow-right")}</span></div></button>`)
           .join("")}</div><p class="center" style="margin:2rem 0 0"><button class="btn" onclick="go('services')">See all services &amp; prices</button></p></div></section>
@@ -456,6 +459,7 @@
         ]
           .map(([i, t, d]) => `<div class="it"><div class="ic">${ic(i)}</div><h3>${t}</h3><p>${d}</p></div>`)
           .join("")}</div></div></section>
+${reviewsSection()}
 <section class="hm reach"><div class="wrap"><div><h2 class="h">We'd love to hear from you</h2><p class="lead">Questions about a design or a booking? Reach us here.</p><dl>${info.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join("")}</dl></div><div class="book-card"><h3>Book your visit online</h3><p class="mute" style="margin:0">It only takes a few minutes:</p><ol>${steps.map((s) => `<li>${s}</li>`).join("")}</ol><button class="btn" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button></div></div></section>`;
       };
       // Page width: sign-in style forms stay narrow; content pages use more of the screen.
@@ -548,7 +552,7 @@
         return { items: /\+/.test(inc) ? inc.split("+").map((t) => t.trim()).filter(Boolean) : inc.trim() ? [inc.trim()] : [], save };
       };
       const svcRow = (s) =>
-        `<div class="svrow"><span class="svr"><img class="svt" src="${svImg(s)}" alt="Illustration for ${esc(s.n)}" loading="lazy"><span><b>${esc(s.n)}</b>${s.x ? `<br><small>${esc(s.x)}</small>` : ""}<br><small class="dur">${ic("clock")} ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span></span><span class="svbuy"><b class="pr">${prs2(s)}</b><button class="btn sm w" onclick="bookWith(${s.id})">Book</button></span></div>`;
+        `<div class="svrow"><span class="svr"><img class="svt" src="${svImg(s)}" alt="${esc(s.n)} nail set" loading="lazy"><span><b>${esc(s.n)}</b>${s.x ? `<br><small>${esc(s.x)}</small>` : ""}<br><small class="dur">${ic("clock")} ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span></span><span class="svbuy"><b class="pr">${prs2(s)}</b><button class="btn sm w" onclick="bookWith(${s.id})">Book</button></span></div>`;
       const pkgCard = (s) => {
         const { items, save } = pkgParts(s.x);
         return `<div class="pkg"><div class="pkg-top"><span class="pkg-tag">PACKAGE</span>${save ? `<span class="pkg-save">${esc(save)}</span>` : ""}</div><img class="pkg-img" src="${svImg(s, true)}" alt="${esc(s.n)} nails" loading="lazy"><h3>${esc(s.n)}</h3>${items.length ? `<ul>${items.map((i) => `<li>✦ ${esc(i)}</li>`).join("")}</ul>` : ""}<div class="pkg-foot"><span><b class="pr big">${prs(s)}</b><br><small>${ic("clock")} ${s.dx ? durT(s.d) + " to " + durT(s.dx) : durT(s.d)}</small></span><button class="btn sm" onclick="bookWith(${s.id})">Book this package</button></div></div>`;
@@ -577,21 +581,76 @@ ${fams.map(([name, test, blurb]) => {
           900,
         );
       };
-      // About us: green leafy banner with our promise, then our story, a few facts, and how to reach us.
-      const about = () =>
-        `<section class="hero ab"><svg class="leaf" style="left:-30px;top:30px;width:240px;transform:rotate(-15deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-40px;top:60px;width:280px;transform:rotate(165deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:30%;bottom:70px;width:140px;transform:rotate(30deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:12%;bottom:110px;width:120px;transform:rotate(-140deg);opacity:.4" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><p class="ab-q">We at Fairytale Nails will always be committed to making you feel cared for, with beautiful, hand-made nails in a cozy and relaxing studio.</p></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30C360 -10 760 20 1000 60s320 40 440 30v20H0z"/></svg></section>
-<section class="hm about ab-story"><div class="wrap"><div class="photo">${pic("goldflake", "Gold flake glitter", true)}</div><div><h2 class="h"><span class="script">Fairytale,</span> a nail studio made for your little luxuries</h2><p class="lead">Fairytale started as a small home-based nail studio with one simple wish: that every visit feels like a quiet escape. Today we are a cozy salon in Quezon City with 7 stations and 8 technicians, each with their own specialty.</p><p class="lead">We take our time with every set, from clean, classic manicures to detailed hand-painted art, so you leave feeling cared for and a little more like yourself.</p><div class="ab-facts"><div><b>7</b><span>Stations</span></div><div><b>8</b><span>Technicians</span></div><div><b>${openTxt()}</b><span>${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span></div></div></div></div></section>
+      // About us: studio story from Fairytale Nails Nail Art Studio (Don Antonio, QC), signature styles, FAQ, and contact/map.
+      const about = () => {
+        const addr = (DB.contact && DB.contact.address) || "16 Holy Spirit Drive, Don Antonio, Quezon City";
+        const fbUrl = (DB.contact && DB.contact.facebook) || "https://www.facebook.com/fairytalenailsph";
+        const faqs = [
+          ["Where is Fairytale Nails located?", `We are at <b>${esc(addr)}</b>. You can scroll down to the map below and tap <b>Get directions</b> for turn-by-turn navigation.`],
+          ["What are your operating hours?", `We are open <b>${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</b> (lunch break ${m2t(DB.hours.ls)} to ${m2t(DB.hours.le)}). Holiday schedules and special closures are announced on our Facebook and Instagram pages.`],
+          ["How do I book an appointment?", `Book directly online using our <b>Book</b> page to see real-time available slots, or message us on <a class="pr" href="${esc(fbUrl)}" target="_blank" rel="noopener">Facebook</a> / Instagram. Walk-ins are also welcome subject to technician availability.`],
+          ["Do I need to pay a down payment?", `Bookings of <b>₱${DP_MIN} or more</b> can be reserved with a <b>₱${DB.deposit} down payment</b> via GCash or Maya (deducted from your final bill). Bookings under ₱${DP_MIN} are paid in full.`],
+          ["How is custom or hand-painted nail art priced?", `Starting prices are shown on our <b>Services</b> page. For detailed hand-painted, character, or 3D designs, upload your reference photo while booking — our nail artists will review it and confirm the exact quote.`],
+          ["Can I reschedule or cancel my booking?", `You can request a reschedule from <b>My Appointments</b> at least 2 hours before your slot. Please note that deposits are non-refundable and forfeited on cancellations or no-shows.`],
+          ["What if I arrive late for my appointment?", `Confirmed slots have a short grace period (usually 15 minutes). If you're running late, please contact the salon right away so we can assist you before the system marks the slot as a no-show.`],
+        ];
+        const specs = [
+          ["candy", "Hand-Painted Art", "Intricate character sets, floral motifs, seasonal themes, and custom editorial nail art painted by hand."],
+          ["florals", "3D & Textured", "Sculpted 3D florals, pearl charms, gold & silver chrome frames, and delicate embossed accents."],
+          ["milky", "High-Retention Gel & BIAB", "Sheer milky bases, soft-gel extensions, and builder gel crafted for long-lasting retention."],
+          ["french", "Clean & Minimalist", "Classic & micro-French tips, velvet cat-eye shimmer, and polished everyday sets."],
+        ];
+        return `<section class="hero ab"><svg class="leaf" style="left:-30px;top:30px;width:240px;transform:rotate(-15deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:-40px;top:60px;width:280px;transform:rotate(165deg)" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="left:30%;bottom:70px;width:140px;transform:rotate(30deg);opacity:.35" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><svg class="leaf" style="right:12%;bottom:110px;width:120px;transform:rotate(-140deg);opacity:.4" viewBox="0 0 200 120" aria-hidden="true">${LEAF}</svg><div class="hin"><p class="ab-q">Fairytale Nails — Nail Art Studio. Committed to making you feel cared for, with hand-crafted nails and lasting retention in a cozy, botanical studio.</p></div><svg class="wave" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30C360 -10 760 20 1000 60s320 40 440 30v20H0z"/></svg></section>
+<section class="hm about ab-story"><div class="wrap"><div class="photo">${pic("goldflake", "Gold flake nail art at Fairytale Nails", true)}</div><div><h2 class="h"><span class="script">Fairytale Nails,</span> Nail Art Studio in Quezon City</h2><p class="lead">Located at <b>${esc(addr)}</b>, Fairytale Nails is a bright, cozy nail art studio designed as your calm little escape — complete with white-and-gold manicure stations, curated gel shades, and a friendly team of dedicated nail artists.</p><p class="lead">Whether you love sheer milky bases, micro-French tips, velvet cat-eye shimmer, 3D sculpted florals, or intricate hand-painted character and editorial nail art, every set is crafted unhurriedly for clean prep and long-lasting retention.</p><div class="ab-facts"><div><b>7</b><span>Stations</span></div><div><b>${TE.length || 8}</b><span>Nail Artists</span></div><div><b>${m2t(DB.hours.o)} – ${m2t(DB.hours.c)}</b><span>${openTxt()}</span></div></div></div></div></section>
+<section class="hm ab-spec"><div class="wrap"><h2 class="h center">What we're known for</h2><p class="mute" style="text-align:center;max-width:560px;margin:0 auto 1.4rem">Inspired by our signature studio albums — from everyday dainty sets to custom hand-painted art.</p><div class="spec-grid">${specs.map(([img, t, d]) => `<div class="spec-card"><img src="img/${img}.webp" alt="${esc(t)}" loading="lazy"><div><h3>${t}</h3><p>${d}</p></div></div>`).join("")}</div></div></section>
 <section class="hm why"><div class="wrap"><h2 class="h center">What we promise</h2><div class="grid">${[
-          ["sparkles", "Unhurried care", "Every set gets the time it needs, never rushed."],
-          ["shield-check", "Clean and safe", "Sanitized tools and a tidy station for every client."],
-          ["brush", "Hand-made art", "Designs painted and built by hand, just for you."],
-          ["coffee", "A relaxing visit", "A cozy, quiet studio where you can slow down."],
+          ["sparkles", "Unhurried care", "Every set gets the time it needs — clean cuticle prep and careful shaping, never rushed."],
+          ["shield-check", "Clean and safe", "Sanitized tools and a bright, tidy station prepared fresh for every client."],
+          ["brush", "Hand-made art", "Custom designs painted and sculpted by hand to match your inspiration."],
+          ["coffee", "A relaxing visit", "A warm, welcoming studio in Don Antonio, QC where you can unwind."],
         ].map(([i, t, d]) => `<div class="it"><div class="ic">${ic(i)}</div><h3>${t}</h3><p>${d}</p></div>`).join("")}</div></div></section>
-<section class="hm reach"><div class="wrap"><div><h2 class="h">Visit or contact us</h2><p class="lead">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}. Lunch break ${m2t(DB.hours.ls)} to ${m2t(DB.hours.le)}.</p>${contactHtml("stack") || '<p class="mute">Contact details coming soon.</p>'}</div><div class="book-card"><h3>Ready for your next set?</h3><p class="mute" style="margin:0 0 1.2rem">See real free times and reserve your slot online in a few minutes.</p><button class="btn" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button> <button class="btn o" onclick="go('services')">See services</button></div></div></section>
-<section class="hm where"><div class="wrap"><h2 class="h">Where we are located</h2><p class="lead">Find the studio on the map, or tap <b>Get directions</b> for a route from where you are now.</p>${locationHtml("on-page")}</div></section>`;
+<section class="hm faq" id="faq"><div class="wrap" style="max-width:820px"><h2 class="h center">Frequently Asked Questions</h2><p class="mute" style="text-align:center;margin:0 0 1.4rem">Quick answers about booking, down payments, custom nail art, and visiting the studio.</p><div class="faq-list">${faqs.map(([q, a], idx) => `<details class="faq-item"${idx === 0 ? " open" : ""}><summary>${q}</summary><div class="faq-ans">${a}</div></details>`).join("")}</div></div></section>
+${reviewsSection()}
+<section class="hm reach"><div class="wrap"><div><h2 class="h">Visit or contact us</h2><p class="lead"><b>${esc(addr)}</b><br>Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)} (lunch break ${m2t(DB.hours.ls)} to ${m2t(DB.hours.le)}).</p>${contactHtml("stack") || `<p><a class="pr" href="${esc(fbUrl)}" target="_blank" rel="noopener">Facebook · Fairytale Nails PH</a></p>`}</div><div class="book-card"><h3>Ready for your next set?</h3><p class="mute" style="margin:0 0 1.2rem">See real-time open slots and reserve your appointment online in minutes.</p><button class="btn" onclick="B={step:0};clearDraft();go('book')">Book an appointment</button> <button class="btn o" onclick="go('services')">See services</button></div></div></section>
+<section class="hm where"><div class="wrap"><h2 class="h">Where we are located</h2><p class="lead">Find us at <b>${esc(addr)}</b>, or tap <b>Get directions</b> for a route from where you are now.</p>${locationHtml("on-page")}</div></section>`;
+      };
+      const privacy = () => {
+        const addr = (DB.contact && DB.contact.address) || "16 Holy Spirit Drive, Don Antonio, Quezon City";
+        const email = (DB.contact && DB.contact.email) || "fairytalenailsph (via Facebook/Instagram)";
+        return W(`<div class="card legal">
+          <h2>Privacy Policy</h2>
+          <p class="mute">Effective 2026 · Compliant with the Philippine Data Privacy Act of 2012 (Republic Act No. 10173)</p>
+          <h3>1. Information We Collect</h3>
+          <p>When you create an account or book an appointment at Fairytale Nails Salon (${esc(addr)}), we collect only the information needed to schedule and deliver your salon visit: your full name, mobile number, email address, optional home address, booking notes, optional nail design reference photos, and GCash/Maya payment receipt screenshots with reference numbers.</p>
+          <h3>2. How We Use Your Data</h3>
+          <ul>
+            <li>To confirm, manage, reschedule, and remind you about your appointments.</li>
+            <li>To verify GCash/Maya down payments or full payments and issue official sales receipts.</li>
+            <li>To track your Fairytale Loyalty Card visits (5th visit 5% off, 10th visit 10% off) and verified reviews.</li>
+          </ul>
+          <h3>3. Data Security &amp; Storage</h3>
+          <p>All personal information is stored securely in Supabase with Row Level Security (RLS). Uploaded payment receipts and nail reference photos are stored in private, access-controlled storage buckets accessible only to you and authorized salon staff.</p>
+          <h3>4. Your Rights Under RA 10173</h3>
+          <p>Under the Data Privacy Act of 2012, you have the right to be informed, to access and correct your personal data (anytime in <b>My Account</b>), to withdraw consent, and to request deletion of your account and records by contacting us at <b>${esc(email)}</b>.</p>
+          <p style="margin-top:1.2rem"><button class="btn w sm" onclick="go('terms')">Read Terms of Service →</button> <button class="btn sm" onclick="go('home')">Back to Home</button></p>
+        </div>`, 760);
+      };
+      const terms = () => W(`<div class="card legal">
+        <h2>Terms &amp; Booking Policy</h2>
+        <p class="mute">Fairytale Nails — Nail Art Studio · Effective 2026</p>
+        <h3>1. Booking Holds &amp; Down Payments</h3>
+        <p>When you reserve a time slot online, it is held for <b>${DB.hold} minutes</b> while you send payment and upload your GCash or Maya receipt. Bookings of <b>₱${DP_MIN} or more</b> require a <b>₱${DB.deposit} down payment</b> (or optional full payment); bookings under ₱${DP_MIN} are paid in full. All upfront payments are deducted from your final bill.</p>
+        <h3>2. Non-Refundable Deposit Policy</h3>
+        <p>Fairytale Nails does not offer refunds on verified deposits or completed services. Down payments are forfeited if you cancel or miss your confirmed appointment.</p>
+        <h3>3. Rescheduling &amp; Late Arrivals</h3>
+        <p>You may request a reschedule from <b>My Appointments</b> at least <b>2 hours</b> before your scheduled time, subject to slot availability and salon approval. Confirmed bookings that are not checked in past the salon's grace period are automatically marked as <b>No-show</b>.</p>
+        <h3>4. Nail Art Pricing &amp; Loyalty Rewards</h3>
+        <p>Listed service prices include VAT. Final prices for custom, character, or 3D hand-painted nail art are confirmed after our nail artists review your reference photo. Registered loyalty card members earn <b>5% off on their 5th completed visit</b> and <b>10% off on their 10th completed visit</b> (repeating 10-visit cycle).</p>
+        <p style="margin-top:1.2rem"><button class="btn w sm" onclick="go('privacy')">Read Privacy Policy →</button> <button class="btn sm" onclick="go('home')">Back to Home</button></p>
+      </div>`, 760);
       const signup = () =>
         W(
-          `<div class="card auth"><h2>Create your account</h2><p class="mute">Create an account to book appointments and manage your visits.</p><label for="su_n">Full name</label><input id="su_n" autocomplete="name" placeholder="e.g. Maria Santos" maxlength="60" oninput="pwCheck()"><label for="su_e">Email address</label><input id="su_e" type="email" autocomplete="email" placeholder="you@example.com" oninput="pwCheck()">${phoneFld("su_p", "Mobile number", "")}<label for="su_w">Password</label><div class="pwrow"><input id="su_w" type="password" autocomplete="new-password" placeholder="Create a strong password" maxlength="72" oninput="pwCheck()"><button class="eye" type="button" onclick="togglePassword('su_w',this)">Show</button></div><div class="pwm" id="pwm" data-s="0"><i></i><i></i><i></i><i></i><b></b></div><ul class="pwl" id="pwl">${PWR.map(([t]) => `<li>• ${t}</li>`).join("")}</ul><label for="su_w2">Confirm password</label><div class="pwrow"><input id="su_w2" type="password" autocomplete="new-password" placeholder="Type it again" maxlength="72" oninput="pwCheck()" onkeydown="if(event.key==='Enter')doSignup()"><button class="eye" type="button" onclick="togglePassword('su_w2',this)">Show</button></div><small class="fhint" id="su_w2_h">Type the same password again.</small><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doSignup()">Create account</button></p><small>Already have an account? <a class="pr" href="#/login" onclick="event.preventDefault();go('login')">Log in</a></small></div>`,
+          `<div class="card auth"><h2>Create your account</h2><p class="mute">Create an account to book appointments, earn loyalty rewards, and manage your visits.</p><label for="su_n">Full name</label><input id="su_n" autocomplete="name" placeholder="e.g. Maria Santos" maxlength="60" oninput="pwCheck()"><label for="su_e">Email address</label><input id="su_e" type="email" autocomplete="email" placeholder="you@example.com" oninput="pwCheck()">${phoneFld("su_p", "Mobile number", "")}<label for="su_w">Password</label><div class="pwrow"><input id="su_w" type="password" autocomplete="new-password" placeholder="Create a strong password" maxlength="72" oninput="pwCheck()"><button class="eye" type="button" onclick="togglePassword('su_w',this)">Show</button></div><div class="pwm" id="pwm" data-s="0"><i></i><i></i><i></i><i></i><b></b></div><ul class="pwl" id="pwl">${PWR.map(([t]) => `<li>• ${t}</li>`).join("")}</ul><label for="su_w2">Confirm password</label><div class="pwrow"><input id="su_w2" type="password" autocomplete="new-password" placeholder="Type it again" maxlength="72" oninput="pwCheck()" onkeydown="if(event.key==='Enter')doSignup()"><button class="eye" type="button" onclick="togglePassword('su_w2',this)">Show</button></div><small class="fhint" id="su_w2_h">Type the same password again.</small><label class="agree" style="margin-top:.8rem"><input type="checkbox" id="su_ag"> I agree to the <a class="pr" href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy (RA 10173)</a> and <a class="pr" href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a>.</label><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doSignup()">Create account</button></p><small>Already have an account? <a class="pr" href="#/login" onclick="event.preventDefault();go('login')">Log in</a></small></div>`,
           480,
         );
       /* booking */
@@ -879,13 +938,13 @@ ${fams.map(([name, test, blurb]) => {
           T = {
             Upcoming: L.filter((a) => ["pending", "verifying", "confirmed", "waiting", "service"].includes(a.status)),
             Completed: L.filter((a) => a.status === "completed"),
-            Cancelled: L.filter((a) => ["cancelled", "noshow", "expired", "refunded", "voided"].includes(a.status)),
+            Cancelled: L.filter((a) => ["cancelled", "noshow", "expired", "voided"].includes(a.status)),
           },
           sk = sortKey(),
           list = [...T[MT]].sort(SORTS[sk][1]);
         const nx = DB.appts.filter((a) => a.uid === U.id && ["pending", "verifying", "confirmed", "waiting"].includes(a.status) && a.date >= today()).sort((x, y) => key(x).localeCompare(key(y)))[0];
         return W(
-          `<h2>Hello, ${esc(U.name || U.user)}</h2><div class="card next"><div class="next-b"><small>Next appointment</small>${nx ? `<h3 style="margin:.3rem 0">${esc(nx.svc)}</h3><p style="margin:0">${bfl(nx.date)} at ${m2t(nx.start)} ${pill(nx.status)}<br><small>Confirmation ${esc(nx.code)}</small></p>` : '<p class="mute" style="margin:.3rem 0 0">You have no upcoming appointments.</p>'}</div>${nx ? `<button class="btn sm w next-d" onclick="apptDetails('${nx.id}')">Show details ${ic("chevron-right")}</button>` : ""}</div><h2 style="margin-top:1.4rem">My Appointments</h2><div class="tabs">${Object.keys(T).map((t) => `<button class="${MT === t ? "on" : ""}" onclick="MT='${t}';MS='';render()">${t} (${T[t].length})</button>`).join("")}</div>
+          `<h2>Hello, ${esc(U.name || U.user)}</h2>${loyaltyCardHtml()}<div class="card next"><div class="next-b"><small>Next appointment</small>${nx ? `<h3 style="margin:.3rem 0">${esc(nx.svc)}</h3><p style="margin:0">${bfl(nx.date)} at ${m2t(nx.start)} ${pill(nx.status)}<br><small>Confirmation ${esc(nx.code)}</small></p>` : '<p class="mute" style="margin:.3rem 0 0">You have no upcoming appointments.</p>'}</div>${nx ? `<button class="btn sm w next-d" onclick="apptDetails('${nx.id}')">Show details ${ic("chevron-right")}</button>` : ""}</div><h2 style="margin-top:1.4rem">My Appointments</h2><div class="tabs">${Object.keys(T).map((t) => `<button class="${MT === t ? "on" : ""}" onclick="MT='${t}';MS='';render()">${t} (${T[t].length})</button>`).join("")}</div>
 <div class="sortbar"><label for="msort">Sort by</label><select id="msort" onchange="MS=this.value;render()">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${k === sk ? "selected" : ""}>${l}</option>`).join("")}</select><small>${list.length} appointment${list.length === 1 ? "" : "s"}</small></div>
 ${list.map((a) => `<div class="card appt">${dateBox(a)}<div class="appt-b"><div class="row"><b>${esc(a.svc)}</b>${pill(a.status)}</div><small>${ic("clock")} ${m2t(a.start)} to ${m2t(a.start + a.dur)} · ${a.estD}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small><br><small>${a.estP || php(a.price)} · Confirmation <b>${esc(a.code)}</b></small>${apptActs(a)}</div></div>`).join("") || '<p class="mute">Nothing here yet.</p>'}`,
           720,
@@ -1032,6 +1091,8 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         services,
         gallery: () => gallery(),
         about,
+        privacy,
+        terms,
         login,
         signup,
         forgot,
@@ -1050,17 +1111,12 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           ["home", "Home"],
           ["services", "Services & Prices"],
           ["gallery", "Gallery"],
-        ].concat(
-          U
-            ? [
-                ["mine", "My Appointments"],
-              ]
-            : [["about", "About us"]],
-        );
+          ["about", "About us"],
+        ].concat(U ? [["mine", "My Appointments"]] : []);
         $("#app").innerHTML =
           `${topbar}<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">${ic("bell")}<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">${ic("menu")}</button></header><main>${(PG()[P] || home)()}</main>`;
         // The footer lives outside #app and is only rewritten when its content changes, so the map does not reload on every click.
-        const fh = `${locationHtml()}<div class="foot-in">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon</small></div>`, ft = document.getElementById("foot");
+        const fh = `${locationHtml()}<div class="foot-in">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon · <a href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy</a> · <a href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a></small></div>`, ft = document.getElementById("foot");
         if (ft && ft._h !== fh) { ft.innerHTML = fh; ft._h = fh; }
         if (ft) ft.classList.toggle("onhome", P === "home"); // the map + directions strip shows on the landing page only
         if (y) window.scrollTo(0, y); // same-page updates keep your place; go() scrolls to top on page changes
@@ -1176,7 +1232,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           date: `${p.year}-${p.month}-${p.day}`, start: +p.hour * 60 + +p.minute, dur,
           price: lo, estP: sale && sale.status === "paid" ? php(sale.total) : lo === hi ? php(lo) : php(lo) + " to " + php(hi),
           estD: durT(dur), notes: r.notes || "", startISO: r.start_at,
-          paid: (r.payments || []).filter((x) => ["paid", "partially_refunded"].includes(x.status)).reduce((t, x) => t + +x.amount, 0),
+          paid: (r.payments || []).filter((x) => x.status === "paid").reduce((t, x) => t + +x.amount, 0),
           req: reqOf(r),
           sent: (r.payments || []).filter((x) => x.provider === "manual" && x.status === "pending").reduce((t, x) => t + +x.amount, 0),
           sentPay: latestPay(r, "pending"), paidPay: latestPay(r, "succeeded"), rej: (latestPay(r, "failed") || {}).reason || "",
@@ -1203,16 +1259,67 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         U = { id: p.id, name: p.full_name || "", username: p.username || "", user: p.username || p.email, phone: p.phone || "", email: p.email || "", addr: p.address || "", avatar: p.avatar_path ? FN.avatarUrl(p.avatar_path) : "" };
         if (keep && keep.toLowerCase() !== U.email.toLowerCase()) U.pendingEmail = keep;
       }
+      let LOY = { completed_visits: 0, cycle_stamps: 0, next_visit_no: 1, reward_percent: 0 }, MY_REV = {}, PUB_REV = [];
+      function loyaltyCardHtml() {
+        const done = LOY.completed_visits || 0, stamps = LOY.cycle_stamps || 0, next = LOY.next_visit_no || 1, pct = LOY.reward_percent || 0;
+        const msg = pct === 10
+          ? `Your next visit (#10) unlocks <b>10% OFF</b>!`
+          : pct === 5
+            ? `Your next visit (#5) unlocks <b>5% OFF</b>!`
+            : next < 5
+              ? `${5 - next} more visit${5 - next === 1 ? "" : "s"} until your <b>5% OFF</b> reward (5th visit).`
+              : `${10 - next} more visit${10 - next === 1 ? "" : "s"} until your <b>10% OFF</b> reward (10th visit).`;
+        const dots = [...Array(10)].map((_, i) => {
+          const n = i + 1, filled = n <= stamps, mile = n === 5 ? "5%" : n === 10 ? "10%" : "";
+          return `<div class="loy-dot ${filled ? "on" : ""} ${mile ? "mile" : ""}" title="${mile ? `Visit #${n}: ${mile} OFF` : `Visit #${n}`}"><span>${filled ? "✦" : mile || n}</span></div>`;
+        }).join("");
+        return `<div class="card loy-card"><div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:.5rem"><div><small class="loy-kicker">FAIRYTALE LOYALTY CARD</small><h3 style="margin:.1rem 0 0">${stamps} / 10 stamps</h3></div><span class="pill ${pct ? "completed" : "confirmed"}">${pct ? pct + "% OFF next visit" : done + " total visit" + (done === 1 ? "" : "s")}</span></div><div class="loy-grid">${dots}</div><p class="mute" style="margin:.55rem 0 0;font-size:.84rem">${msg} <small>(5th visit: 5% off · 10th visit: 10% off)</small></p></div>`;
+      }
+      function reviewsSection() {
+        if (!PUB_REV || !PUB_REV.length) return "";
+        const avg = (PUB_REV.reduce((t, r) => t + +r.rating, 0) / PUB_REV.length).toFixed(1);
+        const stars = (n) => "★".repeat(Math.round(n)) + "☆".repeat(Math.max(0, 5 - Math.round(n)));
+        return `<section class="hm rev-sec"><div class="wrap"><h2 class="h center">What our clients say</h2><p class="mute" style="text-align:center;margin:0 0 1.4rem"><b style="color:var(--head)">★ ${avg} / 5.0</b> across ${PUB_REV.length} verified studio visit${PUB_REV.length === 1 ? "" : "s"}</p><div class="rev-grid">${PUB_REV.slice(0, 6).map((r) => `<div class="card rev-card"><div class="rev-stars">${stars(r.rating)}</div><p class="rev-txt">${r.comment ? "“" + esc(r.comment) + "”" : "Verified 5-star visit at Fairytale Nails."}</p><small class="mute"><b>${esc(r.customer_name || "Verified Client")}</b>${r.technician_id ? " · with " + esc(te(r.technician_id)) : ""}</small></div>`).join("")}</div></div></section>`;
+      }
+      let RATE_ST = { id: null, stars: 5, comment: "" };
+      function openRate(id) {
+        const a = DB.appts.find((x) => x.id === id), prev = MY_REV[id];
+        if (!a) return;
+        RATE_ST = { id, stars: prev ? prev.rating : 5, comment: prev ? prev.comment : "" };
+        drawRate(a);
+      }
+      function drawRate(a) {
+        a = a || DB.appts.find((x) => x.id === RATE_ST.id);
+        const btns = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn ${n <= RATE_ST.stars ? "on" : ""}" onclick="RATE_ST.stars=${n};drawRate()" aria-label="${n} stars">★</button>`).join("");
+        modal(`<div class="dlg"><h3>Rate your visit</h3><p class="mute" style="margin-top:0">${a ? esc(a.svc) + (a.staff ? " with " + esc(te(a.staff)) : "") : ""}</p><div class="star-row">${btns}</div><label for="rt_c">Your review (optional)</label><textarea id="rt_c" rows="3" maxlength="500" placeholder="Share how your nails turned out or how your visit felt…" oninput="RATE_ST.comment=this.value">${esc(RATE_ST.comment)}</textarea>${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveRate()">Submit review</button>')}</div>`);
+      }
+      async function saveRate() {
+        try {
+          await FN.submitReview(RATE_ST.id, RATE_ST.stars, RATE_ST.comment);
+          MY_REV[RATE_ST.id] = { rating: RATE_ST.stars, comment: RATE_ST.comment };
+          PUB_REV = await (FN.raw || FN).featuredReviews(12).catch(() => PUB_REV);
+          modal(); notice("Thank you for your review!"); render();
+        } catch (e) { notice((e && e.message) || "Could not save your review."); }
+      }
+      async function loadCustomerExtras() {
+        if (!U) { LOY = { completed_visits: 0, cycle_stamps: 0, next_visit_no: 1, reward_percent: 0 }; MY_REV = {}; return; }
+        const [loy, revs] = await Promise.all([
+          (FN.raw || FN).myLoyaltyStatus().catch(() => null),
+          (FN.raw || FN).myReviewedAppointmentIds().catch(() => []),
+        ]);
+        if (loy) LOY = loy;
+        MY_REV = Object.fromEntries((revs || []).map((r) => [r.appointment_id, r]));
+      }
       async function startSession() {
         const ok = await FN.requirePortalRole("customer");
         if (!ok) return false;
         setU(await FN.myProfile());
-        await loadAppts();
+        await Promise.all([loadAppts(), loadCustomerExtras()]);
         await loadNotes(true);
         if (unwatch) unwatch();
         unwatch = FN.watchMyBookings(U.id, async () => {
           clearSlots(); // an approved reschedule frees the old time: never show yesterday's availability
-          await loadAppts(true); // background refresh: no loading screen
+          await Promise.all([loadAppts(true), loadCustomerExtras()]); // background refresh: no loading screen
           await loadNotes();
           if (!$("#md").innerHTML && P !== "book" && P !== "acct" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render();
         });
@@ -1280,7 +1387,8 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           DB.SV = c.SV; TE.splice(0, TE.length, ...c.TE);
           DB.hours = c.hours; DB.openDays = c.openDays; DB.off = c.off; DB.deposit = c.depositAmount; DB.test = c.testMode; DB.hold = c.holdMinutes || 15; DB.pay = c.pay || {}; if (c.contact) DB.contact = c.contact;
           tab = GR[0];
-          if (P !== "reset" && (await api.currentUser())) { await startSession(); await resumePayment(); resolveWant(); }
+          PUB_REV = await api.featuredReviews(12).catch(() => []);
+          if (P !== "reset" && (await api.currentUser())) { await startSession(); resolveWant(); }
         } catch (e) {
           console.error(e);
           if (quick) return; // the page is already showing the bundled defaults
@@ -1305,11 +1413,13 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       async function doSignup() {
         const g = (i) => $("#" + i).value.trim(), n = g("su_n").replace(/\s+/g, " "), e = g("su_e").toLowerCase(), p = g("su_p"), w = $("#su_w").value, w2 = $("#su_w2").value;
         const failed = pwResults(w).filter((r) => !r[1]).map((r) => r[0]);
+        const agreed = $("#su_ag") && $("#su_ag").checked;
         const bad = !NAME_RE.test(n) ? ["su_n", "Enter your full name (letters only, at least 2 characters)."]
           : !EMAIL_RE.test(e) ? ["su_e", "Enter a valid email address, e.g. you@example.com."]
           : !PH_RE.test(p) ? ["su_p", p.length !== 11 ? `Enter your complete 11-digit mobile number (you have ${p.length}).` : "Mobile numbers start with 09."]
           : failed.length ? ["su_w", "Your password still needs: " + failed.map((t) => t[0].toLowerCase() + t.slice(1)).join(", ") + "."]
-          : w !== w2 ? ["su_w2", "The two passwords do not match."] : null;
+          : w !== w2 ? ["su_w2", "The two passwords do not match."]
+          : !agreed ? ["su_ag", "Please agree to the Privacy Policy (RA 10173) and Terms of Service to continue."] : null;
         if (bad) { err(bad[1]); shake(bad[0]); document.getElementById(bad[0]).focus(); pwCheck(); return; }
         try {
           const r = await FN.signUp({ email: e, password: w, phone: p, fullName: n });
@@ -1339,29 +1449,6 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         go("home");
       }
 
-      /* ---------- deposit: TEST mode records it instantly; LIVE mode goes to PayMongo and waits for the webhook ---------- */
-      const PAY_KEY = "ft_pending_payment"; // only the appointment id, for coming back from the checkout page
-      async function startLivePayment(id) {
-        try { sessionStorage.setItem(PAY_KEY, id); } catch (e) { /* private mode: we'll still find it in My Appointments */ }
-        await FN.payDeposit(id); // redirects to PayMongo
-      }
-      async function resumePayment() {
-        let id = null;
-        try { id = sessionStorage.getItem(PAY_KEY); sessionStorage.removeItem(PAY_KEY); } catch (e) { return; }
-        const a = id && DB.appts.find((x) => x.id === id);
-        if (!a) return;
-        const finish = async (status) => {
-          await loadAppts(true);
-          const now = DB.appts.find((x) => x.id === id);
-          if (now && now.status === "confirmed") { modal(); B = { step: 0, done: now }; P = "book"; render(); return; }
-          modal(`<div class="dlg"><h3>${status === "timeout" ? "Still waiting for the payment" : "Payment not completed"}</h3><p>${status === "timeout" ? "We have not received the payment confirmation yet. If you paid, it will appear in My Appointments within a few minutes." : "Your deposit was not received. You can try again from My Appointments while the slot is still held."}</p>${MF('<button class="btn" onclick="modal();go(\'mine\')">Open My Appointments</button>')}</div>`);
-        };
-        if (a.status === "pending") {
-          P = "mine";
-          setTimeout(() => modal(`<div class="dlg"><div class="spin" aria-hidden="true"></div><h3>Confirming your payment…</h3><p class="mute">This usually takes a few seconds. Please keep this page open.</p></div>`), 0);
-          FN.waitForConfirmation(id, finish, 90000);
-        } else if (a.status === "confirmed") { B = { step: 0, done: a }; P = "book"; }
-      }
       async function submitB() {
         if (B.busy) return;
         if (!U) return go("login");
@@ -1669,6 +1756,10 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
         const b = [];
         if (a.status === "pending") b.push(`<button class="btn sm" onclick="payHold('${a.id}')">Pay &amp; upload receipt</button>`);
         b.push(`<button class="btn sm w" onclick="apptDetails('${a.id}')">View details</button>`);
+        if (a.status === "completed") {
+          const rv = MY_REV[a.id];
+          b.push(`<button class="btn sm ${rv ? "w" : ""}" onclick="openRate('${a.id}')">${rv ? "Rated ★ " + rv.rating + "/5" : "Rate visit ★"}</button>`);
+        }
         if (canMove(a)) b.push(`<button class="btn sm w" onclick="openResched('${a.id}')">Reschedule</button>`);
         const live = a.req && ["confirmed", "verifying"].includes(a.status);
         if (live && a.req.status === "pending") b.push(`<button class="btn sm w" onclick="askWithdraw('${a.id}')">Withdraw request</button>`);

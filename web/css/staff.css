@@ -637,3 +637,136 @@ button[data-tip], a[data-tip], .clk[data-tip] { cursor: pointer; }
 .pb-tag.open { background: #dcfce7; color: #166534; }
 .pb-tag.taken { background: var(--pink); color: var(--red); }
 .pb-tag.off { background: var(--line); color: var(--mute); }
+
+
+/* ================= Refined Brand Palette: Sage Green, Cream White & Soft Gold/Beige ================= */
+:root {
+  --bg: #faf8f3;
+  --card: #ffffff;
+  --line: #e9e3d5;
+  --sage: #e4ecdc;
+  --deep: #5a704b;
+  --head: #7e6b48;
+  --gold: #c6a66c;
+  --beige: #f3ede0;
+  --sb-bg: #eef2e8;
+  --sb-ink: #2f3829;
+  --sb-mute: #6d7866;
+}
+aside {
+  background: linear-gradient(180deg, #f2f5ed 0%, #eae5d8 100%) !important;
+  color: var(--sb-ink) !important;
+  border-right: 1px solid #e2dccb !important;
+  box-shadow: none !important;
+}
+aside .logo i { color: #6d5c3d !important; }
+aside .logo small, aside > small { color: var(--sb-mute) !important; }
+aside .lg { background: #fbf5e8 !important; color: #9c7e47 !important; border: 1px solid #e0cfa9 !important; }
+aside .nv { color: #394433 !important; border-left: 3px solid transparent; }
+aside .nv:hover { background: rgba(90, 112, 75, 0.09) !important; color: #24301f !important; }
+aside .nv.on {
+  background: #ffffff !important;
+  color: #3f5534 !important;
+  font-weight: 600;
+  border-left-color: var(--gold) !important;
+  box-shadow: 0 2px 8px rgba(90, 112, 75, 0.08);
+}
+aside .me {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border: 1px solid #e2dccb !important;
+  color: var(--sb-ink) !important;
+}
+aside .me .av { background: #fbf5e8 !important; color: #9c7e47 !important; border: 1px solid #e0cfa9; }
+aside .me small { color: var(--sb-mute) !important; }
+aside .me a.pr { color: var(--deep) !important; }
+aside .mnav { background: #fff !important; color: var(--sb-ink) !important; border-color: #dcd5c3 !important; }
+.stat { border-top: 3px solid var(--sage) !important; }
+.stat.dk {
+  background: linear-gradient(135deg, #5c734d 0%, #738a62 100%) !important;
+  border-top: 3px solid #e5cfa0 !important;
+}
+.stat.dk small { color: #edf2e8 !important; }
+
+/* Gmail-style compact pagination: "1–10 of 42   ‹   ›" */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.82rem;
+  color: var(--mute);
+}
+.pg-btns { display: inline-flex; align-items: center; gap: 0.2rem; }
+.pg-btn {
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid transparent;
+  background: transparent; color: var(--ink); font-size: 1.15rem; line-height: 1;
+  display: inline-grid; place-items: center; cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.pg-btn:hover:not(:disabled) { background: var(--beige); border-color: var(--line); }
+.pg-btn:disabled { opacity: 0.32; cursor: default; }
+
+
+/* ================= Cross-Browser, Mobile, Touch & Dark-Mode Compatibility ================= */
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: clip; min-height: 100vh; min-height: 100dvh; }
+.mc { max-width: calc(100vw - 1.5rem); }
+
+/* Touchscreens: hide hover-only floating tooltips so taps never leave a stuck box */
+@media (hover: none), (pointer: coarse) {
+  #ftip { display: none !important; }
+  [data-tip] { cursor: default; }
+  .pg-btn { width: 38px; height: 38px; }
+}
+
+/* Tablet & Mobile responsive adjustments */
+@media (max-width: 760px) {
+  .tech-grid { grid-template-columns: 1fr; }
+  .subtabs { gap: 0.35rem; }
+  .subtab { padding: 0.45rem 0.8rem; font-size: 0.82rem; }
+  .pager { justify-content: space-between; }
+}
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px; } /* prevents iOS Safari auto-zoom on focus */
+}
+@media (max-width: 480px) {
+  .sumlist { grid-template-columns: 1fr; gap: 0.15rem; }
+  .sumlist dd { margin-bottom: 0.45rem; }
+}
+
+/* Dark mode harmony (restores dark sage-and-gold palette after light theme rules) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1f18;
+    --card: #242920;
+    --ink: #eef0e6;
+    --head: #dfd0a8;
+    --mute: #a9b09f;
+    --sage: #2e3a28;
+    --deep: #7fa068;
+    --beige: #2d2b22;
+    --line: #383e32;
+    --sb-bg: #1e241b;
+    --sb-ink: #eef0e6;
+    --sb-mute: #9ea695;
+  }
+  :root:not([data-theme="light"]) aside {
+    background: linear-gradient(180deg, #1f251c 0%, #191d16 100%) !important;
+    border-right-color: #343a2e !important;
+  }
+  :root:not([data-theme="light"]) aside .logo i { color: #dfd0a8 !important; }
+  :root:not([data-theme="light"]) aside .lg,
+  :root:not([data-theme="light"]) aside .me .av { background: #2c2a20 !important; color: #dfd0a8 !important; border-color: #4b4330 !important; }
+  :root:not([data-theme="light"]) aside .nv { color: #cfd6c7 !important; }
+  :root:not([data-theme="light"]) aside .nv:hover { background: rgba(255, 255, 255, 0.07) !important; color: #fff !important; }
+  :root:not([data-theme="light"]) aside .nv.on { background: #2c3527 !important; color: #fff !important; }
+  :root:not([data-theme="light"]) aside .me { background: rgba(255, 255, 255, 0.05) !important; border-color: #363d30 !important; }
+  :root:not([data-theme="light"]) aside .mnav { background: #282e24 !important; border-color: #3d4436 !important; }
+  :root:not([data-theme="light"]) .pb-tag.open { background: #1f3a29; color: #86efac; }
+  :root:not([data-theme="light"]) .tech-card.busy { background: rgba(37, 99, 235, 0.16); border-color: rgba(147, 197, 253, 0.4); }
+  :root:not([data-theme="light"]) .tech-card.busy .tech-av { background: #1e3a5f; color: #93c5fd; }
+  :root:not([data-theme="light"]) .tech-st.busy { color: #93c5fd; }
+}

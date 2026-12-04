@@ -29,9 +29,8 @@
     getSlots: "Checking available times…",
     createHold: "Reserving your slot…",
     uploadReference: "Uploading your reference photo…",
-    payDeposit: "Taking you to secure payment…",
-    payDepositTest: "Confirming your deposit…",
-    payBalanceOnline: "Taking you to secure payment…",
+    submitReview: "Saving your review…",
+    recordCommissionPayout: "Recording commission payout…",
     myAppointments: "Loading your appointments…",
     cancelMyBooking: "Cancelling your appointment…",
     rescheduleMyBooking: "Sending your request…",
@@ -103,7 +102,7 @@
     reviewReschedule: "Saving your decision…"
   };
   // Calls that end in a full-page redirect: keep the screen up instead of flashing the old page.
-  var STICKY = { payDeposit: 1, payBalanceOnline: 1 };
+  var STICKY = {};
 
   // ---- DOM ------------------------------------------------------------------------------------------------
   var CSS =
