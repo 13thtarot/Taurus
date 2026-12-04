@@ -548,6 +548,17 @@
 .dsec-h h3 { margin: 0; }
 /* Tables: message row when nothing matches */
 td.empty { text-align: center; padding: 1.4rem .8rem; color: var(--mute, #999); }
+/* Grouped sidebar, sub-tabs, detail list, pagination */
+.nav-grp { display: block; margin: .85rem 0 .25rem; font-size: .68rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
+.subtabs { display: flex; gap: .4rem; flex-wrap: wrap; margin: 0 0 1rem; border-bottom: 1px solid var(--line); padding-bottom: .6rem; }
+.subtab { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 99px; padding: .42rem .95rem; font: inherit; font-size: .88rem; cursor: pointer; }
+.subtab.on { background: var(--deep); color: #fff; border-color: var(--deep); }
+.sumlist { display: grid; grid-template-columns: auto 1fr; gap: .35rem 1rem; margin: .6rem 0; font-size: .9rem; }
+.sumlist dt { color: var(--mute); font-weight: 500; }
+.sumlist dd { margin: 0; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .85rem; padding-top: .7rem; border-top: 1px solid var(--line); font-size: .84rem; color: var(--mute); flex-wrap: wrap; }
+.pager .row { gap: .35rem; }
+.mc { width: min(580px, 100%); }
 
 /* ================= Mobile: menu collapses behind "☰ Menu" ================= */
 .mnav { display: none; }

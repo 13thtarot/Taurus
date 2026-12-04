@@ -198,20 +198,32 @@
           ["bill", "Billing & Payment"],
         ],
         owner: [
-          ["dash", "Dashboard"],
-          ["appts", "Appointments"],
-          ["pay", "Payment checks"],
-          ["resched", "Reschedule requests"],
-          ["cust", "Customer Records"],
-          ["tx", "Transactions"],
-          ["rep", "Reports & Analytics"],
-          ["hs", "Hours, Services & Days Off"],
-          ["gal", "Gallery & Photos"],
-          ["team", "Staff & Technicians"],
-          ["comm", "Commission Reports"],
-          ["bk", "Backup"],
+          ["dash", "Dashboard", "Operations"],
+          ["appts", "Appointments", "Operations"],
+          ["appr", "Approvals", "Operations"],
+          ["cust", "Customer Records", "Operations"],
+          ["tx", "Transactions", "Finance"],
+          ["rep", "Reports & EOD", "Finance"],
+          ["comm", "Commission Reports", "Finance"],
+          ["hs", "Services & Hours", "Salon Setup"],
+          ["gal", "Gallery & Photos", "Salon Setup"],
+          ["team", "Staff & Technicians", "Salon Setup"],
+          ["bk", "Backup", "Salon Setup"],
         ],
       };
+      let OPAG = {}, HS_TAB = "svc";
+      function opage(list, key, per = 15) {
+        const total = list.length, pages = Math.max(1, Math.ceil(total / per));
+        let cur = OPAG[key] || 1;
+        if (cur > pages) cur = pages;
+        if (cur < 1) cur = 1;
+        OPAG[key] = cur;
+        const start = (cur - 1) * per, items = list.slice(start, start + per);
+        const html = total > per
+          ? `<div class="pager"><span>Showing ${start + 1}–${Math.min(start + per, total)} of ${total}</span><div class="row"><button class="btn w sm" ${cur <= 1 ? "disabled" : ""} onclick="OPAG['${key}']=${cur - 1};render()">← Prev</button><span>Page ${cur} of ${pages}</span><button class="btn w sm" ${cur >= pages ? "disabled" : ""} onclick="OPAG['${key}']=${cur + 1};render()">Next →</button></div></div>`
+          : "";
+        return { items, html };
+      }
       let V = "customer",
         P = "home",
         ST = null,
@@ -231,7 +243,7 @@
       let HE = "";
       const te = (id) => (TE.find((x) => x.id === id) || { n: "Unassigned" }).n,
         LB = {
-          pending: "Awaiting deposit",
+          pending: "Held",
           expired: "Expired",
           confirmed: "Confirmed",
           waiting: "Waiting",
@@ -338,12 +350,13 @@ ${eodCard()}`;
       }
       function eodCard() {
         const list = (DB.closings || []).filter((c) => c.business_day >= RG.f && c.business_day <= RG.t);
-        const rows = list.map((c) => {
+        const pg = opage(list, "eod", 10);
+        const rows = pg.items.map((c) => {
           const v = +c.variance, vTxt = Math.abs(v) < 0.01 ? '<span style="color:var(--deep)">Balanced</span>' : `<span style="color:var(--red)">${v > 0 ? "+" : ""}${php(v)}</span>`;
           const dig = +c.actual_gcash + +c.actual_maya + +c.actual_card + +c.actual_bank;
           return `<tr><td><b>${esc(c.business_day)}</b></td><td>${php(c.actual_cash)}<br><small class="mute">exp ${php(c.expected_cash)}</small></td><td>${php(dig)}</td><td>${php(c.expected_total)}</td><td><b>${php(c.actual_total)}</b></td><td>${vTxt}</td><td>${esc(c.by || "-")}${c.notes ? '<br><small class="mute">' + esc(c.notes) + "</small>" : ""}</td></tr>`;
         }).join("");
-        return `<div class="card" style="margin-top:1rem"><b>End-of-Day shift closings</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Cash counted</th><th>Digital / Card</th><th>Expected</th><th>Counted</th><th>Variance</th><th>Closed by</th></tr>${rows || '<tr><td colspan="7" class="mute">No end-of-day closings recorded in this date range yet.</td></tr>'}</table></div></div>`;
+        return `<div class="card" style="margin-top:1rem"><b>End-of-Day shift closings</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Cash counted</th><th>Digital / Card</th><th>Expected</th><th>Counted</th><th>Variance</th><th>Closed by</th></tr>${rows || '<tr><td colspan="7" class="mute">No end-of-day closings recorded in this date range yet.</td></tr>'}</table></div>${pg.html}</div>`;
       }
       const X = (id) => DB.SV.find((s) => s.id === id),
         pm = (v) => {
@@ -502,7 +515,14 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       function ohs() {
         const H = DB.hours;
-        return payCard() + contactCard() + `<div class="card" style="margin-bottom:1rem"><b>Operating hours</b><div class="cards" style="grid-template-columns:repeat(4,1fr)">${tm("Opens", H.o, "o")}${tm("Closes", H.c, "c")}${tm("Lunch starts", H.ls, "ls")}${tm("Lunch ends", H.le, "le")}</div>${HE ? `<div class="msg">${HE}</div>` : ""}<small>Times use 30-minute steps.</small><label>Open days</label><div class="row" style="justify-content:flex-start;gap:1.2rem">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label style="display:inline-flex;gap:.3rem;align-items:center;margin:0;font-weight:400"><input type="checkbox" style="width:auto" ${DB.openDays.includes(d) ? "checked" : ""} onchange="togDay(${d},this.checked)">${DN[d]}</label>`).join("")}</div></div>
+        const tabs = `<div class="subtabs">${[
+          ["svc", "Services & Prices"],
+          ["hrs", "Hours & Days Off"],
+          ["pay", "Payments & Contact"],
+        ].map(([k, l]) => `<button type="button" class="subtab ${HS_TAB === k ? "on" : ""}" onclick="HS_TAB='${k}';render()">${l}</button>`).join("")}</div>`;
+        if (HS_TAB === "pay") return tabs + payCard() + contactCard();
+        if (HS_TAB === "hrs") {
+          return tabs + `<div class="card" style="margin-bottom:1rem"><b>Operating hours</b><div class="cards" style="grid-template-columns:repeat(4,1fr)">${tm("Opens", H.o, "o")}${tm("Closes", H.c, "c")}${tm("Lunch starts", H.ls, "ls")}${tm("Lunch ends", H.le, "le")}</div>${HE ? `<div class="msg">${HE}</div>` : ""}<small>Times use 30-minute steps.</small><label>Open days</label><div class="row" style="justify-content:flex-start;gap:1.2rem">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label style="display:inline-flex;gap:.3rem;align-items:center;margin:0;font-weight:400"><input type="checkbox" style="width:auto" ${DB.openDays.includes(d) ? "checked" : ""} onchange="togDay(${d},this.checked)">${DN[d]}</label>`).join("")}</div></div>
 <div class="card" style="margin-bottom:1rem"><b>Days off</b><div class="row" style="justify-content:flex-start;margin:.5rem 0"><input type="date" id="do" style="width:auto"><button class="btn sm" onclick="addOff()">Add day off</button></div><div class="chips">${
           [...DB.off]
             .sort()
@@ -512,8 +532,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
             )
             .join("") ||
           "<small>No days off set. Customers cannot book on days off or on closed days.</small>"
-        }</div></div>
-<div class="row"><h3 style="margin:1rem 0 .4rem">Price list</h3><button class="btn sm" onclick="svAddM()">+ Add service</button></div><div class="card"><div class="tbl"><table style="min-width:1000px"><tr><th>Preview</th><th>Name</th><th>Group</th><th>Price</th><th>Max price</th><th>Minutes</th><th>Max min</th><th></th></tr>${DB.SV.map(svRow).join("")}</table></div><small>Max price and max minutes: 0 means no range.</small></div>`;
+        }</div></div>`;
+        }
+        const pg = opage(DB.SV, "svcs", 12);
+        return tabs + `<div class="row"><h3 style="margin:0 0 .4rem">Price list</h3><button class="btn sm" onclick="svAddM()">+ Add service</button></div><div class="card"><div class="tbl"><table style="min-width:1000px"><tr><th>Preview</th><th>Name</th><th>Group</th><th>Price</th><th>Max price</th><th>Minutes</th><th>Max min</th><th></th></tr>${pg.items.map(svRow).join("")}</table></div>${pg.html}<small>Max price and max minutes: 0 means no range.</small></div>`;
       }
       async function addOff() {
         const v = $("#do").value;
@@ -727,7 +749,8 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
             (a.name + a.svc + a.code).toLowerCase().includes(q),
           );
         L.sort((a, b) => key(b).localeCompare(key(a)));
-        return `<div class="row" style="justify-content:flex-start;margin-bottom:.8rem"><input style="max-width:240px" placeholder="Search" value="${esc(F.q)}" onchange="F.q=this.value;render()"><select style="max-width:200px" onchange="F.s=this.value;render()"><option value="">All statuses</option><option value="attn" ${F.s === "attn" ? "selected" : ""}>Needs attention (${nAttn})</option>${Object.keys(
+        const pg = opage(L, "appts", 15);
+        return `<div class="row" style="justify-content:flex-start;margin-bottom:.8rem"><input style="max-width:240px" placeholder="Search" value="${esc(F.q)}" onchange="F.q=this.value;OPAG.appts=1;render()"><select style="max-width:200px" onchange="F.s=this.value;OPAG.appts=1;render()"><option value="">All statuses</option><option value="attn" ${F.s === "attn" ? "selected" : ""}>Needs attention (${nAttn})</option>${Object.keys(
           LB,
         )
           .map(
@@ -736,24 +759,21 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )
           .join(
             "",
-          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';render()">${nAttn} not finished</button>` : ""}<button class="btn sm" style="margin-left:auto" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, mark them as no-show, or open Front Desk to bill them.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>When</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${L.slice(
-          0,
-          200,
-        )
+          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}<button class="btn sm" style="margin-left:auto" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, mark them as no-show, or open Front Desk to bill them.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>When</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${pg.items
           .map(
             (a) =>
               `<tr><td>${a.date}<br><small>${m2t(a.start)}</small></td><td>${esc(a.name)}${a.phone ? '<br><small class="mute">' + esc(a.phone) + "</small>" : ""}</td><td>${a.svc}</td><td>${te(a.staff)}</td><td>${a.station || "-"}</td><td>${pill(a.status)}${nf(a) ? ' <span class="pill noshow">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed">Paid</span>' : ""}</td><td><div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" onclick="oSetSt('${a.id}','noshow')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Mark as completed</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
           )
           .join(
             "",
-          )}${L.length ? "" : `<tr><td colspan="7" class="empty">${q ? `No appointments match “${esc(F.q)}”${F.s ? " with this status" : ""}. <a class="pr" style="cursor:pointer" onclick="F.q='';render()">Clear the search</a>` : F.s === "attn" ? "No unfinished bookings. Everything from past days has been completed or closed." : F.s ? `No ${esc(LB[F.s] || F.s).toLowerCase()} appointments.` : "No appointments yet."}${F.s ? ` <a class="pr" style="cursor:pointer" onclick="F.s='';render()">Show all statuses</a>` : ""}</td></tr>`}</table></div>${L.length > 200 ? "<small>Showing the latest 200.</small>" : ""}</div>`;
+          )}${pg.items.length ? "" : `<tr><td colspan="7" class="empty">${q ? `No appointments match “${esc(F.q)}”${F.s ? " with this status" : ""}. <a class="pr" style="cursor:pointer" onclick="F.q='';OPAG.appts=1;render()">Clear the search</a>` : F.s === "attn" ? "No unfinished bookings. Everything from past days has been completed or closed." : F.s ? `No ${esc(LB[F.s] || F.s).toLowerCase()} appointments.` : "No appointments yet."}${F.s ? ` <a class="pr" style="cursor:pointer" onclick="F.s='';OPAG.appts=1;render()">Show all statuses</a>` : ""}</td></tr>`}</table></div>${pg.html}</div>`;
       }
       function otx() {
         const L = [...DB.appts, ...(DB.walkSales || [])]
           .filter((a) => a.total != null && (["completed", "voided"].includes(a.status) || ["paid", "voided"].includes(a.saleStatus)))
-          .sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)) || key(b).localeCompare(key(a))) // newest payment first
-          .slice(0, 300);
-        return `<div class="card"><div class="tbl"><table><tr><th>Paid</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th></tr>${L.map((a) => `<tr><td>${a.paidAt ? new Date(a.paidAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : a.date}</td><td>${esc(a.rno || a.code)}</td><td>${esc(a.name)}${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}</td><td>${esc(a.method || "-")}</td><td>${php(a.total)}</td><td>${esc(a.by || "-")}</td><td>${pill(a.status)}</td></tr>`).join("") || '<tr><td colspan="7">No transactions yet.</td></tr>'}</table></div><small>Newest first, latest 300 transactions (scheduled appointments and walk-in sales).</small></div>`;
+          .sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)) || key(b).localeCompare(key(a))); // newest payment first
+        const pg = opage(L, "tx", 15);
+        return `<div class="card"><div class="tbl"><table><tr><th>Paid</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th></tr>${pg.items.map((a) => `<tr><td>${a.paidAt ? new Date(a.paidAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : a.date}</td><td>${esc(a.rno || a.code)}</td><td>${esc(a.name)}${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}</td><td>${esc(a.method || "-")}</td><td>${php(a.total)}</td><td>${esc(a.by || "-")}</td><td>${pill(a.status)}</td></tr>`).join("") || '<tr><td colspan="7">No transactions yet.</td></tr>'}</table></div>${pg.html}<small>Newest first (scheduled appointments and walk-in sales).</small></div>`;
       }
       function ocust() {
         const m = {};
@@ -782,8 +802,9 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const q = F.c.toLowerCase(),
           L = Object.values(m)
             .filter((c) => (c.n + c.p).toLowerCase().includes(q))
-            .sort((SORTC[F.cs] || SORTC.az)[1]);
-        return `<div class="row" style="justify-content:flex-start;gap:.6rem;margin-bottom:.8rem"><input style="max-width:280px" placeholder="Search name or phone" value="${esc(F.c)}" onchange="F.c=this.value;render()"><label for="cs" style="margin:0">Sort by</label><select id="cs" style="width:auto" onchange="F.cs=this.value;render()">${Object.entries(SORTC).map(([k, [l]]) => `<option value="${k}" ${F.cs === k ? "selected" : ""}>${l}</option>`).join("")}</select><small class="mute">${L.length} customer${L.length === 1 ? "" : "s"}</small></div><div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Most availed</th><th>Last</th><th>Next</th></tr>${L.length ? "" : `<tr><td colspan="5" class="empty">${q ? `No customers match “${esc(F.c)}”. <a class="pr" style="cursor:pointer" onclick="F.c='';render()">Clear the search</a>` : "No customers yet."}</td></tr>`}${L.map(
+            .sort((SORTC[F.cs] || SORTC.az)[1]),
+          pg = opage(L, "cust", 15);
+        return `<div class="row" style="justify-content:flex-start;gap:.6rem;margin-bottom:.8rem"><input style="max-width:280px" placeholder="Search name or phone" value="${esc(F.c)}" onchange="F.c=this.value;OPAG.cust=1;render()"><label for="cs" style="margin:0">Sort by</label><select id="cs" style="width:auto" onchange="F.cs=this.value;OPAG.cust=1;render()">${Object.entries(SORTC).map(([k, [l]]) => `<option value="${k}" ${F.cs === k ? "selected" : ""}>${l}</option>`).join("")}</select><small class="mute">${L.length} customer${L.length === 1 ? "" : "s"}</small></div><div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Most availed</th><th>Last</th><th>Next</th></tr>${pg.items.length ? "" : `<tr><td colspan="5" class="empty">${q ? `No customers match “${esc(F.c)}”. <a class="pr" style="cursor:pointer" onclick="F.c='';OPAG.cust=1;render()">Clear the search</a>` : "No customers yet."}</td></tr>`}${pg.items.map(
           (c) =>
             `<tr><td><b>${esc(c.n)}</b></td><td>${esc(c.p)}</td><td>${
               Object.entries(c.s)
@@ -792,7 +813,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
                 .map((e) => (DB.SV.find((s) => s.id == e[0]) || { n: "(removed)" }).n)
                 .join(", ") || "-"
             }</td><td>${c.l || "-"}</td><td>${c.x || "-"}</td></tr>`,
-        ).join("")}</table></div></div>`;
+        ).join("")}</table></div>${pg.html}</div>`;
       }
       const plHTML = () =>
         `<section class="sec"><div class="wrap" style="max-width:420px"><div class="lg" style="width:56px;height:56px;font-size:2rem;margin:0 auto 1rem">f</div><div class="card auth"><h2 style="text-align:center">${V === "owner" ? "Owner" : "Staff"} sign in</h2><p class="mute" style="text-align:center">Sign in to manage Fairytale Nails Salon.</p>${fld("lu", "Username or email").replace("<input", '<input autocomplete="username" autocapitalize="none"')}<label for="lp">Password</label><div class="pwrow"><input id="lp" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')plog()" placeholder="Enter your password"><button class="eye" type="button" onclick="togglePassword('lp',this)">Show</button></div>${pwrLink()}<div id="le"></div><p><button class="btn" style="width:100%" onclick="plog()">Sign in</button></p></div></div></section>`;
@@ -813,6 +834,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       const PG = () => ({
         dash: odash,
         appts: oappts,
+        appr: () => apprHTML(),
         pay: () => pckHTML(),
         resched: () => rsqHTML(),
         cust: ocust,
@@ -863,13 +885,20 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const nm = o ? OWNR().name || OWNR().user : ST.name,
           pg = (PG()[P] || PG().dash)();
         const staffHref = /\.html$/i.test(location.pathname) ? "staff-ui-enhanced.html" : "/staff";
+        let lastGrp = "";
+        const navHtml = NAVS[V].map(([k, l, g]) => {
+          const hdr = g && g !== lastGrp ? `<span class="nav-grp">${g}</span>` : "";
+          if (g) lastGrp = g;
+          return `${hdr}<div class="nv ${P === k ? "on" : ""}" onclick="go('${k}')">${l}${navCount(k)}</div>`;
+        }).join("");
+        const titleRow = NAVS[V].find((x) => x[0] === P) || NAVS[V][0];
         $("#app").innerHTML =
-          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small style="margin:1rem 0 .4rem;letter-spacing:.12em">${o ? "OWNER" : "STAFF"} PORTAL</small>${NAVS[V].map(([k, l]) => `<div class="nv ${P === k ? "on" : ""}" onclick="go('${k}')">${l}${navCount(k)}</div>`).join("")}<a class="nv" href="${staffHref}" style="margin-top:.5rem;border-top:1px solid var(--line);padding-top:.7rem;text-decoration:none">Front Desk (Staff) →</a><div class="me"><span class="lg" style="font:600 .8rem Poppins">${nm
+          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small style="margin:1rem 0 .2rem;letter-spacing:.12em">${o ? "OWNER" : "STAFF"} PORTAL</small>${navHtml}<a class="nv" href="${staffHref}" style="margin-top:.5rem;border-top:1px solid var(--line);padding-top:.7rem;text-decoration:none">Front Desk (Staff) →</a><div class="me"><span class="lg" style="font:600 .8rem Poppins">${nm
             .split(" ")
             .map((x) => x[0])
             .join(
               "",
-            )}</span><span><b>${nm}</b><br><small>${o ? "Salon Owner" : "Receptionist-manager"}</small><br><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${NAVS[V].find((x) => x[0] === P)[1]}</span><br><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div><span><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
+            )}</span><span><b>${nm}</b><br><small>${o ? "Salon Owner" : "Receptionist-manager"}</small><br><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div><span><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
       }
 
       /* ================= Supabase data layer ================= */

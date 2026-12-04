@@ -116,9 +116,20 @@ function pckErr(e) {
 }
 
 /* ---------- menu counts (#5): how many receipts and reschedule requests are waiting ---------- */
+var APPR_TAB = "pay";
 function navCount(k) {
-  var n = k === "pay" ? PCK.list.length : k === "resched" ? RSQ.list.length : 0;
+  var n = k === "pay" ? PCK.list.length
+    : k === "resched" ? RSQ.list.length
+    : k === "appr" ? PCK.list.length + RSQ.list.length
+    : 0;
   return n ? ' <span class="nbadge" title="' + n + ' waiting">' + n + "</span>" : "";
+}
+function apprHTML() {
+  var tabs = '<div class="subtabs">' +
+    '<button type="button" class="subtab' + (APPR_TAB === "pay" ? " on" : "") + '" onclick="APPR_TAB=\'pay\';render()">Payment checks' + navCount("pay") + '</button>' +
+    '<button type="button" class="subtab' + (APPR_TAB === "resched" ? " on" : "") + '" onclick="APPR_TAB=\'resched\';render()">Reschedule requests' + navCount("resched") + '</button>' +
+    '</div>';
+  return tabs + (APPR_TAB === "resched" ? rsqHTML() : pckHTML());
 }
 // Reloads both lists quietly; true when a count changed (so the page only redraws when needed).
 async function countsLoad() {
