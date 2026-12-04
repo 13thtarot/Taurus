@@ -7,7 +7,7 @@ today=()=>{const p=parts(Date.now());return `${p.year}-${p.month}-${p.day}`},
 hm=iso=>{const p=parts(iso);return `${p.hour}:${p.minute}`};
 const LB={confirmed:"Confirmed",waiting:"Waiting",service:"In service",completed:"Completed",cancelled:"Cancelled",noshow:"No-show",held:"Pending",refunded:"Refunded",voided:"Voided",expired:"Expired"},
 pill=s=>`<span class="pill ${s==="held"?"waiting":s}">${LB[s]||esc(s)}</span>`,
-ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",FORBIDDEN:"This account isn't allowed to do that."},
+ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",FORBIDDEN:"This account isn't allowed to do that."},
 toast=m=>{const d=document.createElement("div");d.className="toast noprint";d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2800)},
 fail=e=>toast(ERR[String((e&&e.message)||"").trim()]||(e&&e.message)||"Something went wrong."),
 modal=h=>{document.body.classList.remove("rcp");$("#md").innerHTML=h?`<div class="mb" onclick="if(event.target===this)modal()"><div class="mc">${h}</div></div>`:""},
@@ -63,20 +63,23 @@ function dash(){
   owing=DB.sales.filter(s=>s.status==="open").reduce((t,s)=>t+ +s.balance_due,0),
   next=a.filter(x=>x.status==="confirmed").slice(0,6);
   return `<div class="stats">${box("Today's bookings",a.filter(x=>!["cancelled","expired","noshow"].includes(x.status)).length,DAY===today()?"today":DAY)}${box("Waiting / in service",n("waiting")+" / "+n("service"),"")}${box("Walk-ins waiting",DB.walk.length,"")}${box("Collected today",php(paid),"paid invoices")}${box("Still owed",php(owing),"open invoices")}</div>
-  <div class="card"><h3>Up next</h3>${next.length?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th></tr>${next.map(x=>`<tr><td>${hm(x.start_at)}</td><td>${esc(x.customer_name)}<br><small>${esc(x.code)}</small></td><td>${esc(svcs(x))}</td><td>${esc(who(x.technician_id))}</td></tr>`).join("")}</table></div>`:'<p class="mute">Nothing waiting to arrive.</p>'}</div>`;
+  <div class="card"><h3>Up next</h3>${next.length?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th></th></tr>${next.map(x=>`<tr><td>${hm(x.start_at)}</td><td>${esc(x.customer_name)}<br><small>${esc(x.code)}${x.customer_phone?" · "+esc(x.customer_phone):""}</small></td><td>${esc(svcs(x))}${(x.appointment_references||[]).length?' <small class="mute">· photo</small>':""}${x.notes?' <small class="mute">· note</small>':""}</td><td>${esc(who(x.technician_id))}</td><td><button class="btn w sm" onclick="apptInfo('${x.id}')">Details</button></td></tr>`).join("")}</table></div>`:'<p class="mute">Nothing waiting to arrive.</p>'}</div>`;
 }
 function acts(a){
-  const b=(l,s,c="")=>`<button class="btn w ${c}" onclick="setSt('${a.id}','${s}')">${l}</button>`;
-  if(a.status==="confirmed")return b("Check in","waiting")+b("No-show","noshow")+b("Cancel","cancelled");
-  if(a.status==="waiting")return b("Start","service")+b("Cancel","cancelled");
-  if(a.status==="service"){const s=sale(a);return s&&s.status==="paid"?`<span class="pill completed">Paid</span><button class="btn" onclick="askDone('${a.id}')">Mark as completed</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w" onclick="invoice('${a.id}')">Edit bill</button><button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment ${php(s.balance_due)}</button>`:`<button class="btn" onclick="invoice('${a.id}')">Bill</button>`}
-  return "";
+  const b=(l,s,c="")=>`<button class="btn w ${c}" onclick="setSt('${a.id}','${s}')">${l}</button>`,
+    det=`<button class="btn w" onclick="apptInfo('${a.id}')">Details</button>`,
+    mv=`<button class="btn w" onclick="staffReschedM('${a.id}')">Move</button>`;
+  if(a.status==="confirmed")return det+b("Check in","waiting")+mv+b("No-show","noshow")+b("Cancel","cancelled");
+  if(a.status==="waiting")return det+b("Start","service")+mv+b("Cancel","cancelled");
+  if(a.status==="service"){const s=sale(a);return det+(s&&s.status==="paid"?`<span class="pill completed">Paid</span><button class="btn" onclick="askDone('${a.id}')">Mark as completed</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w" onclick="invoice('${a.id}')">Edit bill</button><button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment ${php(s.balance_due)}</button>`:`<button class="btn" onclick="invoice('${a.id}')">Bill</button>`)}
+  return det;
 }
 function appts(){
   if(AV.on)return allView();
-  const rows=DB.appts.map(a=>`<tr><td>${hm(a.start_at)}</td><td>${esc(a.customer_name)}${a.is_walkin?" <small>(walk-in)</small>":""}<br><small>${esc(a.code)}</small></td><td>${esc(svcs(a))}</td>
+  const rows=DB.appts.map(a=>{const refs=(a.appointment_references||[]).length,note=a.notes&&a.notes.trim();
+    return `<tr><td>${hm(a.start_at)}</td><td>${esc(a.customer_name)}${a.is_walkin?" <small>(walk-in)</small>":""}<br><small>${esc(a.code)}${a.customer_phone?" · "+esc(a.customer_phone):""}</small></td><td>${esc(svcs(a))}${refs||note?`<br><small class="mute">${refs?refs+" ref photo"+(refs>1?"s":""):""}${refs&&note?" · ":""}${note?"Has note":""}</small>`:""}</td>
   <td>${live(a)?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:esc(who(a.technician_id))}</td>
-  <td>${live(a)&&DB.STN.length?`<select onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,"—")}</select>`:"—"}</td><td>${pill(a.status)}</td><td><div class="row" style="justify-content:flex-start;gap:.4rem">${acts(a)}</div></td></tr>`).join("");
+  <td>${live(a)&&DB.STN.length?`<select onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,"—")}</select>`:"—"}</td><td>${pill(a.status)}</td><td><div class="row" style="justify-content:flex-start;gap:.4rem">${acts(a)}</div></td></tr>`}).join("");
   return `<div class="card"><div class="row"><b>Day</b><input type="date" value="${DAY}" onchange="setDay(this.value)"><button class="btn w" onclick="setDay(today())">Today</button><button class="btn w" onclick="openAll()">Show all appointments</button><button class="btn" onclick="pbOpen()">+ New booking</button></div>
   ${rows?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${rows}</table></div>`:'<p class="mute">No appointments on this day.</p>'}</div>
   <div class="card"><h3>Walk-in queue</h3>${DB.walk.length?DB.walk.map(w=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:.5rem 0"><span><b>${esc(w.guest_name)}</b> · ${esc(w.service_name)}<br><small>waiting since ${hm(w.created_at)}</small></span><span class="row"><button class="btn" onclick="act2(()=>FN.checkinWalkin(${w.id}),'Checked in')">Check in</button><button class="btn w" onclick="act2(()=>FN.removeWalkin(${w.id}),'Removed')">Remove</button></span></div>`).join(""):'<p class="mute">Nobody is waiting.</p>'}
@@ -88,9 +91,9 @@ function cust(){
 }
 function bill(){
   const mine=DB.appts.filter(a=>live(a)||sale(a)),
-  row=a=>{const s=sale(a),pays=(a.payments||[]).filter(p=>p.status==="paid"||p.status==="partially_refunded");
+  row=a=>{const s=sale(a);
     return `<tr><td>${hm(a.start_at)}</td><td>${esc(a.customer_name)}<br><small>${esc(a.code)}</small></td><td>${esc(svcs(a))}</td><td>${s?php(s.total):"—"}</td><td>${s?php(s.balance_due):"—"}</td><td>${s?pill(s.status==="paid"?"completed":s.status==="open"?"waiting":s.status):pill(a.status)}</td>
-    <td><div class="row" style="justify-content:flex-start;gap:.4rem">${live(a)&&(!s||s.status==="open")?`<button class="btn w" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment</button><button class="btn w" onclick="voidM('${s.id}')">Void</button>`:""}${s&&s.status==="paid"?`<button class="btn w" onclick="rcpt('${s.id}')">Receipt</button>`:""}${pays.length&&s&&s.status!=="voided"?`<button class="btn w" onclick="refM('${a.id}')">Refund</button>`:""}</div></td></tr>`};
+    <td><div class="row" style="justify-content:flex-start;gap:.4rem">${live(a)&&(!s||s.status==="open")?`<button class="btn w" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment</button><button class="btn w" onclick="voidM('${s.id}')">Void</button>`:""}${s&&s.status==="paid"?`<button class="btn w" onclick="rcpt('${s.id}')">Receipt</button>`:""}</div></td></tr>`};
   return `<div class="card"><div class="row" style="justify-content:space-between"><span><b>${DAY===today()?"Today":DAY}</b></span><button class="btn" onclick="invoice(null)">New walk-in sale</button></div>
   ${mine.length?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr>${mine.map(row).join("")}</table></div>`:'<p class="mute">Nothing to bill yet.</p>'}</div>`;
 }
@@ -156,13 +159,62 @@ async function savePay(sid){
 }
 const voidM=sid=>modal(`<h3>Void this invoice?</h3><p class="mute">Only unpaid invoices can be voided.</p><label>Reason</label><input id="vr" placeholder="Reason">${MF(`<button class="btn w" onclick="modal()">Keep</button><button class="btn" onclick="doVoid('${sid}')">Void invoice</button>`)}`);
 async function doVoid(sid){const r=$("#vr").value.trim();if(r.length<3)return toast("Please give a reason.");try{await FN.voidOpenSale(sid,r);modal();toast("Invoice voided");await refresh()}catch(e){fail(e)}}
-function refM(aid){
-  const a=DB.appts.find(x=>x.id===aid),ps=(a.payments||[]).filter(p=>p.status==="paid"||p.status==="partially_refunded");
-  modal(`<h3>Request a refund</h3><p class="mute">The owner approves refunds before money moves.</p><label>Payment</label><select id="rp">${ps.map(p=>`<option value="${p.id}" data-a="${p.amount}">${esc(p.kind)} · ${php(p.amount)} · ${esc(p.method||"")}</option>`).join("")}</select><label>Amount</label><input id="ra" type="number" min="1" step="0.01" value="${ps[0]?ps[0].amount:""}"><label>Reason</label><input id="rr" placeholder="Reason">${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveRef()">Send to owner</button>')}`);
+
+/* ---------- appointment details (notes, contact, nail reference photos, history) ---------- */
+async function apptInfo(id){
+  const a=DB.appts.find(x=>x.id===id);if(!a)return;
+  const refs=a.appointment_references||[];
+  const [hist,urls]=await Promise.all([
+    (FN.raw||FN).appointmentHistory(id).catch(()=>[]),
+    Promise.all(refs.map(r=>(FN.raw||FN).referenceUrl(r.storage_path).catch(()=>"")))
+  ]);
+  const paid=(a.payments||[]).filter(p=>p.status==="paid"),paidSum=paid.reduce((t,p)=>t+ +p.amount,0);
+  const when=iso=>new Date(iso).toLocaleString("en-PH",{timeZone:"Asia/Manila",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  const row=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:"";
+  const photos=urls.filter(Boolean).map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Nail design reference" style="display:block;width:100%;max-height:360px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:.4rem"></a>`).join("");
+  const canMove=["confirmed","waiting"].includes(a.status);
+  modal(`<h3>Booking ${esc(a.code)}</h3><p style="margin-top:0">${pill(a.status)}</p>
+  <dl class="sumlist">${row("Customer","<b>"+esc(a.customer_name)+"</b>")}${row("Phone",esc(a.customer_phone||""))}${row("Email",esc(a.customer_email||""))}${row("Schedule",dLabel(a.start_at)+" · "+hm(a.start_at)+" to "+hm(a.end_at))}${row("Services",esc(svcs(a)))}${row("Technician",esc(who(a.technician_id)))}${row("Estimated total",a.est_subtotal?php(a.est_subtotal):"")}${row("Paid so far",paidSum?php(paidSum)+" ("+paid.map(p=>esc(p.method||p.kind)).join(", ")+")":"None yet")}</dl>
+  ${a.notes&&a.notes.trim()?`<div class="card" style="margin:.8rem 0;background:var(--bg)"><small class="mute">Customer notes</small><p style="margin:.25rem 0 0">${esc(a.notes)}</p></div>`:""}
+  ${photos?`<h4 style="margin:.9rem 0 .2rem">Nail design reference</h4>${photos}<small class="mute">Tap the photo to open full size.</small>`:""}
+  ${hist.length?`<h4 style="margin:.9rem 0 .3rem">History</h4>${hist.map(h=>`<div style="border-top:1px solid var(--line);padding:.35rem 0"><small class="mute">${when(h.created_at)}${h.actor?" · "+esc(h.actor):""}</small><br>${esc(h.action)}</div>`).join("")}`:""}
+  ${MF(`${canMove?`<button class="btn w" onclick="staffReschedM('${a.id}')">Reschedule</button>`:""}<button class="btn" onclick="modal()">Close</button>`)}`);
 }
-async function saveRef(){
-  const amt=+$("#ra").value,r=$("#rr").value.trim();if(!(amt>0)||r.length<3)return toast("Enter an amount and a reason.");
-  try{await FN.requestRefund($("#rp").value,amt,r);modal();toast("Refund request sent to the owner");await refresh()}catch(e){fail(e)}
+
+/* ---------- staff-initiated reschedule (keeps paid deposit intact) ---------- */
+let SR=null;
+function srFmtMin(m){const h=Math.floor(m/60),mi=m%60;return ((h%12)||12)+":"+pad(mi)+" "+(h>=12?"PM":"AM")}
+function staffReschedM(id){
+  const a=DB.appts.find(x=>x.id===id);if(!a)return;
+  const dur=Math.max(15,Math.round((new Date(a.end_at)-new Date(a.start_at))/6e4));
+  SR={id:a.id,code:a.code,name:a.customer_name,dur,date:dOf(a.start_at)>=today()?dOf(a.start_at):today(),tech:a.technician_id||0,slots:[],slot:null,busy:false};
+  modal(`<h3>Reschedule ${esc(a.code)}</h3><p class="mute" style="margin-top:0">${esc(a.customer_name)} · ${esc(svcs(a))} (${dur} min). Any paid deposit stays linked to this booking.</p>
+  <label for="sr_d">New date</label><input id="sr_d" type="date" min="${today()}" value="${SR.date}" onchange="SR.date=this.value;SR.slot=null;srLoadSlots()">
+  <label for="sr_t">Technician</label><select id="sr_t" onchange="SR.tech=+this.value;SR.slot=null;srLoadSlots()"><option value="0">Any available technician</option>${DB.TE.map(t=>`<option value="${t.id}" ${SR.tech===t.id?"selected":""}>${esc(t.n)}</option>`).join("")}</select>
+  <label for="sr_s">Available time</label><div id="sr_sw"><small class="mute">Loading available times…</small></div>
+  <label for="sr_r">Note for customer (optional)</label><input id="sr_r" maxlength="200" placeholder="e.g. Requested via phone call">
+  ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" id="sr_go" onclick="srSave()">Move booking</button>')}`);
+  srLoadSlots();
+}
+async function srLoadSlots(){
+  const w=$("#sr_sw");if(!SR||!w)return;
+  w.innerHTML='<small class="mute">Checking available times…</small>';
+  try{
+    const list=await (FN.raw||FN).slotsFor(SR.date,SR.dur,SR.tech);
+    SR.slots=list||[];
+    if(!SR.slots.length){w.innerHTML='<div class="msg">No open slots on this date for that technician. Try another date or technician.</div>';SR.slot=null;return}
+    SR.slot=SR.slots[0];
+    w.innerHTML=`<select id="sr_s" onchange="SR.slot=+this.value">${SR.slots.map(m=>`<option value="${m}">${srFmtMin(m)}</option>`).join("")}</select>`;
+  }catch(e){w.innerHTML=`<div class="msg">${esc((e&&e.message)||"Could not load times.")}</div>`}
+}
+async function srSave(){
+  if(!SR||SR.slot==null)return toast("Pick an available time first.");
+  const r=($("#sr_r")&&$("#sr_r").value||"").trim();
+  try{
+    await FN.rescheduleAppointment(SR.id,SR.date,SR.slot,SR.tech,r);
+    const d=SR.date;SR=null;modal();toast("Booking rescheduled");
+    if(d!==DAY)await setDay(d);else await refresh();
+  }catch(e){fail(e)}
 }
 async function rcpt(sid){
   try{const s=await FN.receipt(sid);
