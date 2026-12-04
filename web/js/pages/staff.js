@@ -7,7 +7,7 @@ today=()=>{const p=parts(Date.now());return `${p.year}-${p.month}-${p.day}`},
 hm=iso=>{const p=parts(iso);return `${p.hour}:${p.minute}`};
 const LB={confirmed:"Confirmed",waiting:"Waiting",service:"In service",completed:"Completed",cancelled:"Cancelled",noshow:"No-show",held:"Pending",refunded:"Refunded",voided:"Voided",expired:"Expired"},
 pill=s=>`<span class="pill ${s==="held"?"waiting":s}">${LB[s]||esc(s)}</span>`,
-ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",FORBIDDEN:"This account isn't allowed to do that."},
+ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",DISCOUNT_ID_REQUIRED:"Enter the Senior Citizen or PWD ID number.",INVALID_DISCOUNT:"Enter a valid discount amount or percentage.",REASON_REQUIRED:"Enter a short reason.",FORBIDDEN:"This account isn't allowed to do that."},
 toast=m=>{const d=document.createElement("div");d.className="toast noprint";d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2800)},
 fail=e=>toast(ERR[String((e&&e.message)||"").trim()]||(e&&e.message)||"Something went wrong."),
 modal=h=>{document.body.classList.remove("rcp");$("#md").innerHTML=h?`<div class="mb" onclick="if(event.target===this)modal()"><div class="mc">${h}</div></div>`:""},
@@ -18,7 +18,7 @@ function togglePassword(id,b){const i=document.getElementById(id);if(!i)return;i
 
 const NAV=[["dash","Dashboard"],["appts","Appointments & Queue"],["pay","Payment checks"],["resched","Reschedule requests"],["cust","Customer Records"],["bill","Billing & Payment"]];
 let ST=null,P="dash",DAY=today(),unwatch=null,
-DB={SV:[],TE:[],STN:[],appts:[],walk:[],sales:[],cust:[],q:""};
+DB={SV:[],TE:[],STN:[],hours:{o:540,c:1140,ls:720,le:780},appts:[],walk:[],sales:[],cust:[],q:""};
 const sale=a=>Array.isArray(a.sales)?a.sales[0]:a.sales,
 svcs=a=>(a.appointment_items||[]).map(i=>i.name).join(", ")||"—",
 who=id=>(DB.TE.find(t=>t.id===id)||{n:"Unassigned"}).n,
@@ -29,10 +29,10 @@ async function loadDay(q){
   const [a,w,s]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(today())]);
   DB.appts=a;DB.walk=w;DB.sales=s;
 }
-async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=c.TE;DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
+async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=c.TE;DB.hours=c.hours||{o:540,c:1140,ls:720,le:780};DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
 async function afterLogin(){
-  const p=await FN.myProfile();
-  ST={name:p.full_name||p.username||p.email};
+  const [p,roles]=await Promise.all([FN.myProfile(),FN.myRoles().catch(()=>[])]);
+  ST={name:p.full_name||p.username||p.email,isOwner:roles.includes("owner")};
   await Promise.all([loadCat(),loadDay(),countsLoad()]);
   if(unwatch)unwatch();
   unwatch=FN.watchStaffBoard(async()=>{ // background refresh: fetch first, then redraw; no loading screen
@@ -74,14 +74,42 @@ function acts(a){
   if(a.status==="service"){const s=sale(a);return det+(s&&s.status==="paid"?`<span class="pill completed">Paid</span><button class="btn" onclick="askDone('${a.id}')">Mark as completed</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w" onclick="invoice('${a.id}')">Edit bill</button><button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment ${php(s.balance_due)}</button>`:`<button class="btn" onclick="invoice('${a.id}')">Bill</button>`)}
   return det;
 }
+function scheduleGrid(){
+  const h=DB.hours||{o:540,c:1140,ls:720,le:780},step=30,
+    cols=[{id:0,n:"Unassigned"},...DB.TE],
+    active=DB.appts.filter(a=>!["cancelled","expired","noshow"].includes(a.status));
+  const minOf=iso=>{const p=parts(iso);return +p.hour*60+ +p.minute};
+  const byCell={},covered={};
+  active.forEach(a=>{
+    const col=a.technician_id||0,s0=Math.floor(minOf(a.start_at)/step)*step,
+      dur=Math.max(step,Math.round((new Date(a.end_at)-new Date(a.start_at))/6e4)),
+      span=Math.max(1,Math.ceil(dur/step));
+    const k=col+"|"+s0;
+    (byCell[k]=byCell[k]||[]).push({a,span});
+    for(let i=1;i<span;i++)covered[col+"|"+(s0+i*step)]=1;
+  });
+  let trs="";
+  for(let t=h.o;t<h.c;t+=step){
+    const lunch=t>=h.ls&&t<h.le;
+    trs+=`<tr class="${lunch?"sg-lunch":""}"><td class="sg-t">${srFmtMin(t)}</td>`+cols.map(c=>{
+      const k=c.id+"|"+t;
+      if(covered[k]&&!byCell[k])return "";
+      const list=byCell[k];
+      if(!list)return `<td>${lunch?'<span class="sg-open">Lunch</span>':""}</td>`;
+      const span=Math.max(...list.map(x=>x.span));
+      return `<td rowspan="${span}">${list.map(({a})=>`<button type="button" class="sg-blk ${a.status}" onclick="apptInfo('${a.id}')"><b>${esc(a.customer_name)}</b><small>${hm(a.start_at)}–${hm(a.end_at)} · ${esc(LB[a.status]||a.status)}</small><small>${esc(svcs(a))}</small></button>`).join('<div style="height:.25rem"></div>')}</td>`;
+    }).join("")+"</tr>";
+  }
+  return `<div class="tbl"><table class="sgrid"><tr><th>Time</th>${cols.map(c=>`<th>${esc(c.n)}</th>`).join("")}</tr>${trs}</table></div><small class="mute">Click any booking block to view details, nail reference photos, or reschedule.</small>`;
+}
 function appts(){
   if(AV.on)return allView();
   const rows=DB.appts.map(a=>{const refs=(a.appointment_references||[]).length,note=a.notes&&a.notes.trim();
     return `<tr><td>${hm(a.start_at)}</td><td>${esc(a.customer_name)}${a.is_walkin?" <small>(walk-in)</small>":""}<br><small>${esc(a.code)}${a.customer_phone?" · "+esc(a.customer_phone):""}</small></td><td>${esc(svcs(a))}${refs||note?`<br><small class="mute">${refs?refs+" ref photo"+(refs>1?"s":""):""}${refs&&note?" · ":""}${note?"Has note":""}</small>`:""}</td>
   <td>${live(a)?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:esc(who(a.technician_id))}</td>
   <td>${live(a)&&DB.STN.length?`<select onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,"—")}</select>`:"—"}</td><td>${pill(a.status)}</td><td><div class="row" style="justify-content:flex-start;gap:.4rem">${acts(a)}</div></td></tr>`}).join("");
-  return `<div class="card"><div class="row"><b>Day</b><input type="date" value="${DAY}" onchange="setDay(this.value)"><button class="btn w" onclick="setDay(today())">Today</button><button class="btn w" onclick="openAll()">Show all appointments</button><button class="btn" onclick="pbOpen()">+ New booking</button></div>
-  ${rows?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${rows}</table></div>`:'<p class="mute">No appointments on this day.</p>'}</div>
+  return `<div class="card"><div class="row"><b>Day</b><input type="date" value="${DAY}" onchange="setDay(this.value)"><button class="btn w" onclick="setDay(today())">Today</button><button class="btn ${AV.grid?"w":""}" onclick="AV.grid=false;render()">List</button><button class="btn ${AV.grid?"":"w"}" onclick="AV.grid=true;render()">Schedule grid</button><button class="btn w" onclick="openAll()">Show all appointments</button><button class="btn" onclick="pbOpen()">+ New booking</button></div>
+  ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${rows}</table></div>`:'<p class="mute">No appointments on this day.</p>')}</div>
   <div class="card"><h3>Walk-in queue</h3>${DB.walk.length?DB.walk.map(w=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:.5rem 0"><span><b>${esc(w.guest_name)}</b> · ${esc(w.service_name)}<br><small>waiting since ${hm(w.created_at)}</small></span><span class="row"><button class="btn" onclick="act2(()=>FN.checkinWalkin(${w.id}),'Checked in')">Check in</button><button class="btn w" onclick="act2(()=>FN.removeWalkin(${w.id}),'Removed')">Remove</button></span></div>`).join(""):'<p class="mute">Nobody is waiting.</p>'}
   <div class="row" style="margin-top:.8rem"><input id="wn" placeholder="Customer name"><select id="ws">${opts(DB.SV,"","Service…")}</select><button class="btn" onclick="addW()">Add walk-in</button></div></div>`;
 }
@@ -94,7 +122,7 @@ function bill(){
   row=a=>{const s=sale(a);
     return `<tr><td>${hm(a.start_at)}</td><td>${esc(a.customer_name)}<br><small>${esc(a.code)}</small></td><td>${esc(svcs(a))}</td><td>${s?php(s.total):"—"}</td><td>${s?php(s.balance_due):"—"}</td><td>${s?pill(s.status==="paid"?"completed":s.status==="open"?"waiting":s.status):pill(a.status)}</td>
     <td><div class="row" style="justify-content:flex-start;gap:.4rem">${live(a)&&(!s||s.status==="open")?`<button class="btn w" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn" onclick="payM('${s.id}',${+s.balance_due})">Take payment</button><button class="btn w" onclick="voidM('${s.id}')">Void</button>`:""}${s&&s.status==="paid"?`<button class="btn w" onclick="rcpt('${s.id}')">Receipt</button>`:""}</div></td></tr>`};
-  return `<div class="card"><div class="row" style="justify-content:space-between"><span><b>${DAY===today()?"Today":DAY}</b></span><button class="btn" onclick="invoice(null)">New walk-in sale</button></div>
+  return `<div class="card"><div class="row" style="justify-content:space-between"><span><b>${DAY===today()?"Today":DAY}</b></span><span class="row" style="gap:.4rem"><button class="btn w" onclick="openEod()">End-of-Day Closing</button><button class="btn" onclick="invoice(null)">New walk-in sale</button></span></div>
   ${mine.length?`<div class="tbl"><table><tr><th>Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr>${mine.map(row).join("")}</table></div>`:'<p class="mute">Nothing to bill yet.</p>'}</div>`;
 }
 /* ---------- "Show all appointments": every booking across dates, so staff can find where one is ---------- */
@@ -133,21 +161,36 @@ function lineRow(l,i){
   const sv=DB.SV.find(s=>s.id===+l.service_id),rng=sv&&sv.px>sv.p;
   return `<div class="row" style="margin:.3rem 0"><select onchange="LN[${i}].service_id=this.value;LN[${i}].unit_price='';invDraw()">${opts(DB.SV,l.service_id,"Service…")}</select><select onchange="LN[${i}].technician_id=this.value">${opts(DB.TE,l.technician_id,"Technician…")}</select>${rng?`<input type="number" style="width:7rem" min="${sv.p}" max="${sv.px}" placeholder="${sv.p}–${sv.px}" value="${l.unit_price||""}" onchange="LN[${i}].unit_price=this.value">`:""}<button class="btn w" onclick="LN.splice(${i},1);invDraw()" aria-label="Remove line">${ic("x")}</button></div>`;
 }
-let INV=null;
+let INV=null,DISC={type:"none",mode:"amount",value:"",id_no:"",reason:""};
 function invDraw(){
   $("#invl").innerHTML=LN.map(lineRow).join("")||'<p class="mute">No services yet.</p>';
 }
+function discDraw(){
+  const w=$("#invd");if(!w)return;
+  const t=DISC.type;
+  if(t==="senior"||t==="pwd"){
+    w.innerHTML=`<label for="d_id">${t==="senior"?"Senior Citizen":"PWD"} ID number</label><input id="d_id" maxlength="60" placeholder="Enter ID number" value="${esc(DISC.id_no||"")}" oninput="DISC.id_no=this.value"><small class="mute">Applies 20% statutory discount + VAT exemption (BIR standard).</small>`;
+  }else if(t==="promo"||t==="manual"){
+    w.innerHTML=`<div class="row" style="gap:.4rem;margin-top:.4rem"><select style="width:auto" onchange="DISC.mode=this.value"><option value="amount" ${DISC.mode==="amount"?"selected":""}>₱ off</option><option value="percent" ${DISC.mode==="percent"?"selected":""}>% off</option></select><input id="d_val" type="number" min="1" step="0.01" placeholder="${DISC.mode==="percent"?"e.g. 10":"e.g. 100"}" value="${esc(DISC.value||"")}" oninput="DISC.value=this.value" style="max-width:120px"><input id="d_why" maxlength="200" placeholder="Reason / promo name" value="${esc(DISC.reason||"")}" oninput="DISC.reason=this.value" style="flex:1"></div>`;
+  }else w.innerHTML="";
+}
 function invoice(id){
-  const a=id&&DB.appts.find(x=>x.id===id);INV={id:id||null};
+  const a=id&&DB.appts.find(x=>x.id===id),s=a&&sale(a);INV={id:id||null};
   LN=a?(a.appointment_items||[]).map(i=>({service_id:i.service_id,technician_id:a.technician_id||"",unit_price:""})):[{service_id:"",technician_id:"",unit_price:""}];
-  modal(`<h3>${a?"Invoice · "+esc(a.customer_name):"New walk-in sale"}</h3>${a?"":'<label>Customer name</label><input id="iw" placeholder="Customer name">'}<div id="invl"></div><p><button class="btn w" onclick="LN.push({service_id:'',technician_id:'',unit_price:''});invDraw()">+ Add service</button></p>${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveInv()">Save invoice</button>')}`);
-  invDraw();
+  DISC=s&&s.discount_type&&s.discount_type!=="none"
+    ?{type:s.discount_type,mode:"amount",value:s.discount_amount||"",id_no:s.discount_id_no||"",reason:s.discount_reason||""}
+    :{type:"none",mode:"amount",value:"",id_no:"",reason:""};
+  modal(`<h3>${a?"Invoice · "+esc(a.customer_name):"New walk-in sale"}</h3>${a?"":'<label>Customer name</label><input id="iw" placeholder="Customer name">'}<div id="invl"></div><p><button class="btn w" onclick="LN.push({service_id:\'\',technician_id:\'\',unit_price:\'\'});invDraw()">+ Add service</button></p>
+  <label for="d_tp">Discount (optional)</label><select id="d_tp" onchange="DISC.type=this.value;discDraw()"><option value="none" ${DISC.type==="none"?"selected":""}>No discount</option><option value="senior" ${DISC.type==="senior"?"selected":""}>Senior Citizen (20% + VAT exempt)</option><option value="pwd" ${DISC.type==="pwd"?"selected":""}>PWD (20% + VAT exempt)</option><option value="promo" ${DISC.type==="promo"?"selected":""}>Promo / Manual discount</option></select><div id="invd"></div>
+  ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveInv()">Save invoice</button>')}`);
+  invDraw();discDraw();
 }
 async function saveInv(){
   const lines=LN.filter(l=>l.service_id).map(l=>({service_id:+l.service_id,technician_id:l.technician_id?+l.technician_id:null,...(l.unit_price?{unit_price:+l.unit_price}:{})}));
   if(!lines.length)return toast(ERR.NO_LINES);
   if(lines.some(l=>!l.technician_id))return toast(ERR.TECHNICIAN_REQUIRED);
-  try{const r=await FN.createInvoice(INV.id,INV.id?null:($("#iw")||{}).value,lines);modal();await refresh();if(r&&r.status==="open"&&+r.balance_due>0){toast("Bill saved. Now collect the balance.");payM(r.id,+r.balance_due)}else toast(r&&r.status==="paid"?"Bill saved and already fully paid. You can mark it completed.":"Bill saved")}catch(e){fail(e)}
+  const disc=DISC.type==="none"?null:{type:DISC.type,mode:DISC.mode,value:DISC.value?+DISC.value:0,id_no:(DISC.id_no||"").trim(),reason:(DISC.reason||"").trim()};
+  try{const r=await FN.createInvoice(INV.id,INV.id?null:($("#iw")||{}).value,lines,disc);modal();await refresh();if(r&&r.status==="open"&&+r.balance_due>0){toast("Bill saved. Now collect the balance.");payM(r.id,+r.balance_due)}else toast(r&&r.status==="paid"?"Bill saved and already fully paid. You can mark it completed.":"Bill saved")}catch(e){fail(e)}
 }
 function payM(sid,bal){
   FN.newPaymentAttempt();
@@ -217,8 +260,40 @@ async function srSave(){
   }catch(e){fail(e)}
 }
 async function rcpt(sid){
-  try{const s=await FN.receipt(sid);
-    modal(`<h3>Receipt ${esc(s.receipt_no||"")}</h3><p class="mute">${esc((s.appointments||{}).code||"Walk-in")}</p><div class="tbl"><table>${(s.sale_items||[]).map(l=>`<tr><td>${esc(l.name)}</td><td style="text-align:right">${php(l.unit_price*l.quantity)}</td></tr>`).join("")}${+s.subtotal!==+s.total?`<tr><td>Subtotal</td><td style="text-align:right">${php(s.subtotal)}</td></tr><tr><td>VAT (${Math.round(+s.tax_rate*100)}%)</td><td style="text-align:right">${php(s.tax_amount)}</td></tr>`:""}<tr><td><b>Total</b></td><td style="text-align:right"><b>${php(s.total)}</b></td></tr>${+s.subtotal===+s.total&&+s.tax_amount>0?`<tr><td><small>VAT included (${Math.round(+s.tax_rate*100)}%)</small></td><td style="text-align:right"><small>${php(s.tax_amount)}</small></td></tr>`:""}</table></div>${MF('<button class="btn w" onclick="modal()">Close</button><button class="btn" onclick="document.body.classList.add(\'rcp\');print()">Print</button>')}`);
+  try{const s=await FN.receipt(sid),disc=+s.discount_amount>0,vatEx=["senior","pwd"].includes(s.discount_type);
+    modal(`<h3>Receipt ${esc(s.receipt_no||"")}</h3><p class="mute">${esc((s.appointments||{}).code||"Walk-in")}</p><div class="tbl"><table>${(s.sale_items||[]).map(l=>`<tr><td>${esc(l.name)}</td><td style="text-align:right">${php(l.unit_price*l.quantity)}</td></tr>`).join("")}${disc?`<tr><td>Subtotal</td><td style="text-align:right">${php(s.subtotal)}</td></tr><tr><td>Discount (${esc(s.discount_reason||s.discount_type)}${s.discount_id_no?" · ID "+esc(s.discount_id_no):""})</td><td style="text-align:right">−${php(s.discount_amount)}</td></tr>`:""}${!disc&&+s.subtotal!==+s.total?`<tr><td>Subtotal</td><td style="text-align:right">${php(s.subtotal)}</td></tr><tr><td>VAT (${Math.round(+s.tax_rate*100)}%)</td><td style="text-align:right">${php(s.tax_amount)}</td></tr>`:""}<tr><td><b>Total</b></td><td style="text-align:right"><b>${php(s.total)}</b></td></tr>${vatEx?`<tr><td colspan="2"><small>VAT-exempt (${s.discount_type==="senior"?"Senior Citizen":"PWD"})</small></td></tr>`:+s.tax_amount>0?`<tr><td><small>VAT included (${Math.round(+s.tax_rate*100)}%)</small></td><td style="text-align:right"><small>${php(s.tax_amount)}</small></td></tr>`:""}</table></div>${MF('<button class="btn w" onclick="modal()">Close</button><button class="btn" onclick="document.body.classList.add(\'rcp\');print()">Print</button>')}`);
+  }catch(e){fail(e)}
+}
+
+/* ---------- End-of-Day (EOD) Cash & Shift Reconciliation ---------- */
+let EOD=null;
+async function openEod(){
+  try{
+    const d=await FN.eodExpected(DAY);
+    const e=d.expected||{cash:0,gcash:0,maya:0,card:0,bank:0,total:0,count:0},c=d.closing;
+    EOD={day:DAY,exp:e};
+    const row=(k,lbl)=>`<tr><td>${lbl}</td><td style="text-align:right">${php(e[k])}</td><td><input id="eod_${k}" type="number" min="0" step="0.01" value="${c?c["actual_"+k]:e[k]}" oninput="eodCalc()" style="width:110px"></td></tr>`;
+    modal(`<h3>End-of-Day Closing · ${esc(DAY)}</h3><p class="mute" style="margin-top:0">${e.count} paid payment${e.count===1?"":"s"} recorded.${c?" Previously closed on "+new Date(c.closed_at).toLocaleTimeString("en-PH",{timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit"})+" (you can update it below).":""}</p>
+    <div class="tbl"><table><tr><th>Method</th><th style="text-align:right">Expected</th><th>Counted / Actual</th></tr>${row("cash","Cash")}${row("gcash","GCash")}${row("maya","Maya")}${row("card","Card terminal")}${row("bank","Bank transfer")}<tr><td><b>Total</b></td><td style="text-align:right"><b>${php(e.total)}</b></td><td><b id="eod_at">${php(c?c.actual_total:e.total)}</b></td></tr></table></div>
+    <p id="eod_var" style="margin:.6rem 0;font-weight:600"></p>
+    <label for="eod_n">Closing notes (optional)</label><input id="eod_n" maxlength="500" placeholder="e.g. Petty cash, drawer notes, or variance explanation" value="${esc(c?c.notes:"")}">
+    ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveEod()">Save EOD closing</button>')}`);
+    eodCalc();
+  }catch(e){fail(e)}
+}
+function eodCalc(){
+  if(!EOD)return;
+  const g=k=>Math.max(0,+($("#eod_"+k)&&$("#eod_"+k).value)||0);
+  const at=g("cash")+g("gcash")+g("maya")+g("card")+g("bank"),v=at-EOD.exp.total;
+  if($("#eod_at"))$("#eod_at").textContent=php(at);
+  if($("#eod_var"))$("#eod_var").innerHTML=Math.abs(v)<0.01?'<span style="color:var(--deep)">Balanced (₱0 variance)</span>':`<span style="color:var(--red)">Variance: ${v>0?"+":""}${php(v)} (${v>0?"over":"short"})</span>`;
+}
+async function saveEod(){
+  if(!EOD)return;
+  const g=k=>Math.max(0,+($("#eod_"+k)&&$("#eod_"+k).value)||0);
+  try{
+    await FN.closeShift({day:EOD.day,cash:g("cash"),gcash:g("gcash"),maya:g("maya"),card:g("card"),bank:g("bank"),notes:($("#eod_n")&&$("#eod_n").value||"").trim()});
+    modal();toast("End-of-Day closing saved");
   }catch(e){fail(e)}
 }
 
@@ -230,8 +305,9 @@ const go=p=>{P=p;render();scrollTo(0,0)};
 function render(){
   if(!ST){$("#app").innerHTML=plHTML();return}
   const logo='<span class="logo" onclick="go(\'dash\')"><span class="lg">f</span><span><i>fairytale</i><small>NAILS SALON</small></span></span>',
-  nm=esc(ST.name),pg=(PG[P]||dash)();
-  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small style="margin:1rem 0 .4rem;letter-spacing:.12em">STAFF PORTAL</small>${NAV.map(([k,l])=>`<div class="nv ${P===k?"on":""}" onclick="go('${k}')">${l}${navCount(k)}</div>`).join("")}<div class="me"><span class="av">${nm.split(" ").map(x=>x[0]).join("").slice(0,2)}</span><span><b>${nm}</b><br><small>Staff</small><br><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${NAV.find(x=>x[0]===P)[1]}</span><br><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
+  nm=esc(ST.name),pg=(PG[P]||dash)(),
+  ownerHref=/\.html$/i.test(location.pathname)?"owner-ui-enhanced.html":"/owner";
+  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small style="margin:1rem 0 .4rem;letter-spacing:.12em">STAFF PORTAL</small>${NAV.map(([k,l])=>`<div class="nv ${P===k?"on":""}" onclick="go('${k}')">${l}${navCount(k)}</div>`).join("")}${ST.isOwner?`<a class="nv" href="${ownerHref}" style="margin-top:.5rem;border-top:1px solid var(--line);padding-top:.7rem;text-decoration:none">← Owner Portal</a>`:""}<div class="me"><span class="av">${nm.split(" ").map(x=>x[0]).join("").slice(0,2)}</span><span><b>${nm}</b><br><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}</small><br><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${NAV.find(x=>x[0]===P)[1]}</span><br><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
 }
 async function boot(){
   $("#app").innerHTML="";
