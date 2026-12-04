@@ -54,6 +54,7 @@ live=a=>["confirmed","waiting","service"].includes(a.status),
 api=q=>q?FN.raw||FN:FN;
 
 async function loadDay(q){
+  await (FN.raw||FN).autoMarkNoshows().catch(()=>0);
   const [a,w,s]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(today())]);
   DB.appts=a;DB.walk=w;DB.sales=s;
 }
@@ -360,8 +361,14 @@ async function saveEod(){
   }catch(e){fail(e)}
 }
 
-// New receipts and reschedule requests also show up without a refresh, even if live updates are off.
-setInterval(async()=>{if(!ST)return;if((await countsLoad())&&!$("#md").innerHTML&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render()},60000);
+// New receipts, reschedule requests, and auto no-shows also update without a refresh, even if live updates are off.
+setInterval(async()=>{
+  if(!ST)return;
+  const ns=await (FN.raw||FN).autoMarkNoshows().catch(()=>0);
+  const chg=await countsLoad();
+  if(ns>0)await loadDay(true);
+  if((chg||ns>0)&&!$("#md").innerHTML&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
+},60000);
 
 /* ---------- shell ---------- */
 const go=p=>{P=p;render();scrollTo(0,0)};
