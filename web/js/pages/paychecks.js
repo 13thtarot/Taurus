@@ -36,13 +36,13 @@ function pckHTML() {
   if (!PCK.list.length) return head + '<div class="card"><p class="mute" style="margin:0">No payments waiting to be checked.</p></div>';
   var rows = PCK.list.map(function (p) {
     var a = p.appointments, svc = (a.appointment_items || []).map(function (i) { return i.name; }).join(", ");
-    return '<tr><td>' + esc(a.customer_name) + '<br><small>' + esc(a.code) + ' · ' + esc(a.customer_phone || "") + '</small></td>' +
-      '<td>' + esc(svc) + '<br><small>' + pckWhen(a.start_at) + '</small></td>' +
-      '<td><b>' + pckMoney(p.amount) + '</b><br><small>' + (p.pay_option === "full" ? "Full payment" : "Down payment") + ' · ' + (p.method === "maya" ? "Maya" : "GCash") + (p.reference_no ? '<br>Ref ' + esc(p.reference_no) : "") + '</small></td>' +
-      '<td>' + pckSent(p.created_at) + '</td>' +
-      '<td><div class="row" style="justify-content:flex-start;gap:.4rem"><button class="btn" onclick="pckView(\'' + p.id + '\')">Check receipt</button></div></td></tr>';
+    return '<tr><td class="nowrap"><b>' + esc(a.customer_name) + '</b><br><small class="mute">' + esc(a.code) + ' · ' + esc(a.customer_phone || "") + '</small></td>' +
+      '<td class="svc-col">' + esc(svc) + '<br><small class="mute">' + pckWhen(a.start_at) + '</small></td>' +
+      '<td class="nowrap"><b>' + pckMoney(p.amount) + '</b><br><small class="mute">' + (p.pay_option === "full" ? "Full payment" : "Down payment") + ' · ' + (p.method === "maya" ? "Maya" : "GCash") + (p.reference_no ? '<br>Ref ' + esc(p.reference_no) : "") + '</small></td>' +
+      '<td class="nowrap">' + pckSent(p.created_at) + '</td>' +
+      '<td style="text-align:right"><button class="btn sm" onclick="pckView(\'' + p.id + '\')">Check receipt</button></td></tr>';
   }).join("");
-  return head + '<div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Booking</th><th>Amount</th><th>Sent</th><th></th></tr>' + rows + '</table></div></div>';
+  return head + '<div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Booking</th><th>Amount</th><th>Sent</th><th style="text-align:right">Actions</th></tr>' + rows + '</table></div></div>';
 }
 
 async function pckView(id) {
@@ -168,14 +168,14 @@ function rsqHTML() {
   if (!RSQ.list.length) return head + '<div class="card"><p class="mute" style="margin:0">No reschedule requests waiting.</p></div>';
   var rows = RSQ.list.map(function (r) {
     var a = r.appointments, svc = (a.appointment_items || []).map(function (i) { return i.name; }).join(", ");
-    return '<tr><td>' + esc(a.customer_name) + '<br><small>' + esc(a.code) + ' · ' + esc(a.customer_phone || "") + '</small></td>' +
-      '<td>' + esc(svc) + '</td>' +
-      '<td>' + rsqSpan(r.old_start, r.old_end, r.old_tech) + '</td>' +
-      '<td>' + rsqSpan(r.new_start, r.new_end, r.new_tech) + '</td>' +
-      '<td>' + pckSent(r.created_at) + '</td>' +
-      '<td><div class="row" style="flex-wrap:nowrap;justify-content:flex-start;gap:.4rem"><button class="btn w sm" onclick="rsqDecline(\'' + r.id + '\')">Decline</button><button class="btn sm" onclick="rsqApprove(\'' + r.id + '\')">Approve</button></div></td></tr>';
+    return '<tr><td class="nowrap"><b>' + esc(a.customer_name) + '</b><br><small class="mute">' + esc(a.code) + ' · ' + esc(a.customer_phone || "") + '</small></td>' +
+      '<td class="svc-col">' + esc(svc) + '</td>' +
+      '<td class="nowrap">' + rsqSpan(r.old_start, r.old_end, r.old_tech) + '</td>' +
+      '<td class="nowrap">' + rsqSpan(r.new_start, r.new_end, r.new_tech) + '</td>' +
+      '<td class="nowrap">' + pckSent(r.created_at) + '</td>' +
+      '<td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end;gap:.35rem"><button class="btn w sm" onclick="rsqDecline(\'' + r.id + '\')">Decline</button><button class="btn sm" onclick="rsqApprove(\'' + r.id + '\')">Approve</button></div></td></tr>';
   }).join("");
-  return head + '<div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Services</th><th>Current time</th><th>Requested time</th><th>Sent</th><th></th></tr>' + rows + '</table></div></div>';
+  return head + '<div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Services</th><th>Current time</th><th>Requested time</th><th>Sent</th><th style="text-align:right">Actions</th></tr>' + rows + '</table></div></div>';
 }
 
 function rsqApprove(id) {
