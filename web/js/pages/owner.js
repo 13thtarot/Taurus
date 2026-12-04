@@ -138,11 +138,55 @@
       const sess = () => null;
       async function showH(id) {
         const a = DB.appts.find((x) => x.id === id);
-        let L = [];
-        try { L = await FN.appointmentHistory(id); } catch (e) {}
+        if (!a) return;
+        const [L, urls] = await Promise.all([
+          (FN.raw || FN).appointmentHistory(id).catch(() => []),
+          Promise.all((a.refs || []).map((p) => (FN.raw || FN).referenceUrl(p).catch(() => ""))),
+        ]);
+        const photos = urls.filter(Boolean).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Nail reference" style="display:block;width:100%;max-height:340px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:.4rem"></a>`).join("");
+        const canMove = ["confirmed", "waiting"].includes(a.status);
         modal(
-          `<h3>History</h3><p class="mute">${esc(a.name)} · ${esc(a.svc)} · ${a.date} ${m2t(a.start)}</p>${L.map((h) => `<div class="row" style="border-top:1px solid var(--line);padding:.5rem 0;align-items:flex-start"><span>${esc(h.action)}<br><small>Handled by ${esc(h.actor_name || "System")}</small></span><small>${new Date(h.created_at).toLocaleString()}</small></div>`).join("") || '<p class="mute">No recorded actions yet.</p>'}${MF(`<button class="btn w" onclick="modal()">Close</button>`)}`,
+          `<h3>Booking ${esc(a.code)}</h3><p class="mute" style="margin-top:0">${esc(a.name)}${a.phone ? " · " + esc(a.phone) : ""}${a.email ? " · " + esc(a.email) : ""}<br>${esc(a.svc)} · ${a.date} ${m2t(a.start)}</p>
+          ${a.notes ? `<div class="card" style="margin:.6rem 0;background:var(--bg)"><small class="mute">Customer notes</small><p style="margin:.2rem 0 0">${esc(a.notes)}</p></div>` : ""}
+          ${photos ? `<h4 style="margin:.8rem 0 .2rem">Nail design reference</h4>${photos}` : ""}
+          <h4 style="margin:.8rem 0 .2rem">History</h4>${L.map((h) => `<div class="row" style="border-top:1px solid var(--line);padding:.5rem 0;align-items:flex-start"><span>${esc(h.action)}<br><small>Handled by ${esc(h.actor_name || "System")}</small></span><small>${new Date(h.created_at).toLocaleString()}</small></div>`).join("") || '<p class="mute">No recorded actions yet.</p>'}${MF(`${canMove ? `<button class="btn w" onclick="ownerReschedM('${a.id}')">Reschedule</button>` : ""}<button class="btn w" onclick="modal()">Close</button>`)}`,
         );
+      }
+      async function oSetSt(id, status) {
+        try { await FN.setStatus(id, status); toast(status === "service" ? "Service started" : "Updated"); await loadAppts(); }
+        catch (e) { fail(e); }
+        render();
+      }
+      let OSR = null;
+      function ownerReschedM(id) {
+        const a = DB.appts.find((x) => x.id === id);
+        if (!a) return;
+        const dur = Math.max(15, a.dur || 60);
+        OSR = { id: a.id, code: a.code, name: a.name, dur, date: a.date >= tdy() ? a.date : tdy(), tech: a.staff || 0, slots: [], slot: null };
+        modal(`<h3>Reschedule ${esc(a.code)}</h3><p class="mute" style="margin-top:0">${esc(a.name)} · ${esc(a.svc)} (${dur} min). Paid deposits stay linked.</p>
+        <label for="osr_d">New date</label><input id="osr_d" type="date" min="${tdy()}" value="${OSR.date}" onchange="OSR.date=this.value;OSR.slot=null;osrLoad()">
+        <label for="osr_t">Technician</label><select id="osr_t" onchange="OSR.tech=+this.value;OSR.slot=null;osrLoad()"><option value="0">Any available technician</option>${TE.filter((t) => t.on !== false).map((t) => `<option value="${t.id}" ${OSR.tech === t.id ? "selected" : ""}>${esc(t.n)}</option>`).join("")}</select>
+        <label for="osr_s">Available time</label><div id="osr_sw"><small class="mute">Loading available times…</small></div>
+        <label for="osr_r">Note for customer (optional)</label><input id="osr_r" maxlength="200" placeholder="e.g. Arranged with salon">
+        ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="osrSave()">Move booking</button>')}`);
+        osrLoad();
+      }
+      async function osrLoad() {
+        const w = $("#osr_sw"); if (!OSR || !w) return;
+        w.innerHTML = '<small class="mute">Checking available times…</small>';
+        try {
+          const list = await (FN.raw || FN).slotsFor(OSR.date, OSR.dur, OSR.tech);
+          OSR.slots = list || [];
+          if (!OSR.slots.length) { w.innerHTML = '<div class="msg">No open slots on this date for that technician.</div>'; OSR.slot = null; return; }
+          OSR.slot = OSR.slots[0];
+          w.innerHTML = `<select id="osr_s" onchange="OSR.slot=+this.value">${OSR.slots.map((m) => `<option value="${m}">${m2t(m)}</option>`).join("")}</select>`;
+        } catch (e) { w.innerHTML = `<div class="msg">${esc((e && e.message) || "Could not load times.")}</div>`; }
+      }
+      async function osrSave() {
+        if (!OSR || OSR.slot == null) return toast("Pick an available time first.");
+        const r = ($("#osr_r") && $("#osr_r").value || "").trim();
+        try { await FN.rescheduleAppointment(OSR.id, OSR.date, OSR.slot, OSR.tech, r); OSR = null; modal(); toast("Booking rescheduled"); await loadAppts(); render(); }
+        catch (e) { fail(e); }
       }
       const NAVS = {
         staff: [
@@ -289,7 +333,17 @@
           ns = L.filter((a) => a.status === "noshow").length;
         return `<div class="row" style="justify-content:flex-start;margin-bottom:1rem"><label style="margin:0">From</label><input type="date" style="width:auto" value="${RG.f}" onchange="RG.f=this.value;finReload()"><label style="margin:0">To</label><input type="date" style="width:auto" value="${RG.t}" onchange="RG.t=this.value;finReload()"></div>
 ${finCard()}<div class="g2"><div class="card"><div class="row"><b>Gross sales over time</b><b style="color:var(--deep)">${php(v.reduce((a, b) => a + b, 0))}</b></div><svg viewBox="0 0 640 190" style="width:100%" role="img" aria-label="Gross sales line chart"><polyline points="${pts}" fill="none" stroke="var(--deep)" stroke-width="2.5"/><text x="20" y="186" font-size="11" fill="var(--mute)">${RG.f}</text><text x="620" y="186" font-size="11" fill="var(--mute)" text-anchor="end">${RG.t}</text><text x="20" y="14" font-size="11" fill="var(--mute)">Peak ${php(mx)}</text></svg></div><div class="card stat"><small>No-show rate</small><b>${((ns / (L.length || 1)) * 100).toFixed(1)}%</b><small>${ns} of ${L.length} appointments</small></div></div>
-<div class="g2" style="grid-template-columns:1fr 1fr"><div class="card"><b>Busiest hours</b><div class="chart" style="height:120px;margin-top:.6rem">${hr.map((y) => `<i style="height:${(y / hm) * 100}%" title="${y}"></i>`).join("")}</div><div class="heat"><small>9a</small><small></small><small>11a</small><small></small><small>1p</small><small></small><small>3p</small><small></small><small>5p</small><small></small></div></div><div class="card"><b>Most popular services</b>${top.map((t, i) => `<div class="row" style="border-top:1px solid var(--line);padding:.45rem 0"><span><span class="mute">0${i + 1}</span> ${(DB.SV.find((s) => s.id == t[0]) || { n: "(removed)" }).n}</span><b>${t[1]}</b></div>`).join("") || '<p class="mute">No data in this range.</p>'}</div></div>`;
+<div class="g2" style="grid-template-columns:1fr 1fr"><div class="card"><b>Busiest hours</b><div class="chart" style="height:120px;margin-top:.6rem">${hr.map((y) => `<i style="height:${(y / hm) * 100}%" title="${y}"></i>`).join("")}</div><div class="heat"><small>9a</small><small></small><small>11a</small><small></small><small>1p</small><small></small><small>3p</small><small></small><small>5p</small><small></small></div></div><div class="card"><b>Most popular services</b>${top.map((t, i) => `<div class="row" style="border-top:1px solid var(--line);padding:.45rem 0"><span><span class="mute">0${i + 1}</span> ${(DB.SV.find((s) => s.id == t[0]) || { n: "(removed)" }).n}</span><b>${t[1]}</b></div>`).join("") || '<p class="mute">No data in this range.</p>'}</div></div>
+${eodCard()}`;
+      }
+      function eodCard() {
+        const list = (DB.closings || []).filter((c) => c.business_day >= RG.f && c.business_day <= RG.t);
+        const rows = list.map((c) => {
+          const v = +c.variance, vTxt = Math.abs(v) < 0.01 ? '<span style="color:var(--deep)">Balanced</span>' : `<span style="color:var(--red)">${v > 0 ? "+" : ""}${php(v)}</span>`;
+          const dig = +c.actual_gcash + +c.actual_maya + +c.actual_card + +c.actual_bank;
+          return `<tr><td><b>${esc(c.business_day)}</b></td><td>${php(c.actual_cash)}<br><small class="mute">exp ${php(c.expected_cash)}</small></td><td>${php(dig)}</td><td>${php(c.expected_total)}</td><td><b>${php(c.actual_total)}</b></td><td>${vTxt}</td><td>${esc(c.by || "-")}${c.notes ? '<br><small class="mute">' + esc(c.notes) + "</small>" : ""}</td></tr>`;
+        }).join("");
+        return `<div class="card" style="margin-top:1rem"><b>End-of-Day shift closings</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Cash counted</th><th>Digital / Card</th><th>Expected</th><th>Counted</th><th>Variance</th><th>Closed by</th></tr>${rows || '<tr><td colspan="7" class="mute">No end-of-day closings recorded in this date range yet.</td></tr>'}</table></div></div>`;
       }
       const X = (id) => DB.SV.find((s) => s.id === id),
         pm = (v) => {
@@ -640,7 +694,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       };
       function obk() {
         const b = DB.backup;
-        return `<div class="card" style="max-width:480px"><b>Backup</b><p>Status: <b style="color:${b ? "var(--deep)" : "var(--red)"}">${b ? "Exported" : "No export yet"}</b><br><small>${b ? "Last export " + new Date(b.t).toLocaleString() : "No export has been made in this session."}</small></p><button class="btn" onclick="doBk()">Export data now</button><p class="mute" style="margin-bottom:0">Downloads a JSON file with services, technicians, settings, appointments, sales, payments and refunds. Your data lives in Supabase, which also keeps its own backups. Keep this file somewhere private.</p></div>`;
+        return `<div class="card" style="max-width:480px"><b>Backup</b><p>Status: <b style="color:${b ? "var(--deep)" : "var(--red)"}">${b ? "Exported" : "No export yet"}</b><br><small>${b ? "Last export " + new Date(b.t).toLocaleString() : "No export has been made in this session."}</small></p><button class="btn" onclick="doBk()">Export data now</button><p class="mute" style="margin-bottom:0">Downloads a JSON file with services, technicians, settings, appointments, sales, and payments. Your data lives in Supabase, which also keeps its own backups. Keep this file somewhere private.</p></div>`;
       }
       async function doBk() {
         try {
@@ -682,13 +736,13 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )
           .join(
             "",
-          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';render()">${nAttn} not finished</button>` : ""}<button class="btn sm" style="margin-left:auto" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. Have staff check them in, bill them and mark them completed, or mark them as no-show.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>When</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${L.slice(
+          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';render()">${nAttn} not finished</button>` : ""}<button class="btn sm" style="margin-left:auto" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, mark them as no-show, or open Front Desk to bill them.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>When</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status</th><th></th></tr>${L.slice(
           0,
           200,
         )
           .map(
             (a) =>
-              `<tr><td>${a.date}<br><small>${m2t(a.start)}</small></td><td>${esc(a.name)}</td><td>${a.svc}</td><td>${te(a.staff)}</td><td>${a.station || "-"}</td><td>${pill(a.status)}${nf(a) ? ' <span class="pill noshow">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed">Paid</span>' : ""}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-start;gap:.4rem">${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Mark as completed</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">History</button></div></td></tr>`,
+              `<tr><td>${a.date}<br><small>${m2t(a.start)}</small></td><td>${esc(a.name)}${a.phone ? '<br><small class="mute">' + esc(a.phone) + "</small>" : ""}</td><td>${a.svc}</td><td>${te(a.staff)}</td><td>${a.station || "-"}</td><td>${pill(a.status)}${nf(a) ? ' <span class="pill noshow">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed">Paid</span>' : ""}</td><td><div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" onclick="oSetSt('${a.id}','noshow')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Mark as completed</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
           )
           .join(
             "",
@@ -808,8 +862,9 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         }
         const nm = o ? OWNR().name || OWNR().user : ST.name,
           pg = (PG()[P] || PG().dash)();
+        const staffHref = /\.html$/i.test(location.pathname) ? "staff-ui-enhanced.html" : "/staff";
         $("#app").innerHTML =
-          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small style="margin:1rem 0 .4rem;letter-spacing:.12em">${o ? "OWNER" : "STAFF"} PORTAL</small>${NAVS[V].map(([k, l]) => `<div class="nv ${P === k ? "on" : ""}" onclick="go('${k}')">${l}${navCount(k)}</div>`).join("")}<div class="me"><span class="lg" style="font:600 .8rem Poppins">${nm
+          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small style="margin:1rem 0 .4rem;letter-spacing:.12em">${o ? "OWNER" : "STAFF"} PORTAL</small>${NAVS[V].map(([k, l]) => `<div class="nv ${P === k ? "on" : ""}" onclick="go('${k}')">${l}${navCount(k)}</div>`).join("")}<a class="nv" href="${staffHref}" style="margin-top:.5rem;border-top:1px solid var(--line);padding-top:.7rem;text-decoration:none">Front Desk (Staff) →</a><div class="me"><span class="lg" style="font:600 .8rem Poppins">${nm
             .split(" ")
             .map((x) => x[0])
             .join(
@@ -839,7 +894,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           lines, rno: sale ? sale.receipt_no : "", saleId: sale ? sale.id : null, saleStatus: sale ? sale.status : "",
           paidAt: sale ? sale.paid_at || sale.created_at || "" : "",
           method: [...new Set(paid.map((x) => x.method))].join(", "), by: sale && names[sale.created_by] ? names[sale.created_by] : "",
-          pays: r.payments || [], hist: [], walkin: r.is_walkin,
+          pays: r.payments || [], notes: r.notes || "", refs: (r.appointment_references || []).map((x) => x.storage_path).filter(Boolean), hist: [], walkin: r.is_walkin,
         };
       }
       function mapWalkSale(s, names) {
@@ -864,17 +919,20 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       async function loadAppts(quiet) {
         const api = quiet ? FN.raw || FN : FN;
         const from = dAgo(365), to = fmt(new Date(Date.now() + 90 * 864e5));
-        const [rows, walks] = await Promise.all([
+        const [rows, walks, closings] = await Promise.all([
           api.ownerAppointments(from, to),
           api.ownerWalkinSales(from, to).catch(() => []),
+          api.listShiftClosings(90).catch(() => []),
         ]);
         const ids = [...new Set([
           ...rows.map((r) => (Array.isArray(r.sales) ? r.sales[0] : r.sales)).filter(Boolean).map((x) => x.created_by),
           ...walks.map((s) => s.created_by),
+          ...closings.map((c) => c.closed_by),
         ].filter(Boolean))];
         const names = await api.profileNames(ids);
         DB.appts = rows.map((r) => mapAppt(r, names));
         DB.walkSales = walks.map((s) => mapWalkSale(s, names));
+        DB.closings = closings.map((c) => ({ ...c, by: names[c.closed_by] || "" }));
       }
       async function loadStaff() {
         DB.staff = (await FN.listStaff()).map((x) => ({ id: x.user_id, name: x.full_name || x.email, user: x.email, on: x.active ? 1 : 0 }));

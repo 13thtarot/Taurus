@@ -33,8 +33,8 @@ export const checkinWalkin = (queueId) => sb.rpc("walkin_checkin", { p_queue: qu
 export const removeWalkin = (queueId) => sb.rpc("walkin_remove", { p_queue: queueId }).then(must);
 
 /** lines: [{ service_id, unit_price?, technician_id }]; appointmentId null => manual walk-in sale. */
-export const createInvoice = (appointmentId, walkinName, lines) =>
-  sb.rpc("create_invoice", { p_appt: appointmentId || null, p_walkin_name: walkinName || null, p_lines: lines }).then(must);
+export const createInvoice = (appointmentId, walkinName, lines, discount = null) =>
+  sb.rpc("create_invoice", { p_appt: appointmentId || null, p_walkin_name: walkinName || null, p_lines: lines, p_discount: discount || null }).then(must);
 
 let payKey = null;                                     // reuse the same key across retries of one click-flow
 export const newPaymentAttempt = () => (payKey = newKey());
@@ -50,3 +50,9 @@ export const todaysSales = async (isoDate) => {
   const from = new Date(isoDate + "T00:00:00+08:00").toISOString();
   return must(await sb.from("sales").select("*, sale_items(*)").gte("created_at", from).order("created_at", { ascending: false }));
 };
+export const eodExpected = (isoDate) => sb.rpc("eod_expected", { p_day: isoDate }).then(must);
+export const closeShift = ({ day, cash, gcash, maya, card, bank, notes = "" }) =>
+  sb.rpc("staff_close_shift", {
+    p_day: day, p_actual_cash: cash, p_actual_gcash: gcash, p_actual_maya: maya,
+    p_actual_card: card, p_actual_bank: bank, p_notes: notes,
+  }).then(must);

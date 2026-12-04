@@ -339,6 +339,21 @@
         background: var(--pink);
         color: var(--red);
       }
+      /* ---------- visual schedule grid (Technician x Time) ---------- */
+      .sgrid { width: 100%; border-collapse: collapse; min-width: 680px; }
+      .sgrid th, .sgrid td { border: 1px solid var(--line); padding: 0.35rem 0.45rem; vertical-align: top; }
+      .sgrid th { background: var(--beige); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; position: sticky; top: 0; z-index: 2; }
+      .sgrid td.sg-t { width: 74px; white-space: nowrap; font-size: 0.76rem; color: var(--mute); background: var(--bg); font-weight: 500; }
+      .sgrid tr.sg-lunch td { background: repeating-linear-gradient(-45deg, var(--bg), var(--bg) 6px, var(--line) 6px, var(--line) 7px); opacity: 0.7; }
+      .sg-blk { display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid var(--deep); border-radius: 6px; padding: 0.35rem 0.45rem; background: var(--sage); color: var(--ink); font: inherit; font-size: 0.78rem; line-height: 1.3; cursor: pointer; }
+      .sg-blk:hover { filter: brightness(0.96); }
+      .sg-blk.waiting { border-left-color: #b7791f; background: #fef3c7; color: #5c3d0e; }
+      .sg-blk.service { border-left-color: #2b6cb0; background: #dbeafe; color: #1e3a5f; }
+      .sg-blk.completed { border-left-color: var(--deep); background: var(--beige); opacity: 0.85; }
+      .sg-blk.held { border-left-color: #9b2c2c; background: var(--pink); color: #63171b; }
+      .sg-blk b { display: block; font-size: 0.82rem; }
+      .sg-blk small { display: block; opacity: 0.85; }
+      .sg-open { font-size: 0.72rem; color: var(--mute); opacity: 0.45; }
       @media print {
         .noprint {
           display: none !important;

@@ -48,11 +48,15 @@ export const renameProfile = (id, fullName) => sb.from("profiles").update({ full
 
 // ---- data for the owner views
 export const completeAppointment = (id) => sb.rpc("staff_complete_appointment", { p_appt: id }).then(must);
+export const setStatus = (id, status) => sb.rpc("staff_set_status", { p_appt: id, p_status: status }).then(must);
+export const assign = (id, techId, stationId) => sb.rpc("staff_assign", { p_appt: id, p_tech: techId || null, p_station: stationId || null }).then(must);
+export const rescheduleAppointment = (id, date, startMin, techId = 0, reason = "") =>
+  sb.rpc("staff_reschedule_appointment", { p_appt: id, p_date: date, p_start_min: startMin, p_tech: techId || 0, p_reason: reason || "" }).then(must);
 export async function ownerAppointments(fromISO, toISO) {
   const a = new Date(fromISO + "T00:00:00+08:00").toISOString();
   const b = new Date(toISO + "T23:59:59+08:00").toISOString();
   return pageAll(() => sb.from("appointments")
-    .select("*, appointment_items(service_id,name,unit_price,price_max), payments(id,kind,status,amount,method,provider,paid_at), sales(*, sale_items(*))")
+    .select("*, appointment_items(service_id,name,unit_price,price_max), payments(id,kind,status,amount,method,provider,paid_at), sales(*, sale_items(*)), appointment_references(storage_path)")
     .gte("start_at", a).lte("start_at", b).order("start_at", { ascending: false }));
 }
 /** Standalone walk-in POS sales (created without a scheduled appointment). */
@@ -76,6 +80,8 @@ export const appointmentHistory = async (id) =>
 export const dashboard = (fromISO, toISO) => sb.rpc("owner_dashboard", { p_from: fromISO, p_to: toISO }).then(must);
 export const allPayments = (limit = 200) => sb.from("payments").select("*").order("created_at", { ascending: false }).limit(limit).then(must);
 export const auditLog = (limit = 200) => sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(limit).then(must);
+export const listShiftClosings = (limit = 60) =>
+  sb.from("shift_closings").select("*").order("business_day", { ascending: false }).limit(limit).then(must);
 
 // ---- backup: export business data as one JSON object
 export async function exportAll() {
