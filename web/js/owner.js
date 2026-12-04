@@ -1,5 +1,4 @@
 import { sb, must, newKey } from "./client.js";
-import { FUNCTIONS_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 /** PostgREST caps a response at 1000 rows, so page through bigger result sets. */
 async function pageAll(build, pageSize = 1000, maxPages = 10) {
@@ -56,6 +55,15 @@ export async function ownerAppointments(fromISO, toISO) {
     .select("*, appointment_items(service_id,name,unit_price,price_max), payments(id,kind,status,amount,method,provider,paid_at), sales(*, sale_items(*))")
     .gte("start_at", a).lte("start_at", b).order("start_at", { ascending: false }));
 }
+/** Standalone walk-in POS sales (created without a scheduled appointment). */
+export async function ownerWalkinSales(fromISO, toISO) {
+  const a = new Date(fromISO + "T00:00:00+08:00").toISOString();
+  const b = new Date(toISO + "T23:59:59+08:00").toISOString();
+  return pageAll(() => sb.from("sales")
+    .select("*, sale_items(*), payments(id,kind,status,amount,method,provider,paid_at)")
+    .is("appointment_id", null)
+    .gte("created_at", a).lte("created_at", b).order("created_at", { ascending: false }));
+}
 export async function profileNames(ids) {
   if (!ids.length) return {};
   const rows = must(await sb.from("profiles").select("id, full_name").in("id", ids));
@@ -69,29 +77,10 @@ export const dashboard = (fromISO, toISO) => sb.rpc("owner_dashboard", { p_from:
 export const allPayments = (limit = 200) => sb.from("payments").select("*").order("created_at", { ascending: false }).limit(limit).then(must);
 export const auditLog = (limit = 200) => sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(limit).then(must);
 
-// ---- refunds
-export const pendingRefunds = async () =>
-  must(await sb.from("refunds").select("*, payments(method, provider, amount)").in("status", ["requested", "processing", "failed"]).order("created_at"));
-export const requestRefund = (paymentId, amount, reason) =>
-  sb.rpc("request_refund", { p_payment: paymentId, p_amount: amount, p_reason: reason, p_idem: newKey() }).then(must);
-/** Cash / manual / test payments are refunded instantly. Online (PayMongo) refunds need the process-refund Edge Function. */
-export async function approveRefund(refundId) {
-  const r = must(await sb.rpc("approve_refund", { p_refund: refundId }));
-  if (r.status !== "processing") return r;
-  const { data: { session } } = await sb.auth.getSession();
-  const res = await fetch(FUNCTIONS_URL + "/process-refund", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token, apikey: SUPABASE_ANON_KEY },
-    body: JSON.stringify({ refund_id: refundId }),
-  });
-  if (!res.ok) throw new Error("The online refund could not be completed. It stays flagged for review.");
-  return res.json();
-}
-
 // ---- backup: export business data as one JSON object
 export async function exportAll() {
   const tables = ["business_settings", "days_off", "service_categories", "services", "technicians", "stations",
-    "appointments", "appointment_items", "appointment_history", "sales", "sale_items", "payments", "refunds"];
+    "appointments", "appointment_items", "appointment_history", "sales", "sale_items", "payments"];
   const out = { exported_at: new Date().toISOString() };
   for (const t of tables) out[t] = await pageAll(() => sb.from(t).select("*"));
   return out;

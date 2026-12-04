@@ -25,6 +25,8 @@ export const customerAppointments = async (customerId) =>
 export const completeAppointment = (id) => sb.rpc("staff_complete_appointment", { p_appt: id }).then(must);
 export const setStatus = (id, status) => sb.rpc("staff_set_status", { p_appt: id, p_status: status }).then(must);
 export const assign = (id, techId, stationId) => sb.rpc("staff_assign", { p_appt: id, p_tech: techId || null, p_station: stationId || null }).then(must);
+export const rescheduleAppointment = (id, date, startMin, techId = 0, reason = "") =>
+  sb.rpc("staff_reschedule_appointment", { p_appt: id, p_date: date, p_start_min: startMin, p_tech: techId || 0, p_reason: reason || "" }).then(must);
 
 export const addWalkin = (name, serviceId) => sb.rpc("walkin_add", { p_name: name, p_service: serviceId }).then(must);
 export const checkinWalkin = (queueId) => sb.rpc("walkin_checkin", { p_queue: queueId }).then(must);
@@ -41,8 +43,6 @@ export const recordCounterPayment = (saleId, amount, method) =>
     .then(must).finally(() => { /* key cleared by caller via newPaymentAttempt() after success */ });
 
 export const voidOpenSale = (saleId, reason) => sb.rpc("void_open_sale", { p_sale: saleId, p_reason: reason }).then(must);
-export const requestRefund = (paymentId, amount, reason) =>
-  sb.rpc("request_refund", { p_payment: paymentId, p_amount: amount, p_reason: reason, p_idem: newKey() }).then(must);
 
 export const receipt = async (saleId) =>
   must(await sb.from("sales").select("*, sale_items(*), appointments(code, start_at)").eq("id", saleId).single());

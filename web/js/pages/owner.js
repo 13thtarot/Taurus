@@ -229,9 +229,11 @@
           booked = DB.appts.filter((a) => a.booked && a.booked >= f && a.booked <= t0 && a.status !== "expired"), // new bookings made in the period
           due = DB.appts.filter((a) => inR(a, f, t0) && live(a)), // appointments whose date fell in the period
           done = due.filter((a) => a.status === "completed"),
+          walkDone = (DB.walkSales || []).filter((w) => w.status === "completed" && inR(w, f, t0)),
+          allDone = [...done, ...walkDone],
           ns = due.filter((a) => a.status === "noshow").length,
           pop = {}, hr = {};
-        done.forEach((a) => {
+        allDone.forEach((a) => {
           a.items.forEach((i) => (pop[i] = (pop[i] || 0) + 1));
           const h = Math.floor(a.start / 60);
           hr[h] = (hr[h] || 0) + 1;
@@ -247,7 +249,7 @@
         const card = (cls, label, big, small) => `<div class="card stat ${cls}"><small>${label}</small><b>${big}</b><small>${small}</small></div>`;
         return `<div class="dhead"><div><h2 style="margin:0">Your salon is blooming.</h2></div></div>
 <section class="dsec"><div class="row dsec-h"><h3>Performance overview</h3><select aria-label="Period" style="width:auto" onchange="PD=+this.value;render()">${[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([n, l]) => `<option value="${n}" ${PD === n ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-<div class="stats">${card("dk", "Total revenue", php(done.reduce((t, a) => t + rev(a), 0)), "From completed appointments " + per)}${card("", "Appointments", booked.length, "Booked " + per)}${card("", "Completed", done.length, pct(done.length, due.length) + " completion rate")}${card("", "No-show rate", pct(ns, due.length), ns + " no-show" + (ns === 1 ? "" : "s") + " " + per)}</div>
+<div class="stats">${card("dk", "Total revenue", php(allDone.reduce((t, a) => t + rev(a), 0)), "Completed bookings & walk-ins " + per)}${card("", "Appointments", booked.length, "Booked " + per)}${card("", "Completed", done.length, pct(done.length, due.length) + " completion rate" + (walkDone.length ? " · +" + walkDone.length + " walk-in" + (walkDone.length === 1 ? "" : "s") : ""))}${card("", "No-show rate", pct(ns, due.length), ns + " no-show" + (ns === 1 ? "" : "s") + " " + per)}</div>
 <div class="card"><div class="row"><b>Reporting snapshot</b><a class="pr" style="cursor:pointer" onclick="go('rep')">Open reports →</a></div><p class="mute" style="margin:.4rem 0 0">Top service: <b>${tp ? esc((DB.SV.find((s) => s.id == tp[0]) || { n: "(removed)" }).n) : "-"}</b> · Busiest hour: <b>${bh ? m2t(bh[0] * 60) : "-"}</b></p></div></section>
 <section class="dsec"><div class="row dsec-h"><h3>Today's operations</h3><small class="mute">Always shows today</small></div>
 <div class="stats">${card("", "Appointments today", todays.length, now + " waiting or in service now")}${card("", "Technicians working", techs.filter((t) => t.off !== w).length + "/" + techs.length, "On today's roster")}${card("", "Receptionists", DB.staff.filter((s) => s.on).length, "Active accounts of " + DB.staff.length)}</div></section>`;
@@ -255,7 +257,7 @@
       function orep() {
         RG = RG || { f: dAgo(29), t: today() };
         const L = DB.appts.filter((a) => inR(a, RG.f, RG.t)),
-          D = L.filter((a) => a.status === "completed"),
+          D = [...L.filter((a) => a.status === "completed"), ...(DB.walkSales || []).filter((w) => w.status === "completed" && inR(w, RG.f, RG.t))],
           days = [];
         for (
           let d = new Date(RG.f + "T00:00");
@@ -586,7 +588,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       function cmRows() {
         CM.f = CM.f || dAgo(29);
         CM.e = CM.e || today();
-        return DB.appts
+        return [...DB.appts, ...(DB.walkSales || [])]
           .filter((a) => a.status === "completed" && inR(a, CM.f, CM.e))
           .flatMap((a) =>
             linesOf(a)
@@ -606,7 +608,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const L = cmRows(),
           tot = L.reduce((t, r) => t + r.c, 0);
         return `<div class="row noprint" style="justify-content:flex-start;margin-bottom:1rem"><select style="width:auto" onchange="CM.t=+this.value;render()">${TE.map((t) => `<option value="${t.id}" ${CM.t === t.id ? "selected" : ""}>${esc(t.n)}</option>`).join("")}</select><input type="date" style="width:auto" value="${CM.f}" onchange="CM.f=this.value;render()"><input type="date" style="width:auto" value="${CM.e}" onchange="CM.e=this.value;render()"><button class="btn w" onclick="csv()">Export CSV</button><button class="btn" onclick="print()">Print Report</button></div>
-<div class="card"><b>Commission report: ${esc(te(CM.t))}</b><br><small>${CM.f} to ${CM.e} · Each technician's commission rate (saved when the sale was made), on the price before VAT. Refunded and voided bills are excluded.</small><div class="tbl"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount (before VAT)</th><th>Commission</th></tr>${L.map((r) => `<tr><td>${r.date}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5">No completed service lines in this range.</td></tr>'}<tr><th colspan="4">Total commission</th><th>${php(tot)}</th></tr></table></div></div>`;
+<div class="card"><b>Commission report: ${esc(te(CM.t))}</b><br><small>${CM.f} to ${CM.e} · Each technician's commission rate (saved when the sale was made), on the price before VAT. Includes walk-in sales; voided bills are excluded.</small><div class="tbl"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount (before VAT)</th><th>Commission</th></tr>${L.map((r) => `<tr><td>${r.date}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5">No completed service lines in this range.</td></tr>'}<tr><th colspan="4">Total commission</th><th>${php(tot)}</th></tr></table></div></div>`;
       }
       function csv() {
         const t =
@@ -693,36 +695,11 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )}${L.length ? "" : `<tr><td colspan="7" class="empty">${q ? `No appointments match “${esc(F.q)}”${F.s ? " with this status" : ""}. <a class="pr" style="cursor:pointer" onclick="F.q='';render()">Clear the search</a>` : F.s === "attn" ? "No unfinished bookings. Everything from past days has been completed or closed." : F.s ? `No ${esc(LB[F.s] || F.s).toLowerCase()} appointments.` : "No appointments yet."}${F.s ? ` <a class="pr" style="cursor:pointer" onclick="F.s='';render()">Show all statuses</a>` : ""}</td></tr>`}</table></div>${L.length > 200 ? "<small>Showing the latest 200.</small>" : ""}</div>`;
       }
       function otx() {
-        const L = DB.appts
-          .filter((a) => a.total != null && (["completed", "refunded", "voided"].includes(a.status) || ["paid", "partially_refunded", "refunded"].includes(a.saleStatus)))
+        const L = [...DB.appts, ...(DB.walkSales || [])]
+          .filter((a) => a.total != null && (["completed", "voided"].includes(a.status) || ["paid", "voided"].includes(a.saleStatus)))
           .sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)) || key(b).localeCompare(key(a))) // newest payment first
           .slice(0, 300);
-        const pend = REF.length
-          ? `<div class="card" style="margin-bottom:1rem;border-color:var(--red)"><b>Refunds waiting for you</b><div class="tbl"><table><tr><th>Requested</th><th>Reason</th><th>Amount</th><th>Status</th><th></th></tr>${REF.map((r) => `<tr><td>${new Date(r.created_at).toLocaleDateString()}</td><td>${esc(r.reason)}</td><td>${php(r.amount)}</td><td>${esc(r.status)}</td><td>${r.status === "requested" || r.status === "failed" ? `<button class="btn sm" onclick="apprRef('${r.id}')">${r.status === "failed" ? "Retry" : "Approve"}</button>` : ""}</td></tr>`).join("")}</table></div></div>`
-          : "";
-        return `${pend}<div class="card"><div class="tbl"><table><tr><th>Paid</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th><th></th></tr>${L.map((a) => `<tr><td>${a.paidAt ? new Date(a.paidAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : a.date}</td><td>${esc(a.rno || a.code)}</td><td>${esc(a.name)}</td><td>${esc(a.method || "-")}</td><td>${php(a.total)}</td><td>${esc(a.by || "-")}</td><td>${pill(a.status)}</td><td>${a.status === "completed" ? `<button class="btn sm w" onclick="refundDlg('${a.id}')">Refund</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="8">No transactions yet.</td></tr>'}</table></div><small>Newest first, latest 300 transactions. Deposits and balances are separate payments; refunds need your approval.</small></div>`;
-      }
-      function refundDlg(id) {
-        const a = DB.appts.find((x) => x.id === id),
-          P = (a.pays || []).filter((p) => ["paid", "partially_refunded"].includes(p.status));
-        if (!P.length) return toast("No refundable payment on this sale.");
-        modal(
-          `<h3>Refund ${esc(a.rno || a.code)}</h3><label>Payment to refund</label><select id="rf_p">${P.map((p) => `<option value="${p.id}" data-amt="${p.amount}">${p.kind} · ${esc(p.method)} · ${php(p.amount)}</option>`).join("")}</select><label>Amount</label><input id="rf_a" type="number" min="1" step="0.01" value="${P[0].amount}"><label>Reason</label><input id="rf_r" placeholder="Why is this being refunded?"><div id="ae"></div>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="refundGo()">Refund</button>`)}`,
-        );
-        $("#rf_p").onchange = (e) => ($("#rf_a").value = e.target.selectedOptions[0].dataset.amt);
-      }
-      async function refundGo() {
-        const amt = +$("#rf_a").value, why = $("#rf_r").value.trim();
-        if (!(amt > 0) || why.length < 3) return ($("#ae").innerHTML = '<div class="msg">Enter an amount and a reason.</div>');
-        try {
-          const r = await FN.requestRefund($("#rf_p").value, amt, why);
-          await FN.approveRefund(r.id);
-          await Promise.all([loadAppts(), loadRefunds()]); FINK = ""; modal(); toast("Refund recorded"); render();
-        } catch (e) { $("#ae").innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
-      }
-      async function apprRef(id) {
-        try { await FN.approveRefund(id); await Promise.all([loadAppts(), loadRefunds()]); FINK = ""; toast("Refund approved"); } catch (e) { fail(e); }
-        render();
+        return `<div class="card"><div class="tbl"><table><tr><th>Paid</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th></tr>${L.map((a) => `<tr><td>${a.paidAt ? new Date(a.paidAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : a.date}</td><td>${esc(a.rno || a.code)}</td><td>${esc(a.name)}${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}</td><td>${esc(a.method || "-")}</td><td>${php(a.total)}</td><td>${esc(a.by || "-")}</td><td>${pill(a.status)}</td></tr>`).join("") || '<tr><td colspan="7">No transactions yet.</td></tr>'}</table></div><small>Newest first, latest 300 transactions (scheduled appointments and walk-in sales).</small></div>`;
       }
       function ocust() {
         const m = {};
@@ -841,7 +818,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
 
       /* ================= Supabase data layer ================= */
-      let FIN = null, FINK = "", REF = [], unwatch = null;
+      let FIN = null, FINK = "", unwatch = null;
       const manila = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
       function mapAppt(r, names) {
         const p = Object.fromEntries(manila.formatToParts(new Date(r.start_at)).map((x) => [x.type, x.value])),
@@ -865,17 +842,43 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           pays: r.payments || [], hist: [], walkin: r.is_walkin,
         };
       }
+      function mapWalkSale(s, names) {
+        const ts = s.paid_at || s.created_at,
+          p = Object.fromEntries(manila.formatToParts(new Date(ts)).map((x) => [x.type, x.value])),
+          lines = (s.sale_items || []).map((l) => ({ n: l.name, p: +l.unit_price * l.quantity, tech: l.technician_id, rate: +l.commission_rate, sid: l.service_id })),
+          paid = (s.payments || []).filter((x) => x.status === "paid");
+        return {
+          id: s.id, code: s.receipt_no || "WALK-IN", name: s.customer_name || "Walk-in", phone: "", email: "",
+          items: lines.map((l) => l.sid).filter((x) => x != null),
+          svc: lines.map((l) => l.n).join(", "),
+          date: `${p.year}-${p.month}-${p.day}`, start: +p.hour * 60 + +p.minute, dur: 0,
+          booked: `${p.year}-${p.month}-${p.day}`,
+          price: +s.subtotal, sub: +s.subtotal, total: +s.total,
+          status: s.status === "paid" ? "completed" : s.status, staff: lines[0] ? lines[0].tech || 0 : 0, station: 0,
+          lines, rno: s.receipt_no || "", saleId: s.id, saleStatus: s.status,
+          paidAt: ts || "",
+          method: [...new Set(paid.map((x) => x.method))].join(", "), by: names[s.created_by] || "",
+          pays: s.payments || [], hist: [], walkin: true, standalone: true,
+        };
+      }
       async function loadAppts(quiet) {
         const api = quiet ? FN.raw || FN : FN;
-        const rows = await api.ownerAppointments(dAgo(365), fmt(new Date(Date.now() + 90 * 864e5)));
-        const ids = [...new Set(rows.map((r) => (Array.isArray(r.sales) ? r.sales[0] : r.sales)).filter(Boolean).map((x) => x.created_by).filter(Boolean))];
+        const from = dAgo(365), to = fmt(new Date(Date.now() + 90 * 864e5));
+        const [rows, walks] = await Promise.all([
+          api.ownerAppointments(from, to),
+          api.ownerWalkinSales(from, to).catch(() => []),
+        ]);
+        const ids = [...new Set([
+          ...rows.map((r) => (Array.isArray(r.sales) ? r.sales[0] : r.sales)).filter(Boolean).map((x) => x.created_by),
+          ...walks.map((s) => s.created_by),
+        ].filter(Boolean))];
         const names = await api.profileNames(ids);
         DB.appts = rows.map((r) => mapAppt(r, names));
+        DB.walkSales = walks.map((s) => mapWalkSale(s, names));
       }
       async function loadStaff() {
         DB.staff = (await FN.listStaff()).map((x) => ({ id: x.user_id, name: x.full_name || x.email, user: x.email, on: x.active ? 1 : 0 }));
       }
-      const loadRefunds = async (quiet) => (REF = await (quiet ? FN.raw || FN : FN).pendingRefunds());
       async function loadCatalogData() {
         const c = await FN.loadCatalog();
         GR.splice(0, GR.length, ...c.GR);
@@ -890,10 +893,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const p = await FN.myProfile();
         OWNP = { name: p.full_name || p.username || p.email, user: p.username || p.email };
         OW = 1;
-        await Promise.all([loadCatalogData(), loadAppts(), loadStaff(), loadRefunds(), loadGal(), countsLoad()]);
+        await Promise.all([loadCatalogData(), loadAppts(), loadStaff(), loadGal(), countsLoad()]);
         if (unwatch) unwatch();
         unwatch = FN.watchOwnerBoard(async () => {
-          await Promise.all([loadAppts(true), loadRefunds(true), countsLoad()]); // background refresh: no loading screen
+          await Promise.all([loadAppts(true), countsLoad()]); // background refresh: no loading screen
           FINK = "";
           if (typeof pbRefreshSlots === "function") pbRefreshSlots(); // freed / taken times show up in an open phone-booking form
           if (P === "rep") { try { const k = RG.f + "|" + RG.t; FIN = await (FN.raw || FN).dashboard(RG.f, RG.t); FINK = k; } catch (e) {} }
@@ -931,10 +934,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         if (FINK !== k) { FINK = k; FIN = null; loadFin(); }
         if (!FIN) return '<div class="card" style="margin-bottom:1rem"><small>Loading financial summary...</small></div>';
         if (FIN.error) return `<div class="card" style="margin-bottom:1rem"><div class="msg">${esc(FIN.error)}</div></div>`;
-        const net = +FIN.deposits_received + +FIN.balance_payments - +FIN.refunds,
+        const net = +FIN.deposits_received + +FIN.balance_payments,
           box = (l, v, n) => `<div class="card stat"><small>${l}</small><b>${php(v)}</b>${n ? `<small>${n}</small>` : ""}</div>`;
         const meth = Object.entries(FIN.by_method || {}).map(([m, v]) => `<div class="row"><span>${esc(m)}</span><b>${php(v)}</b></div>`).join("") || '<small>No payments in this range.</small>';
-        return `<div class="stats" style="margin-bottom:1rem">${box("Net collected", net, "deposits + balances − refunds")}${box("Sales total", FIN.sales_total, FIN.completed_sales + " completed sales, incl. tax")}${box("Deposits received", FIN.deposits_received, "")}${box("Balance payments", FIN.balance_payments, "")}${box("Refunds", FIN.refunds, "")}${box("Outstanding balances", FIN.outstanding_balance, "unpaid open invoices")}${box("Forfeited deposits", FIN.forfeited_deposits, "cancelled / no-show")}${box("Tax collected", FIN.tax_collected, "")}</div><div class="card" style="margin-bottom:1rem"><b>Payments by method</b>${meth}</div>`;
+        return `<div class="stats" style="margin-bottom:1rem">${box("Net collected", net, "deposits + balances")}${box("Sales total", FIN.sales_total, FIN.completed_sales + " completed sales, incl. tax")}${box("Deposits received", FIN.deposits_received, "")}${box("Balance payments", FIN.balance_payments, "")}${box("Outstanding balances", FIN.outstanding_balance, "unpaid open invoices")}${box("Forfeited deposits", FIN.forfeited_deposits, "cancelled / no-show")}${box("Tax collected", FIN.tax_collected, "")}</div><div class="card" style="margin-bottom:1rem"><b>Payments by method</b>${meth}</div>`;
       }
       FNready.then(boot);
     

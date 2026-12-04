@@ -12,7 +12,7 @@ export function watch(name, tables, onChange, filter = {}) {
 }
 
 export const watchStaffBoard = (cb) => watch("staff-board", ["appointments", "payments", "walkin_queue", "sales", "reschedule_requests"], cb);
-export const watchOwnerBoard = (cb) => watch("owner-board", ["appointments", "payments", "sales", "refunds", "reschedule_requests"], cb);
+export const watchOwnerBoard = (cb) => watch("owner-board", ["appointments", "payments", "sales", "reschedule_requests"], cb);
 export const watchMyBookings = (uid, cb) =>
   watch("my-" + uid, ["appointments", "payments", "notifications", "sales"], cb,
         { appointments: `customer_id=eq.${uid}`, notifications: `user_id=eq.${uid}` });

@@ -44,6 +44,10 @@ export async function pendingReceipts() {
 export const reviewPayment = (paymentId, approve, reason = "") =>
   sb.rpc("staff_review_payment", { p_payment: paymentId, p_approve: approve, p_reason: reason }).then(must);
 
+/** Staff: ask the customer to upload a clearer receipt without cancelling their slot (15-min grace window). */
+export const requestReceiptReupload = (paymentId, reason = "", graceMinutes = 15) =>
+  sb.rpc("staff_request_receipt_reupload", { p_payment: paymentId, p_reason: reason, p_grace_minutes: graceMinutes }).then(must);
+
 /** Owner: upload the payment QR code (public, shown on the booking page) and save it in the settings. */
 /** Staff: other payments that used the same reference number (a receipt sent twice, or reused). */
 export async function sameReference(ref, exceptId) {

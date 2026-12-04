@@ -62,13 +62,30 @@ async function pckView(id) {
         '<p style="margin:.4rem 0"><a class="btn w sm" href="' + esc(url) + '" target="_blank" rel="noopener">Open the PDF in a new tab</a></p>'
       : '<a href="' + esc(url) + '" target="_blank" rel="noopener"><img src="' + esc(url) + '" alt="Payment receipt" style="display:block;width:100%;max-height:60vh;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff"></a>') +
     '<small class="mute">' + (pdf ? "This receipt is a PDF." : "Tap the image to open it full size.") + ' Compare the amount and reference number with your GCash / Maya history.</small>' +
-    MF('<button class="btn w" onclick="modal()">Close</button><button class="btn w" onclick="pckReject(\'' + id + '\')">Reject</button><button class="btn" onclick="pckApprove(\'' + id + '\')">Approve</button>'));
+    MF('<button class="btn w" onclick="modal()">Close</button><button class="btn w" onclick="pckReupload(\'' + id + '\')">Ask to re-upload</button><button class="btn w" onclick="pckReject(\'' + id + '\')">Reject &amp; cancel</button><button class="btn" onclick="pckApprove(\'' + id + '\')">Approve</button>'));
 }
 
 async function pckApprove(id) {
   try {
     await FN.reviewPayment(id, true);
     modal(); toast("Payment approved. The booking is confirmed.");
+  } catch (e) { toast(pckErr(e)); }
+  await pckLoad(true); render();
+}
+
+function pckReupload(id) {
+  modal('<h3>Ask for a clearer receipt?</h3><p class="mute">The booking stays held for 15 minutes so the customer can upload a better screenshot or fix the reference number without losing their slot.</p>' +
+    '<label for="pck_ru">What should the customer fix?</label><select id="pck_ru_pick" onchange="document.getElementById(\'pck_ru\').value=this.value"><option value="">Choose a reason…</option><option>Receipt is blurry or cropped</option><option>Reference number is not visible</option><option>Reference number does not match the screenshot</option><option>Wrong screenshot uploaded</option></select>' +
+    '<input id="pck_ru" placeholder="Or type your own message" maxlength="200">' +
+    MF('<button class="btn w" onclick="pckView(\'' + id + '\')">Back</button><button class="btn" onclick="pckReuploadGo(\'' + id + '\')">Send re-upload request</button>'));
+}
+
+async function pckReuploadGo(id) {
+  var r = (document.getElementById("pck_ru").value || "").trim();
+  if (r.length < 3) return toast("Tell the customer what needs to be fixed.");
+  try {
+    await FN.requestReceiptReupload(id, r, 15);
+    modal(); toast("Re-upload requested. The customer has 15 minutes to send a new receipt.");
   } catch (e) { toast(pckErr(e)); }
   await pckLoad(true); render();
 }
