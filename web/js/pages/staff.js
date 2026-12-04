@@ -44,7 +44,8 @@ const NAV=[
   ["appr","Approvals","Front Desk"],
   ["appts","Appointments","Front Desk"],
   ["bill","Billing & POS","Front Desk"],
-  ["cust","Customers","Records"]
+  ["cust","Customers","Records"],
+  ["set","Staff Settings","Records"]
 ];
 let ST=null,P="dash",DAY=today(),unwatch=null,PG_NO={},
 DB={SV:[],TE:[],STN:[],hours:{o:540,c:1140,ls:720,le:780},appts:[],walk:[],sales:[],cust:[],q:""};
@@ -72,7 +73,7 @@ async function loadDay(q){
 async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=(c.raw.techs||[]).filter(t=>t.active!==false).map(t=>({id:t.id,n:t.name,sp:t.specialty||"",off:t.day_off}));DB.hours=c.hours||{o:540,c:1140,ls:720,le:780};DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
 async function afterLogin(){
   const [p,roles]=await Promise.all([FN.myProfile(),FN.myRoles().catch(()=>[])]);
-  ST={name:p.full_name||p.username||p.email,isOwner:roles.includes("owner")};
+  ST={name:p.full_name||p.username||p.email,full_name:p.full_name||"",username:p.username||"",email:p.email||"",phone:p.phone||"",isOwner:roles.includes("owner")};
   await Promise.all([loadCat(),loadDay(),countsLoad()]);
   if(unwatch)unwatch();
   unwatch=FN.watchStaffBoard(async()=>{ // background refresh: fetch first, then redraw; no loading screen
@@ -241,7 +242,48 @@ function allView(){
   ${AV.f==="attn"?'<p class="mute" style="margin-top:0">Bookings whose day has passed but were never finished. Open the day to check them in, bill them and mark them completed, or mark them as no-show.</p>':""}
   ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items.map(a=>`<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b><br><small class="mute">${esc(a.code)}</small></td><td class="svc-col">${esc(svcs(a))}</td><td class="nowrap">${esc(who(a.technician_id))}</td><td class="nowrap">${pill(a.status)}${attn(a)?' <span class="pill noshow">Not finished</span>':""}</td><td style="text-align:right"><button class="btn sm" onclick="goDay('${dOf(a.start_at)}')">Open day</button></td></tr>`).join("")}</table></div>${pg.html}<small class="mute">Showing bookings from the last 60 days and the next 90 days.</small>`:'<p class="mute">No appointments here.</p>'}</div>`;
 }
-const PG={dash,appts,appr:()=>apprHTML(),pay:()=>pckHTML(),resched:()=>rsqHTML(),cust,bill};
+function stSet(){
+  const p=ST||{};
+  return `<div class="card" style="max-width:560px;margin-bottom:1rem">
+    <h3 style="margin:0 0 .2rem">Staff profile</h3>
+    <p class="mute" style="margin:0 0 .8rem">Signed in as <b>${esc(p.name||"Staff")}</b>${p.email?" ("+esc(p.email)+")":""}.</p>
+    <label for="ss_fn">Full name</label><input id="ss_fn" maxlength="80" value="${esc(p.full_name||"")}" placeholder="Your full name">
+    <label for="ss_ph">Mobile number</label><input id="ss_ph" inputmode="numeric" maxlength="15" value="${esc(p.phone||"")}" placeholder="09XXXXXXXXX">
+    <div id="ss_ae"></div>
+    <p style="margin:.85rem 0 0"><button class="btn" onclick="saveStaffProfile()">Save profile</button></p>
+  </div>
+  <div class="card" style="max-width:560px">
+    <h3 style="margin:0 0 .2rem">Change password</h3>
+    <p class="mute" style="margin:0 0 .8rem">Use at least 8 characters with uppercase, lowercase, a number, and a special character.</p>
+    <label for="ss_p1">New password</label><div class="pwrow"><input id="ss_p1" type="password" autocomplete="new-password" maxlength="72" placeholder="Enter new password"><button class="eye" type="button" onclick="togglePassword('ss_p1',this)">Show</button></div>
+    <label for="ss_p2">Confirm new password</label><div class="pwrow"><input id="ss_p2" type="password" autocomplete="new-password" maxlength="72" placeholder="Re-enter new password" onkeydown="if(event.key==='Enter')saveStaffPw()"><button class="eye" type="button" onclick="togglePassword('ss_p2',this)">Show</button></div>
+    <div id="ss_pe"></div>
+    <p style="margin:.85rem 0 0"><button class="btn" onclick="saveStaffPw()">Update password</button></p>
+  </div>`;
+}
+async function saveStaffProfile(){
+  const fn=($("#ss_fn").value||"").trim().replace(/\s+/g," "),ph=($("#ss_ph").value||"").trim().replace(/\D/g,"");
+  const err=m=>($("#ss_ae").innerHTML=`<div class="msg">${esc(m)}</div>`);
+  $("#ss_ae").innerHTML="";
+  if(fn.length<2)return err("Enter your full name (at least 2 characters).");
+  if(ph&&!/^09\d{9}$/.test(ph))return err("Mobile number must be 11 digits starting with 09.");
+  try{
+    const p=await FN.saveProfile({full_name:fn,phone:ph||null});
+    ST.full_name=p.full_name||fn;ST.phone=p.phone||"";ST.name=ST.full_name||ST.username||ST.email;
+    toast("Profile saved");render();
+  }catch(e){err((e&&e.message)||"Could not save profile.")}
+}
+async function saveStaffPw(){
+  const a=$("#ss_p1").value,b=$("#ss_p2").value,err=m=>($("#ss_pe").innerHTML=`<div class="msg">${esc(m)}</div>`);
+  $("#ss_pe").innerHTML="";
+  const rules=typeof PWR_RULES!=="undefined"?PWR_RULES:[["at least 8 characters",p=>p.length>=8],["an uppercase letter",p=>/[A-Z]/.test(p)],["a lowercase letter",p=>/[a-z]/.test(p)],["a number",p=>/\d/.test(p)],["a special character",p=>/[^A-Za-z0-9\s]/.test(p)]];
+  const missing=rules.filter(r=>!r[1](a)).map(r=>r[0]);
+  if(missing.length)return err("Your password still needs "+missing.join(", ")+".");
+  if(a!==b)return err("The two passwords do not match.");
+  try{await FN.updatePassword(a);$("#ss_p1").value="";$("#ss_p2").value="";$("#ss_pe").innerHTML='<div class="msg ok">Password updated successfully.</div>';toast("Password updated")}
+  catch(e){err((e&&e.message)||"Could not update password.")}
+}
+const PG={dash,appts,appr:()=>apprHTML(),pay:()=>pckHTML(),resched:()=>rsqHTML(),cust,bill,set:stSet};
 
 /* ---------- handlers ---------- */
 const askDone=id=>{const a=DB.appts.find(x=>x.id===id);modal(`<h3>Mark as completed?</h3><p>${a?esc(a.customer_name)+" · "+esc(svcs(a)):""}</p><p class="mute">Do this once the customer's service is finished. The bill is already paid.</p>${MF(`<button class="btn w" onclick="modal()">Not yet</button><button class="btn" onclick="modal();act(()=>FN.completeAppointment('${id}'),'Appointment completed')">Mark as completed</button>`)}`)};
@@ -360,13 +402,39 @@ async function saveInv(){
     :{type:DISC.type,mode:DISC.mode,value:DISC.value?+DISC.value:0,id_no:(DISC.id_no||"").trim(),reason:(DISC.reason||"").trim()};
   try{const r=await FN.createInvoice(INV.id,INV.id?null:($("#iw")||{}).value,lines,disc);modal();await refresh();if(r&&r.status==="open"&&+r.balance_due>0){toast("Bill saved. Now collect the balance.");payM(r.id,+r.balance_due)}else toast(r&&r.status==="paid"?"Bill saved and already fully paid. You can mark it completed.":"Bill saved")}catch(e){fail(e)}
 }
+function payCalc(){
+  const m=$("#pm")&&$("#pm").value,w=$("#pt_wrap"),chg=$("#p_chg");
+  if(!w||!chg)return;
+  const isCash=m==="cash";
+  w.style.display=isCash?"block":"none";
+  if(!isCash){chg.innerHTML="";return}
+  const amt=Math.max(0,+$("#pa").value||0),tend=Math.max(0,+$("#pt").value||0),diff=tend-amt;
+  if(!$("#pt").value){chg.innerHTML='<small class="mute">Enter cash received from customer to calculate change.</small>';return}
+  chg.innerHTML=diff>=0
+    ?`<div class="inv-sum" style="margin:.6rem 0 0;padding:.6rem .85rem"><div class="inv-sum-row tot" style="margin:0;padding:0;border:0"><span>Change due</span><b>${php(diff)}</b></div></div>`
+    :`<div class="msg" style="margin:.6rem 0 0">Cash tendered is short by <b>${php(Math.abs(diff))}</b>.</div>`;
+}
 function payM(sid,bal){
   FN.newPaymentAttempt();
-  modal(`<h3>Take payment</h3><label>Amount (balance ${php(bal)})</label><input id="pa" type="number" min="1" step="0.01" value="${bal}"><label>Method</label><select id="pm"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option><option value="maya_counter">Maya (at counter)</option></select>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="savePay('${sid}')">Record payment</button>`)}`);
+  modal(`<h3>Take payment</h3>
+  <label for="pm">Payment method</label>
+  <select id="pm" onchange="payCalc()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option><option value="maya_counter">Maya (at counter)</option></select>
+  <label for="pa">Amount to apply (balance ${php(bal)})</label>
+  <input id="pa" type="number" min="1" step="0.01" value="${bal}" oninput="payCalc()">
+  <div id="pt_wrap"><label for="pt">Cash tendered (₱)</label><input id="pt" type="number" min="0" step="0.01" value="${bal}" placeholder="e.g. 1000" oninput="payCalc()"><div id="p_chg"></div></div>
+  ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="savePay('${sid}')">Record payment</button>`)}`);
+  payCalc();
 }
 async function savePay(sid){
-  const amt=+$("#pa").value;if(!(amt>0))return toast("Enter an amount.");
-  try{await FN.recordCounterPayment(sid,amt,$("#pm").value);FN.newPaymentAttempt();modal();toast("Payment recorded");await refresh()}catch(e){fail(e)}
+  const amt=+$("#pa").value,m=$("#pm").value;
+  if(!(amt>0))return toast("Enter an amount.");
+  if(m==="cash"&&$("#pt")&&$("#pt").value!==""&&+$("#pt").value<amt)return toast("Cash tendered is less than the amount to apply.");
+  try{
+    const chg=m==="cash"&&$("#pt")&&+$("#pt").value>amt?+$("#pt").value-amt:0;
+    await FN.recordCounterPayment(sid,amt,m);FN.newPaymentAttempt();modal();
+    toast(chg>0?`Payment recorded · Change: ${php(chg)}`:"Payment recorded");
+    await refresh();
+  }catch(e){fail(e)}
 }
 const voidM=sid=>modal(`<h3>Void this invoice?</h3><p class="mute">Only unpaid invoices can be voided.</p><label>Reason</label><input id="vr" placeholder="Reason">${MF(`<button class="btn w" onclick="modal()">Keep</button><button class="btn" onclick="doVoid('${sid}')">Void invoice</button>`)}`);
 async function doVoid(sid){const r=$("#vr").value.trim();if(r.length<3)return toast("Please give a reason.");try{await FN.voidOpenSale(sid,r);modal();toast("Invoice voided");await refresh()}catch(e){fail(e)}}
@@ -489,7 +557,7 @@ function render(){
     if(g)lastGrp=g;
     return `${hdr}<div class="nv ${P===k?"on":""}" onclick="go('${k}')">${l}${navCount(k)}</div>`;
   }).join("");
-  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small>STAFF PORTAL</small>${navHtml}${ST.isOwner?`<a class="nv nv-switch" href="${ownerHref}">← Owner Portal</a>`:""}<div class="me"><span class="av">${init}</span><span><b title="${nm}">${nm}</b><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
+  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small>STAFF PORTAL</small>${navHtml}${ST.isOwner?`<a class="nv nv-switch" href="${ownerHref}">← Owner Portal</a>`:""}<div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Staff Settings">${init}</span><span><b title="${nm}" style="cursor:pointer" onclick="go('set')">${nm}</b><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
 }
 async function boot(){
   $("#app").innerHTML="";
