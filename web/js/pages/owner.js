@@ -238,6 +238,7 @@
         ],
       };
       let OPAG = {}, HS_TAB = (() => { try { return sessionStorage.getItem("taurus_hs_tab") || "svc"; } catch { return "svc"; } })(), SET_TAB = "acct", APPT_TAB = "active", HIST_DAY = today(), HIST_TAB = "all",
+        CUST_TAB = (() => { try { return sessionStorage.getItem("taurus_cust_tab") || "today"; } catch { return "today"; } })(), CUST_ST = "", CUST_TP = "",
         SV_Q = "", SV_G = "", TX_Q = "", TX_M = "", TX_S = "",
         AUDIT = { list: [], names: {}, loaded: false, loading: false, q: "", err: "" };
       function liveInp(id, fn) {
@@ -1396,45 +1397,269 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         </div></div>
         <div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th></tr>${pg.items.map((a) => `<tr><td class="nowrap">${a.paidAt ? new Date(a.paidAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : a.date + " " + m2t(a.start)}</td><td class="nowrap">${esc(a.rno || a.code)}</td><td class="nowrap"><b>${esc(a.name)}</b>${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}</td><td class="nowrap">${esc(a.method || "-")}</td><td class="nowrap"><b>${php(a.total)}</b></td><td class="nowrap">${esc(a.by || "-")}</td><td class="nowrap">${pill(a.status)}</td></tr>`).join("") || '<tr><td colspan="7" class="empty">No matching transactions.</td></tr>'}</table></div>${pg.html}<small>Newest first (scheduled appointments and walk-in sales).</small></div>`;
       }
+      const stnName = (id, standalone) => {
+        if (standalone) return "Counter POS";
+        if (!id) return "—";
+        const s = (DB.STN || []).find((x) => x.id == id);
+        return s ? s.n : "Station " + id;
+      };
+      const custKeyOf = (name, phone) => String(name || "Walk-in").trim().toLowerCase() + "|" + String(phone || "").trim();
+      function custWeekBounds(t0) {
+        const d = new Date(t0 + "T00:00:00+08:00");
+        const diff = (d.getDay() + 6) % 7; // Monday = 0
+        const mon = new Date(d.getTime() - diff * 864e5);
+        const sun = new Date(mon.getTime() + 6 * 864e5);
+        return [fmt(mon), fmt(sun)];
+      }
+      function custPaidOf(a) {
+        const paidSum = (a.pays || []).filter((p) => p.status === "paid").reduce((t, p) => t + (+p.amount || 0), 0);
+        if (paidSum > 0) return paidSum;
+        if (a.status === "completed" || a.saleStatus === "paid") return +(a.total ?? a.price ?? 0);
+        return 0;
+      }
+      function custTechOf(a) {
+        const ids = [...new Set([
+          ...(a.lines || []).map((l) => l.tech).filter(Boolean),
+          ...(a.staff ? [a.staff] : []),
+        ])];
+        if (!ids.length) return "Unassigned";
+        return ids.map((id) => te(id)).join(", ");
+      }
+      function custAllRecords() {
+        const mapRec = (a, isWalk) => {
+          const isNs = a.status === "noshow";
+          const isWalkin = !!(isWalk || a.standalone || a.walkin || a.bookMethod === "walkin");
+          const dtObj = a.paidAt && isWalk ? new Date(a.paidAt) : null;
+          const dateLabel = dtObj
+            ? dtObj.toLocaleDateString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" })
+            : new Date(a.date + "T00:00:00+08:00").toLocaleDateString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" });
+          const timeLabel = dtObj
+            ? dtObj.toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })
+            : m2t(a.start);
+          return {
+            id: a.id,
+            code: a.rno || a.code || "",
+            standalone: !!isWalk,
+            custKey: custKeyOf(a.name, a.phone),
+            name: a.name || "Walk-in",
+            phone: a.phone || "",
+            email: a.email || "",
+            svc: a.svc || "—",
+            tech: custTechOf(a),
+            station: stnName(a.station, isWalk),
+            attStatus: isNs ? "noshow" : "attended",
+            rawStatus: a.status,
+            date: a.date,
+            dateLabel,
+            timeLabel,
+            sortKey: String(a.paidAt || "") || (a.date + "T" + String(a.start).padStart(4, "0")),
+            paid: custPaidOf(a),
+            bookingType: isWalkin ? "walkin" : "appointment",
+            bookMethod: a.bookMethod || (isWalkin ? "walkin" : "online"),
+            items: a.items || [],
+          };
+        };
+        const appts = DB.appts
+          .filter((a) => ["completed", "service", "waiting", "noshow"].includes(a.status))
+          .map((a) => mapRec(a, false));
+        const walks = (DB.walkSales || [])
+          .filter((w) => w.status === "completed" || w.saleStatus === "paid")
+          .map((w) => mapRec(w, true));
+        return [...appts, ...walks].sort((a, b) => b.date.localeCompare(a.date) || b.sortKey.localeCompare(a.sortKey));
+      }
+      function openCustDrawer(encKey) {
+        const k = decodeURIComponent(encKey);
+        const allRecs = custAllRecords().filter((r) => r.custKey === k);
+        const allAppts = DB.appts.filter((a) => custKeyOf(a.name, a.phone) === k);
+        const first = allRecs[0] || allAppts[0];
+        if (!first) return;
+        const name = first.name || "Walk-in";
+        const phone = (allRecs.find((r) => r.phone) || allAppts.find((a) => a.phone) || {}).phone || "";
+        const email = (allRecs.find((r) => r.email) || allAppts.find((a) => a.email) || {}).email || "";
+        const init = esc(String(name).trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase() || "C");
+        const attended = allRecs.filter((r) => r.attStatus === "attended");
+        const noshows = allRecs.filter((r) => r.attStatus === "noshow");
+        const totalSpend = allRecs.reduce((t, r) => t + r.paid, 0);
+        const upcoming = allAppts
+          .filter((a) => ["confirmed", "waiting"].includes(a.status) && a.date >= today())
+          .sort((a, b) => key(a).localeCompare(key(b)))[0];
+        const svcFreq = {};
+        attended.forEach((r) => r.items.forEach((id) => { svcFreq[id] = (svcFreq[id] || 0) + 1; }));
+        const topSvcId = Object.entries(svcFreq).sort((a, b) => b[1] - a[1])[0];
+        const topSvc = topSvcId ? (DB.SV.find((s) => s.id == topSvcId[0]) || { n: "—" }).n : (attended[0] ? attended[0].svc.split(",")[0] : "—");
+        const rows = allRecs.map((r) => `<tr>
+          <td class="nowrap"><b>${esc(r.dateLabel)}</b><br><small class="mute">${esc(r.timeLabel)}</small></td>
+          <td class="svc-col">${esc(r.svc)}${r.code ? '<br><small class="mute">Ref: ' + esc(r.code) + "</small>" : ""}</td>
+          <td class="nowrap">${esc(r.tech)}</td>
+          <td class="nowrap">${esc(r.station)}</td>
+          <td class="nowrap"><span class="src-tag ${r.bookingType === "walkin" ? "walkin" : "online"}" style="margin-left:0">${r.bookingType === "walkin" ? "Walk-in" : "Appointment"}</span></td>
+          <td class="nowrap"><span class="pill ${r.attStatus === "noshow" ? "noshow" : "completed"}">${r.attStatus === "noshow" ? "No-Show" : "Attended"}</span></td>
+          <td class="nowrap" style="text-align:right"><b>${php(r.paid)}</b>${!r.standalone ? `<br><a class="pr" style="font-size:.74rem;cursor:pointer" onclick="showH('${r.id}')">Details</a>` : ""}</td>
+        </tr>`).join("");
+        modal(`<div class="drawer">
+          <div class="drawer-head">
+            <div class="drawer-id">
+              <span class="av" style="width:48px;height:48px;flex:0 0 48px;font-size:1.05rem">${init}</span>
+              <div>
+                <h3>${esc(name)}</h3>
+                <small class="mute">${phone ? esc(phone) : "No phone on file"}${email ? " · " + esc(email) : ""}${upcoming ? " · Next visit: " + esc(upcoming.date) : ""}</small>
+              </div>
+            </div>
+            <button type="button" class="btn w sm" onclick="modal()" aria-label="Close profile">✕ Close</button>
+          </div>
+          <div class="rpt-grid" style="margin:0 0 1rem">
+            <div class="rpt-box"><small>Total Visits</small><b>${attended.length}</b><small>Attended</small></div>
+            <div class="rpt-box"><small>Total Spend</small><b>${php(totalSpend)}</b><small>All paid records</small></div>
+            <div class="rpt-box"><small>No-Shows</small><b style="color:${noshows.length ? "var(--red)" : "var(--ink)"}">${noshows.length}</b><small>Missed bookings</small></div>
+            <div class="rpt-box"><small>Most Availed</small><b style="font-size:.92rem;line-height:1.3">${esc(topSvc)}</b></div>
+          </div>
+          <div class="row" style="margin-bottom:.5rem"><h4 style="margin:0;font-size:.92rem">Personal Transaction &amp; Service History (${allRecs.length})</h4></div>
+          <div class="tbl drawer-tbl">
+            <table>
+              <tr><th>Date &amp; Time</th><th>Services</th><th>Technician</th><th>Station</th><th>Type</th><th>Status</th><th style="text-align:right">Amount Paid</th></tr>
+              ${rows || '<tr><td colspan="7" class="empty">No attended or no-show transactions recorded for this customer yet.</td></tr>'}
+            </table>
+          </div>
+        </div>`);
+      }
       function ocust() {
-        const m = {};
-        DB.appts.forEach((a) => {
-          const c = (m[a.name + "|" + a.phone] = m[a.name + "|" + a.phone] || {
-            n: a.name,
-            p: a.phone || "-",
-            s: {},
-            l: "",
-            x: "",
+        const t0 = today();
+        const [wkStart, wkEnd] = custWeekBounds(t0);
+        const allRecs = custAllRecords();
+        const todayRecs = allRecs.filter((r) => r.date === t0);
+        const weekRecs = allRecs.filter((r) => r.date >= wkStart && r.date <= wkEnd);
+
+        const setCustTab = (k) => `CUST_TAB='${k}';OPAG.cust=1;OPAG.cust_log=1;try{sessionStorage.setItem('taurus_cust_tab','${k}')}catch(e){}render()`;
+        const tabs = `<div class="subtabs">${[
+          ["today", `Today (${todayRecs.length})`],
+          ["week", `Weekly (${weekRecs.length})`],
+          ["history", `History (${allRecs.length})`],
+          ["profiles", "Customer Profiles"],
+        ].map(([k, l]) => `<button type="button" class="subtab ${CUST_TAB === k ? "on" : ""}" onclick="${setCustTab(k)}">${l}</button>`).join("")}</div>`;
+
+        if (CUST_TAB === "profiles") {
+          const m = {};
+          DB.appts.forEach((a) => {
+            const k = custKeyOf(a.name, a.phone);
+            const c = (m[k] = m[k] || { k, n: a.name || "Walk-in", p: a.phone || "—", s: {}, l: "", x: "", visits: 0, noshows: 0, spend: 0 });
+            if (["completed", "service", "waiting"].includes(a.status)) {
+              c.visits++;
+              c.spend += custPaidOf(a);
+              a.items.forEach((i) => (c.s[i] = (c.s[i] || 0) + 1));
+              if (a.date > c.l) c.l = a.date;
+            } else if (a.status === "noshow") {
+              c.noshows++;
+              c.spend += custPaidOf(a);
+            }
+            if (["confirmed", "waiting"].includes(a.status) && a.date >= t0 && (!c.x || a.date < c.x)) c.x = a.date;
           });
-          if (a.status === "completed") {
-            a.items.forEach((i) => (c.s[i] = (c.s[i] || 0) + 1));
-            if (a.date > c.l) c.l = a.date;
-          }
-          if (
-            ["confirmed", "waiting"].includes(a.status) &&
-            a.date >= today() &&
-            (!c.x || a.date < c.x)
-          )
-            c.x = a.date;
-        });
-        // One consistent order, chosen by the owner (default: name A-Z, ignoring upper / lower case).
-        const byName = (a, b) => a.n.trim().localeCompare(b.n.trim(), "en", { sensitivity: "base" }),
-          SORTC = { az: ["Name (A-Z)", byName], za: ["Name (Z-A)", (a, b) => byName(b, a)], last: ["Last visit (newest first)", (a, b) => String(b.l).localeCompare(String(a.l)) || byName(a, b)], next: ["Next visit (soonest first)", (a, b) => (a.x || "9999").localeCompare(b.x || "9999") || byName(a, b)] };
-        const q = F.c.toLowerCase(),
-          L = Object.values(m)
-            .filter((c) => (c.n + c.p).toLowerCase().includes(q))
-            .sort((SORTC[F.cs] || SORTC.az)[1]),
-          pg = opage(L, "cust", 15);
-        return `<div class="toolbar"><div class="toolbar-l"><input id="cu_q" type="search" placeholder="Search name or phone" value="${esc(F.c)}" oninput="liveInp('cu_q',v=>{F.c=v;OPAG.cust=1;})"><label for="cs" style="margin:0">Sort by</label><select id="cs" onchange="F.cs=this.value;OPAG.cust=1;render()">${Object.entries(SORTC).map(([k, [l]]) => `<option value="${k}" ${F.cs === k ? "selected" : ""}>${l}</option>`).join("")}</select><small class="mute">${L.length} customer${L.length === 1 ? "" : "s"}</small></div></div><div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Most availed</th><th>Last</th><th>Next</th></tr>${pg.items.length ? "" : `<tr><td colspan="5" class="empty">${q ? `No customers match “${esc(F.c)}”. <a class="pr" style="cursor:pointer" onclick="F.c='';OPAG.cust=1;render()">Clear the search</a>` : "No customers yet."}</td></tr>`}${pg.items.map(
-          (c) =>
-            `<tr><td><b>${esc(c.n)}</b></td><td>${esc(c.p)}</td><td>${
-              Object.entries(c.s)
-                .sort((a, b) => b[1] - a[1])
-                .slice(0, 2)
-                .map((e) => (DB.SV.find((s) => s.id == e[0]) || { n: "(removed)" }).n)
-                .join(", ") || "-"
-            }</td><td>${c.l || "-"}</td><td>${c.x || "-"}</td></tr>`,
-        ).join("")}</table></div>${pg.html}</div>`;
+          (DB.walkSales || []).filter((w) => w.status === "completed" || w.saleStatus === "paid").forEach((w) => {
+            const k = custKeyOf(w.name, w.phone);
+            const c = (m[k] = m[k] || { k, n: w.name || "Walk-in", p: w.phone || "—", s: {}, l: "", x: "", visits: 0, noshows: 0, spend: 0 });
+            c.visits++;
+            c.spend += custPaidOf(w);
+            (w.items || []).forEach((i) => (c.s[i] = (c.s[i] || 0) + 1));
+            if (w.date > c.l) c.l = w.date;
+          });
+          const byName = (a, b) => a.n.trim().localeCompare(b.n.trim(), "en", { sensitivity: "base" });
+          const SORTC = {
+            az: ["Name (A-Z)", byName],
+            za: ["Name (Z-A)", (a, b) => byName(b, a)],
+            spend: ["Total spend (highest)", (a, b) => b.spend - a.spend || byName(a, b)],
+            last: ["Last visit (newest first)", (a, b) => String(b.l).localeCompare(String(a.l)) || byName(a, b)],
+            next: ["Next visit (soonest first)", (a, b) => (a.x || "9999").localeCompare(b.x || "9999") || byName(a, b)],
+          };
+          const q = F.c.trim().toLowerCase();
+          const L = Object.values(m)
+            .filter((c) => !q || (c.n + " " + c.p).toLowerCase().includes(q))
+            .sort((SORTC[F.cs] || SORTC.az)[1]);
+          const pg = opage(L, "cust", 15);
+          return `${tabs}<div class="toolbar"><div class="toolbar-l"><input id="cu_q" type="search" placeholder="Search customer name or phone…" value="${esc(F.c)}" oninput="liveInp('cu_q',v=>{F.c=v;OPAG.cust=1;})"><label for="cs" style="margin:0">Sort by</label><select id="cs" onchange="F.cs=this.value;OPAG.cust=1;render()">${Object.entries(SORTC).map(([k, [l]]) => `<option value="${k}" ${F.cs === k ? "selected" : ""}>${l}</option>`).join("")}</select><small class="mute">${L.length} customer profile${L.length === 1 ? "" : "s"}</small></div></div>
+          <div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Visits</th><th>No-Shows</th><th>Total Spend</th><th>Most Availed</th><th>Last Visit</th><th>Next Visit</th></tr>${pg.items.length ? "" : `<tr><td colspan="8" class="empty">${q ? `No customers match “${esc(F.c)}”. <a class="pr" style="cursor:pointer" onclick="F.c='';OPAG.cust=1;render()">Clear the search</a>` : "No customer profiles yet."}</td></tr>`}${pg.items.map((c) => `<tr><td class="nowrap"><button type="button" class="cust-link" onclick="openCustDrawer('${encodeURIComponent(c.k)}')">${esc(c.n)}</button></td><td class="nowrap">${esc(c.p)}</td><td class="nowrap"><b>${c.visits}</b></td><td class="nowrap">${c.noshows ? `<span class="pill noshow">${c.noshows}</span>` : "0"}</td><td class="nowrap"><b>${php(c.spend)}</b></td><td class="svc-col">${Object.entries(c.s).sort((a, b) => b[1] - a[1]).slice(0, 2).map((e) => (DB.SV.find((s) => s.id == e[0]) || { n: "(removed)" }).n).join(", ") || "—"}</td><td class="nowrap">${c.l || "—"}</td><td class="nowrap">${c.x || "—"}</td></tr>`).join("")}</table></div>${pg.html}<small class="mute">Click any customer name to open their full profile and transaction history.</small></div>`;
+        }
+
+        const base = CUST_TAB === "today" ? todayRecs : CUST_TAB === "week" ? weekRecs : allRecs;
+        const q = F.c.trim().toLowerCase();
+        const L = base.filter((r) =>
+          (!CUST_ST || r.attStatus === CUST_ST) &&
+          (!CUST_TP || r.bookingType === CUST_TP) &&
+          (!q || [r.name, r.phone, r.tech, r.svc, r.station, r.code].join(" ").toLowerCase().includes(q)),
+        );
+        const pg = opage(L, "cust_log", 15);
+
+        const attList = L.filter((r) => r.attStatus === "attended");
+        const nsList = L.filter((r) => r.attStatus === "noshow");
+        const apptSales = attList.filter((r) => r.bookingType === "appointment");
+        const walkSales = attList.filter((r) => r.bookingType === "walkin");
+        const apptRev = apptSales.reduce((t, r) => t + r.paid, 0);
+        const walkRev = walkSales.reduce((t, r) => t + r.paid, 0);
+        const totRev = apptRev + walkRev;
+        const viewSub = CUST_TAB === "today"
+          ? `Today (${t0})`
+          : CUST_TAB === "week"
+            ? `This Week (${wkStart} to ${wkEnd})`
+            : "All Historical Records";
+
+        const rows = pg.items.map((r) => {
+          const stHintTxt = r.rawStatus === "service" ? "In chair" : r.rawStatus === "waiting" ? "Checked in" : "";
+          return `<tr>
+            <td class="nowrap">
+              <button type="button" class="cust-link" onclick="openCustDrawer('${encodeURIComponent(r.custKey)}')" data-tip="View profile &amp; full transaction history">${esc(r.name)}</button>
+              <br><small class="mute">${r.phone ? esc(r.phone) : "No phone"}</small>
+            </td>
+            <td class="svc-col">${esc(r.svc)}${r.code ? '<br><small class="mute">Ref: ' + esc(r.code) + "</small>" : ""}</td>
+            <td class="nowrap">${esc(r.tech)}</td>
+            <td class="nowrap">${esc(r.station)}</td>
+            <td class="nowrap"><span class="pill ${r.attStatus === "noshow" ? "noshow" : "completed"}">${r.attStatus === "noshow" ? "No-Show" : "Attended"}</span>${stHintTxt ? `<span class="st-hint">${stHintTxt}</span>` : ""}</td>
+            <td class="nowrap"><b>${esc(r.dateLabel)}</b><br><small class="mute">${esc(r.timeLabel)}</small></td>
+            <td class="nowrap" style="text-align:right"><b>${php(r.paid)}</b></td>
+            <td class="nowrap"><span class="src-tag ${r.bookingType === "walkin" ? "walkin" : "online"}" style="margin-left:0">${r.bookingType === "walkin" ? "Walk-in" : "Appointment"}</span></td>
+          </tr>`;
+        }).join("");
+
+        const emptyMsg = q || CUST_ST || CUST_TP
+          ? `No customer records match your filters. <a class="pr" style="cursor:pointer" onclick="F.c='';CUST_ST='';CUST_TP='';OPAG.cust_log=1;render()">Clear filters</a>`
+          : CUST_TAB === "today"
+            ? `No attended or no-show customer records logged today yet. <a class="pr" style="cursor:pointer" onclick="${setCustTab("week")}">View this week</a> · <a class="pr" style="cursor:pointer" onclick="${setCustTab("history")}">View full history</a>`
+            : CUST_TAB === "week"
+              ? `No customer records logged this week yet. <a class="pr" style="cursor:pointer" onclick="${setCustTab("history")}">View full history</a>`
+              : "No customer service records yet.";
+
+        return `${tabs}
+        <div class="toolbar">
+          <div class="toolbar-l">
+            <input id="cu_q" type="search" placeholder="Search customer, phone, technician, service…" value="${esc(F.c)}" oninput="liveInp('cu_q',v=>{F.c=v;OPAG.cust_log=1;})">
+            <select aria-label="Filter by status" onchange="CUST_ST=this.value;OPAG.cust_log=1;render()">
+              <option value="">All statuses</option>
+              <option value="attended" ${CUST_ST === "attended" ? "selected" : ""}>Attended</option>
+              <option value="noshow" ${CUST_ST === "noshow" ? "selected" : ""}>No-Show</option>
+            </select>
+            <select aria-label="Filter by booking type" onchange="CUST_TP=this.value;OPAG.cust_log=1;render()">
+              <option value="">All types</option>
+              <option value="appointment" ${CUST_TP === "appointment" ? "selected" : ""}>Appointment</option>
+              <option value="walkin" ${CUST_TP === "walkin" ? "selected" : ""}>Walk-in</option>
+            </select>
+            ${F.c || CUST_ST || CUST_TP ? '<button type="button" class="btn w sm" onclick="F.c=\'\';CUST_ST=\'\';CUST_TP=\'\';OPAG.cust_log=1;render()">Clear</button>' : ""}
+            <small class="mute">${esc(viewSub)} · ${L.length} record${L.length === 1 ? "" : "s"}</small>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tbl">
+            <table>
+              <tr><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status</th><th>Date &amp; Time</th><th style="text-align:right">Amount Paid</th><th>Booking Type</th></tr>
+              ${rows || `<tr><td colspan="8" class="empty">${emptyMsg}</td></tr>`}
+            </table>
+          </div>
+          ${pg.html}
+          <small class="mute">Click any customer name to inspect their profile summary and complete personal transaction history.</small>
+        </div>
+        <div class="cust-summary">
+          <div class="cust-sum-box"><small>Attended (${esc(CUST_TAB === "today" ? "Today" : CUST_TAB === "week" ? "Weekly" : "History")})</small><b>${attList.length}</b><small>${apptSales.length} appt · ${walkSales.length} walk-in</small></div>
+          <div class="cust-sum-box warn"><small>No-Shows</small><b style="color:${nsList.length ? "var(--red)" : "var(--ink)"}">${nsList.length}</b><small>Missed bookings in view</small></div>
+          <div class="cust-sum-box"><small>Appointment Sales</small><b>${php(apptRev)}</b><small>${apptSales.length} attended booking${apptSales.length === 1 ? "" : "s"}</small></div>
+          <div class="cust-sum-box gold"><small>Walk-in Sales</small><b>${php(walkRev)}</b><small>${walkSales.length} walk-in visit${walkSales.length === 1 ? "" : "s"}</small></div>
+          <div class="cust-sum-box dk"><small>Completed Sales (${esc(CUST_TAB === "today" ? "Today" : CUST_TAB === "week" ? "Weekly" : "History")})</small><b>${php(totRev)}</b><small>${attList.length} attended total</small></div>
+        </div>`;
       }
       const plHTML = () =>
         `<section class="sec"><div class="wrap" style="max-width:420px"><div class="lg" style="width:56px;height:56px;font-size:2rem;margin:0 auto 1rem">f</div><div class="card auth"><h2 style="text-align:center">${V === "owner" ? "Owner" : "Staff"} sign in</h2><p class="mute" style="text-align:center">Sign in to manage Fairytale Nails Salon.</p>${fld("lu", "Username or email").replace("<input", '<input autocomplete="username" autocapitalize="none"')}<label for="lp">Password</label><div class="pwrow"><input id="lp" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')plog()" placeholder="Enter your password"><button class="eye" type="button" onclick="togglePassword('lp',this)">Show</button></div>${pwrLink()}<div id="le"></div><p><button class="btn" style="width:100%" onclick="plog()">Sign in</button></p></div></div></section>`;
@@ -1601,6 +1826,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         Object.keys(GN).forEach((k) => delete GN[k]);
         Object.assign(GN, c.GN);
         DB.SV = c.SV; DB.CATS = c.raw.cats;
+        DB.STN = (c.raw.stations || []).map((s) => ({ id: s.id, n: s.name || "Station " + s.id }));
         TE.splice(0, TE.length, ...c.raw.techs.map((t) => ({ id: t.id, n: t.name, sp: t.specialty, off: t.day_off, rate: +t.commission_rate, on: t.active })));
         DB.hours = c.hours; DB.openDays = c.openDays; DB.off = c.off; DB.pay = c.pay || {}; DB.contact = c.contact || {};
         DB.noshowGrace = c.raw && c.raw.settings && c.raw.settings.noshow_grace_minutes != null ? +c.raw.settings.noshow_grace_minutes : 15;
