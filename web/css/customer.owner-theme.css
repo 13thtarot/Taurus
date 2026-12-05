@@ -39,12 +39,8 @@
   --font-h: "DM Serif Display", Georgia, serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #1b1f18; --soft: #20251c; --card: #242920; --ink: #eef0e6; --head: #dfd0a8; --mute: #a9b09f;
-    --sage: #2e3a28; --deep: #7fa068; --deep-hover: #6c8d56; --gold: #d4b47c; --gold-soft: #2e2a1f;
-    --beige: #2c2a21; --line: #383e32; --red: #e86861; --pink: #3a2626; --on-red: #1b1f18;
-    --shadow: 0 2px 10px rgba(0, 0, 0, 0.25); --shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.4);
-  }
+  :root:not([data-theme="dark"]) .loy-card { background: var(--card); border-color: var(--line); }
+  :root:not([data-theme="dark"]) .loy-dot.mile { background: var(--gold-soft); border-color: var(--gold); color: var(--head); }
 }
 :root[data-theme="dark"] {
   --bg: #1b1f18; --soft: #20251c; --card: #242920; --ink: #eef0e6; --head: #dfd0a8; --mute: #a9b09f;
@@ -61,7 +57,9 @@ h2 { font-size: clamp(1.45rem, 3vw, 1.9rem); }
 h3 { font-size: 1.18rem; }
 small, .mute { color: var(--mute); font-size: 0.8rem; }
 /* script accents become part of the heading */
-.script, .h .script { font-family: inherit !important; font-size: inherit !important; font-weight: inherit; color: inherit; margin: 0; text-transform: none; letter-spacing: inherit; }
+.h .script { font-family: inherit; font-size: inherit; font-weight: inherit; color: inherit; margin: 0; text-transform: none; letter-spacing: inherit; }
+h1.script, h2.script, .hslide .script { font-family: var(--font-h); font-weight: 400; color: var(--head); text-transform: none; letter-spacing: 0; }
+.hslide h1.script, .hslide h2.script { font-size: clamp(2.2rem, 5.2vw, 3.4rem); line-height: 1.1; }
 .lead, .sub, .hero p { font-weight: 400; }
 label, .auth label { font-weight: 500; font-size: 0.85rem; margin: 0.65rem 0 0.22rem; }
 .pr { color: var(--deep); font-weight: 600; }
@@ -277,13 +275,11 @@ hr { border: 0; border-top: 1px solid var(--line); }
 .ab-spec, .faq { background: var(--bg); }
 .bkgh { font-family: var(--font-h); font-weight: 400; color: var(--head); font-size: 1.1rem; }
 
-/* ============================== dark-mode touch-ups for fixed light colours ============================== */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .top { background: rgba(36, 41, 32, 0.94); }
-  :root:not([data-theme="light"]) .top nav a { color: var(--ink); }
-  :root:not([data-theme="light"]) .ph span,
-  :root:not([data-theme="light"]) .strip figcaption { background: rgba(36, 41, 32, 0.92); color: var(--ink); }
-  :root:not([data-theme="light"]) .pill.pending, :root:not([data-theme="light"]) .pill.waiting,
-  :root:not([data-theme="light"]) .pkg-save, :root:not([data-theme="light"]) .bestTag { color: var(--gold); }
-}
+/* ============================== dark-mode (only when data-theme="dark" is explicitly set) ============================== */
+:root[data-theme="dark"] .top { background: rgba(36, 41, 32, 0.94); }
+:root[data-theme="dark"] .top nav a { color: var(--ink); }
+:root[data-theme="dark"] .ph span,
+:root[data-theme="dark"] .strip figcaption { background: rgba(36, 41, 32, 0.92); color: var(--ink); }
+:root[data-theme="dark"] .pill.pending, :root[data-theme="dark"] .pill.waiting,
+:root[data-theme="dark"] .pkg-save, :root[data-theme="dark"] .bestTag { color: var(--gold); }
 @media print { .top, .topbar { backdrop-filter: none; } }
