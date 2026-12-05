@@ -1114,7 +1114,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       function render() {
         const y = window.scrollY;
         const logo =
-          '<a class="logo" href="#/" onclick="event.preventDefault();go(\'home\')" aria-label="Fairytale Nails, home"><img src="img/logo-light.png" alt="Fairytale Nails, nail art studio" width="448" height="168"></a>';
+          '<a class="logo" href="#/" onclick="event.preventDefault();go(\'home\')" aria-label="Fairytale Nails, home"><picture><source srcset="img/logo-light.png" media="(prefers-color-scheme: dark)"><img src="img/logo.png" alt="Fairytale Nails, nail art studio" width="448" height="168"></picture></a>';
         const ct = DB.contact || {};
         const topbar = P !== "home" ? "" : `<div class="topbar noprint"><span>${ct.address ? ic("map-pin") + " " + esc(ct.address) + " · " : ""}Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span>${ct.phone ? `<a href="tel:${esc(ct.phone.replace(/[^\d+]/g, ""))}">${ic("phone")} ${esc(ct.phone)}</a>` : ""}</div>`;
         const L = [
