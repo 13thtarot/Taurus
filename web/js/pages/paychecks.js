@@ -69,6 +69,7 @@ async function pckView(id) {
 async function pckApprove(id) {
   try {
     await FN.reviewPayment(id, true);
+    if (window.FN_SYNC) FN_SYNC.emit("appts", { payment: id });
     modal(); toast("Payment approved. The booking is confirmed.");
   } catch (e) { toast(pckErr(e)); }
   await pckLoad(true); render();
@@ -86,6 +87,7 @@ async function pckReuploadGo(id) {
   if (r.length < 3) return toast("Tell the customer what needs to be fixed.");
   try {
     await FN.requestReceiptReupload(id, r, 15);
+    if (window.FN_SYNC) FN_SYNC.emit("appts", { payment: id });
     modal(); toast("Re-upload requested. The customer has 15 minutes to send a new receipt.");
   } catch (e) { toast(pckErr(e)); }
   await pckLoad(true); render();
@@ -103,6 +105,7 @@ async function pckRejectGo(id) {
   if (r.length < 3) return toast("Enter a reason for the customer.");
   try {
     await FN.reviewPayment(id, false, r);
+    if (window.FN_SYNC) FN_SYNC.emit("appts", { payment: id });
     modal(); toast("Payment rejected. The customer has been told.");
   } catch (e) { toast(pckErr(e)); }
   await pckLoad(true); render();
@@ -188,7 +191,7 @@ function rsqApprove(id) {
     MF('<button class="btn w" onclick="modal()">Back</button><button class="btn" onclick="rsqApproveGo(\'' + id + '\')">Approve</button>'));
 }
 async function rsqApproveGo(id) {
-  try { await FN.reviewReschedule(id, true); modal(); toast("Reschedule approved. The booking has been moved."); }
+  try { await FN.reviewReschedule(id, true); if (window.FN_SYNC) FN_SYNC.emit("appts", { reschedule: id }); modal(); toast("Reschedule approved. The booking has been moved."); }
   catch (e) { modal(); toast(rsqErr(e)); }
   await rsqLoad(true); render();
 }
@@ -202,7 +205,7 @@ function rsqDecline(id) {
 async function rsqDeclineGo(id) {
   var reason = (document.getElementById("rsq_r").value || "").trim();
   if (reason.length < 3) return toast("Enter a reason for the customer.");
-  try { await FN.reviewReschedule(id, false, reason); modal(); toast("Request declined. The customer has been told."); }
+  try { await FN.reviewReschedule(id, false, reason); if (window.FN_SYNC) FN_SYNC.emit("appts", { reschedule: id }); modal(); toast("Request declined. The customer has been told."); }
   catch (e) { modal(); toast(rsqErr(e)); }
   await rsqLoad(true); render();
 }
