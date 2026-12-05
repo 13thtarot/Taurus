@@ -172,7 +172,7 @@
             return modal(`<h3>Outside salon hours</h3><p>${esc(why)}</p><p class="mute">Are you sure you want to start this service now (overtime or testing)?</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="modal();oSetSt('${id}','${status}',true)">Start anyway</button>`)}`);
           }
         }
-        try { await FN.setStatus(id, status); toast(status === "service" ? "Service started" : "Updated"); await loadAppts(); }
+        try { await FN.setStatus(id, status); if (window.FN_SYNC) FN_SYNC.emit("appts", { id, status }); toast(status === "service" ? "Service started" : "Updated"); await loadAppts(); }
         catch (e) { fail(e); }
         render();
       }
@@ -209,7 +209,7 @@
       async function osrSave() {
         if (!OSR || OSR.slot == null) return toast("Pick an available time first.");
         const r = ($("#osr_r") && $("#osr_r").value || "").trim();
-        try { await FN.rescheduleAppointment(OSR.id, OSR.date, OSR.slot, OSR.tech, r); OSR = null; modal(); toast("Booking rescheduled"); await loadAppts(); render(); }
+        try { await FN.rescheduleAppointment(OSR.id, OSR.date, OSR.slot, OSR.tech, r); if (window.FN_SYNC) FN_SYNC.emit("appts", { id: OSR.id }); OSR = null; modal(); toast("Booking rescheduled"); await loadAppts(); render(); }
         catch (e) { fail(e); }
       }
       const NAVS = {
@@ -237,9 +237,31 @@
           ["bk", "Backup", "Salon Setup"],
         ],
       };
-      let OPAG = {}, HS_TAB = "svc", SET_TAB = "acct", APPT_TAB = "active", HIST_DAY = today(), HIST_TAB = "all",
+      let OPAG = {}, HS_TAB = (() => { try { return sessionStorage.getItem("taurus_hs_tab") || "svc"; } catch { return "svc"; } })(), SET_TAB = "acct", APPT_TAB = "active", HIST_DAY = today(), HIST_TAB = "all",
         SV_Q = "", SV_G = "", TX_Q = "", TX_M = "", TX_S = "",
         AUDIT = { list: [], names: {}, loaded: false, loading: false, q: "", err: "" };
+      function liveInp(id, fn) {
+        const el = document.getElementById(id);
+        const pos = el && typeof el.selectionStart === "number" ? el.selectionStart : null;
+        fn(el ? el.value : "");
+        render();
+        const next = document.getElementById(id);
+        if (next) {
+          next.focus();
+          if (pos != null && typeof next.setSelectionRange === "function") {
+            const p = Math.min(pos, next.value.length);
+            next.setSelectionRange(p, p);
+          }
+        }
+      }
+      function oToggleTech(id) {
+        const t = TE.find((x) => x.id === id);
+        if (!t || !window.FN_SYNC) return;
+        const t0 = today(), w = new Date(t0 + "T00:00").getDay();
+        const next = FN_SYNC.cycleTechStatus(t0, id, t.off === w);
+        toast(`${t.n}: ${next === "on" ? "On duty" : next === "break" ? "On break" : "Off duty"}`);
+        render();
+      }
       function opage(list, key, per = 15) {
         const total = list.length, pages = Math.max(1, Math.ceil(total / per));
         let cur = OPAG[key] || 1;
@@ -468,22 +490,29 @@
           todays = todaysAll.filter(live),
           now = todays.filter((a) => ["waiting", "service"].includes(a.status)).length,
           techs = TE.filter((t) => t.on !== false),
-          workingCount = techs.filter((t) => t.off !== w).length;
+          techOv = window.FN_SYNC ? FN_SYNC.getTechStatuses(t0) : {},
+          techState = (t) => techOv[String(t.id)] || (t.off === w ? "off" : "on"),
+          workingCount = techs.filter((t) => techState(t) !== "off").length;
         const card = (cls, label, big, small, tip) => `<div class="card stat ${cls}" data-tip="${esc(tip)}"><small>${label}</small><b>${big}</b><small>${small}</small></div>`;
         const apptRevOnly = done.reduce((t, a) => t + rev(a), 0), walkRevOnly = walkDone.reduce((t, a) => t + rev(a), 0);
         const techCards = techs.map((t) => {
-          const isOff = t.off === w;
+          const ov = techState(t);
+          const isOff = ov === "off";
+          const isBreak = ov === "break";
           const myToday = todays.filter((a) => a.staff === t.id);
           const inSvc = myToday.find((a) => a.status === "service");
           const init = (t.n || "?").split(" ").map((x) => x[0]).join("").slice(0, 2).toUpperCase();
-          const stCls = isOff ? "off" : inSvc ? "busy" : "on";
-          const stTxt = isOff ? "Day off today" : inSvc ? "In service · " + esc(inSvc.name) : "Working · Available";
+          const stCls = isOff ? "off" : isBreak ? "break" : inSvc ? "busy" : "on";
+          const stTxt = isOff ? "Off duty today" : isBreak ? "On break" : inSvc ? "In service · " + esc(inSvc.name) : "Working · Available";
+          const nextLbl = isOff ? "Set On Duty" : isBreak ? "Set Off Duty" : "Set Break";
           const tTip = isOff
-            ? `${t.n} is scheduled off today (${DN[w]}).`
-            : inSvc
-              ? `${t.n} (${t.sp || "Nail Tech"}) is currently serving ${inSvc.name} (${inSvc.svc}). ${myToday.length} total booking(s) today.`
-              : `${t.n} (${t.sp || "Nail Tech"}) is on duty and available. ${myToday.length} booking(s) assigned today.`;
-          return `<div class="tech-card ${stCls}" style="cursor:pointer" onclick="showTechHist(${t.id})" data-tip="${esc(tTip + "\nClick to view full appointment history & stats.")}"><span class="tech-av">${esc(init)}</span><div class="tech-meta"><b>${esc(t.n)}</b><small>${esc(t.sp || "Nail Technician")} · ${myToday.length} appt${myToday.length === 1 ? "" : "s"} today</small><span class="tech-st ${stCls}"><i></i>${stTxt}</span></div></div>`;
+            ? `${t.n} is off duty today (${DN[w]}).`
+            : isBreak
+              ? `${t.n} (${t.sp || "Nail Tech"}) is currently on break. ${myToday.length} booking(s) assigned today.`
+              : inSvc
+                ? `${t.n} (${t.sp || "Nail Tech"}) is currently serving ${inSvc.name} (${inSvc.svc}). ${myToday.length} total booking(s) today.`
+                : `${t.n} (${t.sp || "Nail Tech"}) is on duty and available. ${myToday.length} booking(s) assigned today.`;
+          return `<div class="tech-card ${stCls}" style="cursor:pointer" onclick="showTechHist(${t.id})" data-tip="${esc(tTip + "\nClick card for history, or click the button to toggle shift status.")}"><span class="tech-av">${esc(init)}</span><div class="tech-meta"><b>${esc(t.n)}</b><small>${esc(t.sp || "Nail Technician")} · ${myToday.length} appt${myToday.length === 1 ? "" : "s"} today</small><span class="tech-st ${stCls}"><i></i>${stTxt}</span><div><button type="button" class="tech-tog" onclick="event.stopPropagation();oToggleTech(${t.id})">${nextLbl}</button></div></div></div>`;
         }).join("");
         const uniqClients = new Set(DB.appts.filter((a) => a.status !== "expired").map((a) => (a.name || "").trim().toLowerCase() + "|" + (a.phone || ""))).size;
         const canCnt = DB.appts.filter((a) => inR(a, f, t0) && a.status === "cancelled").length;
@@ -646,7 +675,7 @@ ${eodCard()}`;
           return render();
         }
         HE = "";
-        try { await FN.saveSettings({ open_min: n.o, close_min: n.c, lunch_start_min: n.ls, lunch_end_min: n.le }); DB.hours = n; }
+        try { await FN.saveSettings({ open_min: n.o, close_min: n.c, lunch_start_min: n.ls, lunch_end_min: n.le }); DB.hours = n; if (window.FN_SYNC) FN_SYNC.emit("catalog"); toast("Operating hours saved"); }
         catch (e) { fail(e); }
         render();
       }
@@ -656,7 +685,7 @@ ${eodCard()}`;
         const set = new Set(DB.openDays);
         on ? set.add(d) : set.delete(d);
         const days = [...set].sort((a, b) => a - b);
-        try { await FN.saveSettings({ open_days: days }); DB.openDays = days; } catch (e) { fail(e); }
+        try { await FN.saveSettings({ open_days: days }); DB.openDays = days; if (window.FN_SYNC) FN_SYNC.emit("catalog"); toast("Open days updated"); } catch (e) { fail(e); }
         render();
       }
       const svRow = (s) => {
@@ -674,11 +703,13 @@ ${eodCard()}`;
         const cat = DB.CATS.find((c) => c.name === s.g);
         try {
           await FN.updateService(id, { name: s.n, category_id: cat.id, price: s.p, price_max: s.px || null, duration_min: s.d, duration_max: s.dx || null });
+          if (window.FN_SYNC) FN_SYNC.emit("catalog");
+          toast("Service updated");
         } catch (e) { Object.assign(s, old); fail(e); }
         render();
       }
       async function svActive(id, on) {
-        try { await FN.updateService(id, { active: on }); X(id).on = on; } catch (e) { fail(e); }
+        try { await FN.updateService(id, { active: on }); X(id).on = on; if (window.FN_SYNC) FN_SYNC.emit("catalog"); toast(on ? "Service reactivated" : "Service deactivated"); } catch (e) { fail(e); }
         render();
       }
       /* ---------- Add / edit service pop-up: every price-list column plus the picture, in one place ---------- */
@@ -721,7 +752,7 @@ ${fld("sv_n", "Service name", "text", v.n)}<label>Group</label><select id="sv_g"
           await loadCatalogData(); render();
           return err("The service was saved, but the picture failed: " + esc(e.message || "upload error") + ". Run database_service_images.sql if you haven't, then try the picture again.");
         }
-        await loadCatalogData(); modal(); toast("Service saved"); render();
+        await loadCatalogData(); if (window.FN_SYNC) FN_SYNC.emit("catalog"); modal(); toast("Service saved"); render();
       }
       const askRm = (id) => {
         const s = X(id),
@@ -735,6 +766,8 @@ ${fld("sv_n", "Service name", "text", v.n)}<label>Group</label><select id="sv_g"
         try {
           if (used) { await FN.updateService(id, { active: false }); X(id).on = false; }
           else { await FN.deleteService(id); DB.SV.splice(DB.SV.indexOf(X(id)), 1); }
+          if (window.FN_SYNC) FN_SYNC.emit("catalog");
+          toast(used ? "Service deactivated" : "Service removed");
         } catch (e) { fail(e); }
         modal();
         render();
@@ -742,16 +775,16 @@ ${fld("sv_n", "Service name", "text", v.n)}<label>Group</label><select id="sv_g"
       const payCard = () => {
         const p = DB.pay || {}, inp = (id, l, v, ph, extra = "") => `<div><label for="${id}">${l}</label><input id="${id}" value="${esc(v || "")}" placeholder="${ph}" ${extra}></div>`;
         return `<div class="card" style="margin-bottom:1rem"><b>Payment details</b><br><small>Customers see these when they pay for a booking, then upload a screenshot of their receipt for your team to check under Payment checks.</small>${p.gcashNumber || p.mayaNumber || p.qrUrl ? "" : '<div class="msg" style="margin:.6rem 0 0">Customers can\'t pay for bookings yet. Add your GCash or Maya number (or a QR code) below.</div>'}
-<div class="g2" style="grid-template-columns:1fr 1fr;margin-top:.6rem">${inp("py_gn", "GCash account name", p.gcashName, "e.g. Fairytale Nails Salon", 'maxlength="60"')}${inp("py_gu", "GCash number", p.gcashNumber, "09XXXXXXXXX", 'maxlength="13" inputmode="numeric"')}${inp("py_mn", "Maya account name", p.mayaName, "Leave blank if you don't use Maya", 'maxlength="60"')}${inp("py_mu", "Maya number", p.mayaNumber, "09XXXXXXXXX", 'maxlength="13" inputmode="numeric"')}</div>
+<div class="pay-grid">${inp("py_gn", "GCash account name", p.gcashName, "e.g. Fairytale Nails Salon", 'maxlength="60"')}${inp("py_gu", "GCash number", p.gcashNumber, "09XXXXXXXXX", 'maxlength="13" inputmode="numeric"')}${inp("py_mn", "Maya account name", p.mayaName, "Leave blank if you don't use Maya", 'maxlength="60"')}${inp("py_mu", "Maya number", p.mayaNumber, "09XXXXXXXXX", 'maxlength="13" inputmode="numeric"')}</div>
 ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are checked within 30 minutes during opening hours.", 'maxlength="200"')}
 <p><button class="btn sm" onclick="savePay()">Save payment details</button></p>
-<label>Payment QR codes (optional)</label><small class="mute">Customers pick GCash or Maya first, then see that QR. If you only add one, it is shown for both.</small><div class="g2" style="grid-template-columns:1fr 1fr;margin-top:.5rem">${[["gcash", "GCash QR", p.qrUrl], ["maya", "Maya QR", p.mayaQrUrl]].map(([k, l, u]) => `<div><b style="font-size:.9rem">${l}</b><div class="row" style="justify-content:flex-start;align-items:center;gap:1rem;margin-top:.3rem">${u ? `<img src="${esc(u)}" alt="${l}" style="width:110px;height:110px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">` : '<small class="mute">Not uploaded yet.</small>'}<input type="file" accept="image/*" style="width:auto" onchange="qrUp(this,'${k}')"></div></div>`).join("")}</div></div>`;
+<label>Payment QR codes (optional)</label><small class="mute">Customers pick GCash or Maya first, then see that QR. If you only add one, it is shown for both.</small><div class="pay-grid">${[["gcash", "GCash QR", p.qrUrl], ["maya", "Maya QR", p.mayaQrUrl]].map(([k, l, u]) => `<div><b style="font-size:.9rem">${l}</b><div class="row" style="justify-content:flex-start;align-items:center;gap:1rem;margin-top:.3rem">${u ? `<img src="${esc(u)}" alt="${l}" style="width:110px;height:110px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">` : '<small class="mute">Not uploaded yet.</small>'}<input type="file" accept="image/*" style="width:auto" onchange="qrUp(this,'${k}')"></div></div>`).join("")}</div></div>`;
       };
       // Salon contact & location (TC-15, TC-21): shown in the customer site's footer, About page and after a receipt is sent.
       const contactCard = () => {
         const c = DB.contact || {}, inp = (id, l, v, ph, extra = "") => `<div><label for="${id}">${l}</label><input id="${id}" value="${esc(v || "")}" placeholder="${ph}" ${extra}></div>`;
         return `<div class="card" style="margin-bottom:1rem"><b>Salon contact &amp; location</b><br><small>Customers see these in the website footer, on the About page and after they send a payment receipt. Leave a field blank to hide it.</small>
-<div class="g2" style="grid-template-columns:1fr 1fr;margin-top:.6rem">${inp("ct_ad", "Address", c.address, "e.g. 12 Sampaguita St., Teachers Village, Quezon City", 'maxlength="160"')}${inp("ct_ph", "Phone / mobile", c.phone, "e.g. 0917 123 4567", 'maxlength="20" inputmode="tel"')}${inp("ct_em", "Email", c.email, "e.g. hello@yoursalon.com", 'maxlength="120" type="email"')}${inp("ct_ig", "Instagram username", c.instagram, "e.g. fairytale_nails.ph", 'maxlength="60"')}${inp("ct_fb", "Facebook page link", c.facebook, "e.g. https://www.facebook.com/yoursalon", 'maxlength="200"')}</div>
+<div class="pay-grid">${inp("ct_ad", "Address", c.address, "e.g. 12 Sampaguita St., Teachers Village, Quezon City", 'maxlength="160"')}${inp("ct_ph", "Phone / mobile", c.phone, "e.g. 0917 123 4567", 'maxlength="20" inputmode="tel"')}${inp("ct_em", "Email", c.email, "e.g. hello@yoursalon.com", 'maxlength="120" type="email"')}${inp("ct_ig", "Instagram username", c.instagram, "e.g. fairytale_nails.ph", 'maxlength="60"')}${inp("ct_fb", "Facebook page link", c.facebook, "e.g. https://www.facebook.com/yoursalon", 'maxlength="200"')}</div>
 <p><button class="btn sm" onclick="saveContact()">Save contact details</button></p></div>`;
       };
       async function saveContact() {
@@ -764,6 +797,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         try {
           await FN.saveSettings({ salon_address: ad, salon_phone: ph, salon_email: em, salon_facebook: fb, salon_instagram: ig });
           DB.contact = { address: ad, phone: ph, email: em, facebook: fb, instagram: ig };
+          if (window.FN_SYNC) FN_SYNC.emit("catalog");
           toast("Contact details saved.");
         } catch (e) { fail(e); }
         render();
@@ -776,6 +810,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         try {
           await FN.saveSettings({ pay_gcash_name: v("py_gn"), pay_gcash_number: g, pay_maya_name: v("py_mn"), pay_maya_number: m, pay_note: v("py_nt") });
           Object.assign(DB.pay, { gcashName: v("py_gn"), gcashNumber: g, mayaName: v("py_mn"), mayaNumber: m, note: v("py_nt") });
+          if (window.FN_SYNC) FN_SYNC.emit("catalog");
           toast("Payment details saved.");
         } catch (e) { fail(e); }
         render();
@@ -783,7 +818,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       async function qrUp(el, which) {
         const file = el.files && el.files[0];
         if (!file) return;
-        try { await FN.savePaymentQr(file, which); await loadCatalogData(); toast((which === "maya" ? "Maya" : "GCash") + " QR code saved."); }
+        try { await FN.savePaymentQr(file, which); await loadCatalogData(); if (window.FN_SYNC) FN_SYNC.emit("catalog"); toast((which === "maya" ? "Maya" : "GCash") + " QR code saved."); }
         catch (e) { fail(e); }
         render();
       }
@@ -792,6 +827,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         try {
           await FN.saveSettings({ noshow_grace_minutes: m });
           DB.noshowGrace = m;
+          if (window.FN_SYNC) FN_SYNC.emit("catalog");
           toast("Auto no-show grace period saved (" + m + " min)");
         } catch (e) { fail(e); }
         render();
@@ -802,13 +838,14 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           ["svc", "Services & Prices"],
           ["hrs", "Hours & Days Off"],
           ["pay", "Payments & Contact"],
-        ].map(([k, l]) => `<button type="button" class="subtab ${HS_TAB === k ? "on" : ""}" onclick="HS_TAB='${k}';render()">${l}</button>`).join("")}</div>`;
-        if (HS_TAB === "pay") return tabs + payCard() + contactCard();
+        ].map(([k, l]) => `<button type="button" class="subtab ${HS_TAB === k ? "on" : ""}" onclick="HS_TAB='${k}';try{sessionStorage.setItem('taurus_hs_tab','${k}')}catch(e){}render()">${l}</button>`).join("")}</div>`;
+        if (HS_TAB === "pay") return tabs + `<div class="set-grid">${payCard()}${contactCard()}</div>`;
         if (HS_TAB === "hrs") {
           const gr = DB.noshowGrace ?? 15;
-          return tabs + `<div class="card" style="margin-bottom:1rem"><b>Operating hours</b><div class="cards" style="grid-template-columns:repeat(4,1fr)">${tm("Opens", H.o, "o")}${tm("Closes", H.c, "c")}${tm("Lunch starts", H.ls, "ls")}${tm("Lunch ends", H.le, "le")}</div>${HE ? `<div class="msg">${HE}</div>` : ""}<small>Times use 30-minute steps.</small><label>Open days</label><div class="row" style="justify-content:flex-start;gap:1.2rem">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label style="display:inline-flex;gap:.3rem;align-items:center;margin:0;font-weight:400"><input type="checkbox" style="width:auto" ${DB.openDays.includes(d) ? "checked" : ""} onchange="togDay(${d},this.checked)">${DN[d]}</label>`).join("")}</div></div>
-<div class="card" style="margin-bottom:1rem"><b>Automatic No-Show</b><p class="mute" style="margin:.25rem 0 .6rem">Confirmed bookings that are not checked in within this grace period after their scheduled start time are automatically marked as <b>No-show</b>.</p><div class="row" style="justify-content:flex-start;gap:.6rem"><select style="width:auto" onchange="saveGrace(this.value)">${[0, 10, 15, 20, 30, 45, 60].map((m) => `<option value="${m}" ${gr === m ? "selected" : ""}>${m === 0 ? "Right at scheduled time (0 min)" : m + " minutes after start time"}</option>`).join("")}</select></div></div>
-<div class="card" style="margin-bottom:1rem"><b>Days off</b><div class="row" style="justify-content:flex-start;margin:.5rem 0"><input type="date" id="do" style="width:auto"><button class="btn sm" onclick="addOff()">Add day off</button></div><div class="chips">${
+          return tabs + `<div class="card" style="margin-bottom:1rem"><b>Operating hours</b><div class="hrs-grid">${tm("Opens", H.o, "o")}${tm("Closes", H.c, "c")}${tm("Lunch starts", H.ls, "ls")}${tm("Lunch ends", H.le, "le")}</div>${HE ? `<div class="msg">${HE}</div>` : ""}<small>Times use 30-minute steps.</small><label>Open days</label><div class="row" style="justify-content:flex-start;gap:1.2rem">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label style="display:inline-flex;gap:.3rem;align-items:center;margin:0;font-weight:400"><input type="checkbox" style="width:auto" ${DB.openDays.includes(d) ? "checked" : ""} onchange="togDay(${d},this.checked)">${DN[d]}</label>`).join("")}</div></div>
+<div class="set-grid">
+<div class="card"><b>Automatic No-Show</b><p class="mute" style="margin:.25rem 0 .6rem">Confirmed bookings that are not checked in within this grace period after their scheduled start time are automatically marked as <b>No-show</b>.</p><div class="row" style="justify-content:flex-start;gap:.6rem"><select style="width:auto" onchange="saveGrace(this.value)">${[0, 10, 15, 20, 30, 45, 60].map((m) => `<option value="${m}" ${gr === m ? "selected" : ""}>${m === 0 ? "Right at scheduled time (0 min)" : m + " minutes after start time"}</option>`).join("")}</select></div></div>
+<div class="card"><b>Days off</b><div class="row" style="justify-content:flex-start;margin:.5rem 0"><input type="date" id="do" style="width:auto"><button class="btn sm" onclick="addOff()">Add day off</button></div><div class="chips">${
           [...DB.off]
             .sort()
             .map(
@@ -817,31 +854,31 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
             )
             .join("") ||
           "<small>No days off set. Customers cannot book on days off or on closed days.</small>"
-        }</div></div>`;
+        }</div></div></div>`;
         }
         const svq = SV_Q.trim().toLowerCase();
         const filteredSv = DB.SV.filter((s) => (!SV_G || s.g === SV_G) && (!svq || (s.n + " " + s.g + " " + (s.x || "")).toLowerCase().includes(svq)));
         const pg = opage(filteredSv, "svcs", 12);
-        return tabs + `<div class="row" style="margin-bottom:.65rem;gap:.5rem;flex-wrap:wrap">
-          <div class="row" style="gap:.45rem;flex:1;min-width:260px">
-            <input style="max-width:260px" placeholder="Search service name…" value="${esc(SV_Q)}" onchange="SV_Q=this.value;OPAG.svcs=1;render()">
-            <select style="width:auto;min-width:165px" onchange="SV_G=this.value;OPAG.svcs=1;render()"><option value="">All categories (${DB.SV.length})</option>${GR.map((g) => `<option value="${esc(g)}" ${SV_G === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+        return tabs + `<div class="toolbar">
+          <div class="toolbar-l">
+            <input id="sv_q" type="search" placeholder="Search service name…" value="${esc(SV_Q)}" oninput="liveInp('sv_q',v=>{SV_Q=v;OPAG.svcs=1;})">
+            <select onchange="SV_G=this.value;OPAG.svcs=1;render()"><option value="">All categories (${DB.SV.length})</option>${GR.map((g) => `<option value="${esc(g)}" ${SV_G === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
             ${SV_Q || SV_G ? '<button type="button" class="btn w sm" onclick="SV_Q=\'\';SV_G=\'\';OPAG.svcs=1;render()">Clear</button>' : ""}
             <small class="mute">${filteredSv.length} service${filteredSv.length === 1 ? "" : "s"}</small>
           </div>
           <button class="btn sm" onclick="svAddM()">+ Add service</button>
         </div>
-        <div class="card"><div class="tbl"><table style="min-width:1000px"><tr><th>Preview</th><th>Name</th><th>Group</th><th>Price</th><th>Max price</th><th>Minutes</th><th>Max min</th><th style="text-align:right">Actions</th></tr>${pg.items.length ? pg.items.map(svRow).join("") : '<tr><td colspan="8" class="empty">No services match your filter.</td></tr>'}</table></div>${pg.html}<small>Max price and max minutes: 0 means no range.</small></div>`;
+        <div class="card"><div class="tbl"><table><tr><th>Preview</th><th>Name</th><th>Group</th><th>Price</th><th>Max price</th><th>Minutes</th><th>Max min</th><th style="text-align:right">Actions</th></tr>${pg.items.length ? pg.items.map(svRow).join("") : '<tr><td colspan="8" class="empty">No services match your filter.</td></tr>'}</table></div>${pg.html}<small>Max price and max minutes: 0 means no range.</small></div>`;
       }
       async function addOff() {
         const v = $("#do").value;
         if (v && !DB.off.includes(v)) {
-          try { await FN.addDayOff(v); DB.off.push(v); } catch (e) { fail(e); }
+          try { await FN.addDayOff(v); DB.off.push(v); if (window.FN_SYNC) FN_SYNC.emit("catalog"); toast("Day off added"); } catch (e) { fail(e); }
           render();
         }
       }
       async function rmOff(d) {
-        try { await FN.removeDayOff(d); DB.off = DB.off.filter((x) => x !== d); } catch (e) { fail(e); }
+        try { await FN.removeDayOff(d); DB.off = DB.off.filter((x) => x !== d); if (window.FN_SYNC) FN_SYNC.emit("catalog"); toast("Day off removed"); } catch (e) { fail(e); }
         render();
       }
       const DW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -897,6 +934,8 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         else if (f === "on") t.on = v;
         try {
           await FN.updateTechnician(id, { name: t.n, specialty: t.sp, day_off: t.off, commission_rate: t.rate, active: t.on !== false });
+          if (window.FN_SYNC) FN_SYNC.emit("catalog");
+          toast("Technician updated");
         } catch (e) { Object.assign(t, old); fail(e); }
         render();
       }
@@ -914,7 +953,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         if (!(r >= 0 && r <= 100)) return ($("#ae").innerHTML = '<div class="msg">Commission must be between 0 and 100.</div>');
         try {
           await FN.insertTechnician({ name: n, specialty: sp, day_off: $("#nt_o").value === "" ? null : +$("#nt_o").value, commission_rate: r / 100 });
-          await loadCatalogData(); modal(); toast(n + " was added."); render();
+          await loadCatalogData(); if (window.FN_SYNC) FN_SYNC.emit("catalog"); modal(); toast(n + " was added."); render();
         } catch (e) { $("#ae").innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
       }
       // TC 7: activating / deactivating asks first; Cancel leaves everything as it was.
@@ -955,7 +994,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       async function techDelete(id) {
         const t = TE.find((x) => x.id === id);
-        try { await FN.deleteTechnician(id); await loadCatalogData(); modal(); toast((t ? t.n : "Technician") + " was deleted."); }
+        try { await FN.deleteTechnician(id); await loadCatalogData(); if (window.FN_SYNC) FN_SYNC.emit("catalog"); modal(); toast((t ? t.n : "Technician") + " was deleted."); }
         catch (e) {
           const m = String(e.message || "");
           modal(`<h3>Could not delete</h3><p>${/IN_USE/.test(m) ? esc(t ? t.n : "This technician") + " already has bookings or sales in the records, so they can't be deleted. Deactivate them instead." : /NOT_DELETED/.test(m) ? "The technician could not be deleted. Deactivate them instead." : esc(m)}</p>${MF('<button class="btn" onclick="modal()">OK</button>')}`);
@@ -1067,7 +1106,25 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       };
       function obk() {
         const b = DB.backup;
-        return `<div class="card" style="max-width:480px"><b>Backup</b><p>Status: <b style="color:${b ? "var(--deep)" : "var(--red)"}">${b ? "Exported" : "No export yet"}</b><br><small>${b ? "Last export " + new Date(b.t).toLocaleString() : "No export has been made in this session."}</small></p><button class="btn" onclick="doBk()">Export data now</button><p class="mute" style="margin-bottom:0">Downloads a JSON file with services, technicians, settings, appointments, sales, and payments. Your data lives in Supabase, which also keeps its own backups. Keep this file somewhere private.</p></div>`;
+        return `<div class="set-grid">
+          <div class="card">
+            <h3 style="margin:0 0 .35rem">Export Salon Backup</h3>
+            <p style="margin:.4rem 0 .8rem">Status: <b style="color:${b ? "var(--deep)" : "var(--red)"}">${b ? "Exported" : "No export yet"}</b><br><small class="mute">${b ? "Last export " + new Date(b.t).toLocaleString() : "No export has been made in this session."}</small></p>
+            <button class="btn" onclick="doBk()">Export data now</button>
+            <p class="mute" style="margin:.85rem 0 0">Downloads a JSON file with services, technicians, settings, appointments, sales, and payments. Your data lives in Supabase, which also keeps its own backups. Keep this file somewhere private.</p>
+          </div>
+          <div class="card">
+            <h3 style="margin:0 0 .5rem">Records Included in Snapshot</h3>
+            <div class="rpt-grid" style="margin:0">
+              <div class="rpt-box"><small>Services</small><b>${DB.SV.length}</b></div>
+              <div class="rpt-box"><small>Technicians</small><b>${TE.length}</b></div>
+              <div class="rpt-box"><small>Appointments</small><b>${DB.appts.length}</b></div>
+              <div class="rpt-box"><small>Walk-in Sales</small><b>${(DB.walkSales || []).length}</b></div>
+              <div class="rpt-box"><small>EOD Closings</small><b>${(DB.closings || []).length}</b></div>
+              <div class="rpt-box"><small>Gallery Photos</small><b>${GAL.length}</b></div>
+            </div>
+          </div>
+        </div>`;
       }
       async function loadAudit(force) {
         if (AUDIT.loading || (AUDIT.loaded && !force)) return;
@@ -1105,7 +1162,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
             <div class="row" style="margin-bottom:.75rem;gap:.45rem;flex-wrap:wrap">
               <div><h3 style="margin:0">System Audit Log</h3><small class="mute">Security and operational activity trail (latest 200 events)</small></div>
               <div class="row" style="gap:.4rem">
-                <input style="width:230px" placeholder="Filter action, actor, entity…" value="${esc(AUDIT.q)}" onchange="AUDIT.q=this.value;OPAG.audit=1;render()">
+                <input id="aud_q" type="search" style="width:240px" placeholder="Filter action, actor, entity…" value="${esc(AUDIT.q)}" oninput="liveInp('aud_q',v=>{AUDIT.q=v;OPAG.audit=1;})">
                 <button type="button" class="btn w sm" onclick="loadAudit(true)">Refresh</button>
               </div>
             </div>
@@ -1115,7 +1172,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         }
 
         if (SET_TAB === "sec") {
-          return tabs + `<div class="card" style="max-width:560px;margin-bottom:1rem">
+          return tabs + `<div class="set-grid"><div class="card">
             <h3 style="margin:0 0 .2rem">Change password</h3>
             <p class="mute" style="margin:0 0 .8rem">Use at least 8 characters with uppercase, lowercase, a number, and a special character.</p>
             <label for="os_p1">New password</label>
@@ -1125,21 +1182,21 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
             <div id="os_pe"></div>
             <p style="margin:.9rem 0 0"><button class="btn" onclick="saveOwnerPw()">Update password</button></p>
           </div>
-          <div class="card" style="max-width:560px">
+          <div class="card">
             <h3 style="margin:0 0 .2rem">Session</h3>
             <p class="mute" style="margin:0 0 .8rem">Signed in as <b>${esc(p.name || p.user || "Owner")}</b>${p.email ? " (" + esc(p.email) + ")" : ""}.</p>
             <div class="row" style="justify-content:flex-start;gap:.5rem">
               <button class="btn w" onclick="doSignOut()">Sign out of Owner Portal</button>
             </div>
-          </div>`;
+          </div></div>`;
         }
 
         if (SET_TAB === "salon") {
           const gr = DB.noshowGrace ?? 15;
-          return tabs + payCard() + contactCard() + `<div class="card" style="margin-bottom:1rem"><b>Automatic No-Show Grace Period</b><p class="mute" style="margin:.25rem 0 .6rem">Confirmed bookings not checked in within this window after their scheduled start time are automatically marked as <b>No-show</b>.</p><div class="row" style="justify-content:flex-start;gap:.6rem"><select style="width:auto" onchange="saveGrace(this.value)">${[0, 10, 15, 20, 30, 45, 60].map((m) => `<option value="${m}" ${gr === m ? "selected" : ""}>${m === 0 ? "Right at scheduled time (0 min)" : m + " minutes after start time"}</option>`).join("")}</select></div></div>`;
+          return tabs + `<div class="set-grid">${payCard()}${contactCard()}</div><div class="card" style="margin-top:1rem"><b>Automatic No-Show Grace Period</b><p class="mute" style="margin:.25rem 0 .6rem">Confirmed bookings not checked in within this window after their scheduled start time are automatically marked as <b>No-show</b>.</p><div class="row" style="justify-content:flex-start;gap:.6rem"><select style="width:auto" onchange="saveGrace(this.value)">${[0, 10, 15, 20, 30, 45, 60].map((m) => `<option value="${m}" ${gr === m ? "selected" : ""}>${m === 0 ? "Right at scheduled time (0 min)" : m + " minutes after start time"}</option>`).join("")}</select></div></div>`;
         }
 
-        return tabs + `<div class="card" style="max-width:640px;margin-bottom:1rem">
+        return tabs + `<div class="set-grid"><div class="card">
           <h3 style="margin:0 0 .25rem">Owner profile</h3>
           <p class="mute" style="margin:0 0 .9rem">Your name and photo appear in the Owner Portal sidebar and activity logs.</p>
           <div class="row" style="justify-content:flex-start;gap:1rem;margin-bottom:1rem">
@@ -1161,14 +1218,14 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           <div id="os_ae"></div>
           <p style="margin:.9rem 0 0"><button class="btn" onclick="saveOwnerProfile()">Save profile</button></p>
         </div>
-        <div class="card" style="max-width:640px">
+        <div class="card">
           <h3 style="margin:0 0 .25rem">Login email</h3>
           <p class="mute" style="margin:0 0 .7rem">Used for signing in and password reset links.</p>
           <label for="os_em">Email address</label>
           <input id="os_em" type="email" maxlength="120" value="${esc(p.email || "")}" placeholder="owner@example.com">
           <div id="os_ee"></div>
           <p style="margin:.9rem 0 0"><button class="btn w" onclick="saveOwnerEmail()">Update login email</button></p>
-        </div>`;
+        </div></div>`;
       }
       async function ownerAvatarUp(inp) {
         const f = inp.files && inp.files[0];
@@ -1305,7 +1362,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           ["archived", `Cancelled / Expired (${nArch})`],
           ["all", `All (${DB.appts.length})`],
         ].map(([k, l]) => `<button type="button" class="subtab ${!F.s && APPT_TAB === k ? "on" : ""}" onclick="APPT_TAB='${k}';F.s='';OPAG.appts=1;render()">${l}</button>`).join("")}</div>`;
-        return `${tabBar}<div class="row" style="justify-content:flex-start;margin-bottom:.8rem;gap:.45rem"><input style="max-width:250px" placeholder="Search name, ref code, phone, service…" value="${esc(F.q)}" onchange="F.q=this.value;OPAG.appts=1;render()"><select style="max-width:200px" onchange="F.s=this.value;OPAG.appts=1;render()"><option value="">Filter by status…</option><option value="attn" ${F.s === "attn" ? "selected" : ""}>Needs attention (${nAttn})</option>${Object.keys(
+        return `${tabBar}<div class="toolbar"><div class="toolbar-l"><input id="ap_q" type="search" placeholder="Search name, ref code, phone, service…" value="${esc(F.q)}" oninput="liveInp('ap_q',v=>{F.q=v;OPAG.appts=1;})"><select onchange="F.s=this.value;OPAG.appts=1;render()"><option value="">Filter by status…</option><option value="attn" ${F.s === "attn" ? "selected" : ""}>Needs attention (${nAttn})</option>${Object.keys(
           LB,
         )
           .map(
@@ -1314,7 +1371,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )
           .join(
             "",
-          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}<button class="btn sm" style="margin-left:auto" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, mark them as no-show, or open Front Desk to bill them.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items
+          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}</div><button class="btn sm" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, mark them as no-show, or open Front Desk to bill them.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items
           .map(
             (a) =>
               `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${a.station || "-"}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — closes booking and frees slot" onclick="oSetSt('${a.id}','noshow')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" data-tip="Start the nail service in the chair" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "noshow" && a.date === todayStr ? `<button class="btn sm w" data-tip="Customer arrived? Reopen from No-show and check them in" onclick="oReopenNs('${a.id}')">Reopen</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>` : a.status === "service" ? `<a class="btn sm" href="${staffHref}" style="text-decoration:none" data-tip="Customer finished? Open Front Desk to bill & take payment">Bill at Front Desk →</a>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
@@ -1330,13 +1387,13 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           .filter((a) => (!TX_S || a.status === TX_S) && (!TX_M || (a.method || "").toLowerCase().includes(TX_M)) && (!q || [a.rno, a.code, a.name, a.by, a.method, a.svc].join(" ").toLowerCase().includes(q)))
           .sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)) || key(b).localeCompare(key(a)));
         const pg = opage(L, "tx", 15);
-        return `<div class="row" style="justify-content:flex-start;gap:.45rem;margin-bottom:.8rem;flex-wrap:wrap">
-          <input style="max-width:250px" placeholder="Search receipt, customer, staff…" value="${esc(TX_Q)}" onchange="TX_Q=this.value;OPAG.tx=1;render()">
-          <select style="width:auto" onchange="TX_M=this.value;OPAG.tx=1;render()"><option value="">All methods</option><option value="cash" ${TX_M === "cash" ? "selected" : ""}>Cash</option><option value="gcash" ${TX_M === "gcash" ? "selected" : ""}>GCash</option><option value="maya" ${TX_M === "maya" ? "selected" : ""}>Maya</option></select>
-          <select style="width:auto" onchange="TX_S=this.value;OPAG.tx=1;render()"><option value="">All statuses</option><option value="completed" ${TX_S === "completed" ? "selected" : ""}>Completed</option><option value="voided" ${TX_S === "voided" ? "selected" : ""}>Voided</option></select>
+        return `<div class="toolbar"><div class="toolbar-l">
+          <input id="tx_q" type="search" placeholder="Search receipt, customer, staff…" value="${esc(TX_Q)}" oninput="liveInp('tx_q',v=>{TX_Q=v;OPAG.tx=1;})">
+          <select onchange="TX_M=this.value;OPAG.tx=1;render()"><option value="">All methods</option><option value="cash" ${TX_M === "cash" ? "selected" : ""}>Cash</option><option value="gcash" ${TX_M === "gcash" ? "selected" : ""}>GCash</option><option value="maya" ${TX_M === "maya" ? "selected" : ""}>Maya</option></select>
+          <select onchange="TX_S=this.value;OPAG.tx=1;render()"><option value="">All statuses</option><option value="completed" ${TX_S === "completed" ? "selected" : ""}>Completed</option><option value="voided" ${TX_S === "voided" ? "selected" : ""}>Voided</option></select>
           ${TX_Q || TX_M || TX_S ? '<button type="button" class="btn w sm" onclick="TX_Q=\'\';TX_M=\'\';TX_S=\'\';OPAG.tx=1;render()">Clear</button>' : ""}
           <small class="mute">${L.length} transaction${L.length === 1 ? "" : "s"}</small>
-        </div>
+        </div></div>
         <div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th></tr>${pg.items.map((a) => `<tr><td class="nowrap">${a.paidAt ? new Date(a.paidAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : a.date + " " + m2t(a.start)}</td><td class="nowrap">${esc(a.rno || a.code)}</td><td class="nowrap"><b>${esc(a.name)}</b>${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}</td><td class="nowrap">${esc(a.method || "-")}</td><td class="nowrap"><b>${php(a.total)}</b></td><td class="nowrap">${esc(a.by || "-")}</td><td class="nowrap">${pill(a.status)}</td></tr>`).join("") || '<tr><td colspan="7" class="empty">No matching transactions.</td></tr>'}</table></div>${pg.html}<small>Newest first (scheduled appointments and walk-in sales).</small></div>`;
       }
       function ocust() {
@@ -1368,7 +1425,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
             .filter((c) => (c.n + c.p).toLowerCase().includes(q))
             .sort((SORTC[F.cs] || SORTC.az)[1]),
           pg = opage(L, "cust", 15);
-        return `<div class="row" style="justify-content:flex-start;gap:.6rem;margin-bottom:.8rem"><input style="max-width:280px" placeholder="Search name or phone" value="${esc(F.c)}" onchange="F.c=this.value;OPAG.cust=1;render()"><label for="cs" style="margin:0">Sort by</label><select id="cs" style="width:auto" onchange="F.cs=this.value;OPAG.cust=1;render()">${Object.entries(SORTC).map(([k, [l]]) => `<option value="${k}" ${F.cs === k ? "selected" : ""}>${l}</option>`).join("")}</select><small class="mute">${L.length} customer${L.length === 1 ? "" : "s"}</small></div><div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Most availed</th><th>Last</th><th>Next</th></tr>${pg.items.length ? "" : `<tr><td colspan="5" class="empty">${q ? `No customers match “${esc(F.c)}”. <a class="pr" style="cursor:pointer" onclick="F.c='';OPAG.cust=1;render()">Clear the search</a>` : "No customers yet."}</td></tr>`}${pg.items.map(
+        return `<div class="toolbar"><div class="toolbar-l"><input id="cu_q" type="search" placeholder="Search name or phone" value="${esc(F.c)}" oninput="liveInp('cu_q',v=>{F.c=v;OPAG.cust=1;})"><label for="cs" style="margin:0">Sort by</label><select id="cs" onchange="F.cs=this.value;OPAG.cust=1;render()">${Object.entries(SORTC).map(([k, [l]]) => `<option value="${k}" ${F.cs === k ? "selected" : ""}>${l}</option>`).join("")}</select><small class="mute">${L.length} customer${L.length === 1 ? "" : "s"}</small></div></div><div class="card"><div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Most availed</th><th>Last</th><th>Next</th></tr>${pg.items.length ? "" : `<tr><td colspan="5" class="empty">${q ? `No customers match “${esc(F.c)}”. <a class="pr" style="cursor:pointer" onclick="F.c='';OPAG.cust=1;render()">Clear the search</a>` : "No customers yet."}</td></tr>`}${pg.items.map(
           (c) =>
             `<tr><td><b>${esc(c.n)}</b></td><td>${esc(c.p)}</td><td>${
               Object.entries(c.s)
@@ -1564,13 +1621,27 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         OW = 1;
         await Promise.all([loadCatalogData(), loadAppts(), loadStaff(), loadGal(), countsLoad()]);
         if (unwatch) unwatch();
-        unwatch = FN.watchOwnerBoard(async () => {
-          await Promise.all([loadAppts(true), countsLoad()]); // background refresh: no loading screen
+        unwatch = FN.watchOwnerBoard(async (table) => {
+          const jobs = [loadAppts(true), countsLoad()];
+          if (["services", "technicians", "salon_settings"].includes(table)) jobs.push(loadCatalogData());
+          if (table === "gallery_items") jobs.push(loadGal());
+          await Promise.all(jobs); // background refresh: no loading screen
           FINK = "";
           if (typeof pbRefreshSlots === "function") pbRefreshSlots(); // freed / taken times show up in an open phone-booking form
           if (P === "rep") { try { const k = RG.f + "|" + RG.t; FIN = await (FN.raw || FN).dashboard(RG.f, RG.t); FINK = k; } catch (e) {} }
           if (OW && !$("#md").innerHTML && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render();
         });
+        if (window.FN_SYNC && !window.__ownerSyncBound) {
+          window.__ownerSyncBound = true;
+          FN_SYNC.on(async (msg) => {
+            if (!OW) return;
+            if (msg.topic === "tech_status") { if (!$("#md").innerHTML) render(); return; }
+            if (msg.topic === "catalog") await loadCatalogData().catch(() => {});
+            else await Promise.all([loadAppts(true), countsLoad()]).catch(() => {});
+            FINK = "";
+            if (OW && !$("#md").innerHTML && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render();
+          });
+        }
       }
       // New receipts, reschedule requests, and auto no-shows also update without a refresh, even if live updates are off.
       setInterval(async () => {

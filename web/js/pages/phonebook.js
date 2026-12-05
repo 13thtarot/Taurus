@@ -258,6 +258,7 @@ async function pbSave(forceHours) {
           name: PB.name, phone: PB.phone, email: PB.email, notes: PB.notes, customerId: PB.cust ? PB.cust.id : null, idem: PB.idem });
     var a = (r && r.appointment) || {}, when = isWalkin ? "Walk-in · arrived at " + (PB.arrivedAt || pbTime(pbNowMin())) : pbDay(PB.date) + " at " + pbTime(PB.slot), who = PB.name, day = PB.date;
     PB = null;
+    if (window.FN_SYNC) FN_SYNC.emit("appts", { day: day });
     if (typeof setDay === "function") { try { await setDay(day); } catch (e) { /* the list refreshes on its own */ } }
     else if (typeof loadAppts === "function") { try { await loadAppts(); } catch (e) { /* the list refreshes on its own */ } render(); }
     modal('<h3>' + (isWalkin ? "Walk-in checked in" : "Appointment booked") + '</h3><p>Booking number <b>' + esc(a.code || "") + "</b> for <b>" + esc(who) + "</b> (" + esc(when) + ").</p><p class=\"mute\">Paid at the salon.</p>" + MF('<button class="btn" onclick="modal()">Done</button>'));
