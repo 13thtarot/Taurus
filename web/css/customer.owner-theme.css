@@ -8,7 +8,8 @@
  */
 
 /* ============================== tokens (mirrors owner.css) ============================== */
-:root {
+:root,
+:root:not([data-theme="dark"]) {
   --bg: #faf8f3;            /* canvas */
   --soft: #f4f1ea;          /* secondary warm surface (section bands, hero, footer) */
   --card: #ffffff;
