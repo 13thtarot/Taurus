@@ -31,8 +31,24 @@ srcTag=a=>{
 },
 depPaidOf=a=>((a&&a.payments)||[]).filter(p=>p.status==="paid"&&p.kind==="deposit").reduce((t,p)=>t+ +p.amount,0),
 ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NO_TECH_AVAILABLE:"All on-duty technicians are currently busy.",SALON_CLOSED:"The salon is currently outside operating hours.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",LOYALTY_NOT_ELIGIBLE:"Only registered loyalty members on their 5th (5%) or 10th (10%) visit qualify for a Loyalty Card discount.",DISCOUNT_EXCEEDS_UNPAID_BALANCE:"That discount would drop the total below what the customer already paid online.",INVALID_DISCOUNT:"Only Loyalty Card (5% / 10%) discounts are supported.",REOPEN_SAME_DAY_ONLY:"No-shows can only be reopened on the same day.",NOT_NOSHOW:"This appointment is not marked as a no-show.",REASON_REQUIRED:"Enter a short reason.",FORBIDDEN:"This account isn't allowed to do that."},
-toast=m=>{const d=document.createElement("div");d.className="toast noprint";d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),2800)},
-fail=e=>toast(ERR[String((e&&e.message)||"").trim()]||(e&&e.message)||"Something went wrong."),
+toast=(m,tone)=>{
+  const text=String(m||""),
+    k=tone||(/cannot|can't|failed|error|short|invalid|not allowed|must be|less than|something went wrong|could not|enter |pick |please tick|please give|tell the customer|add at least/i.test(text)?"err"
+      :/outside|warning|check|wait|re-upload|rejected|voided|off duty|on break/i.test(text)?"warn"
+      :/saved|updated|completed|paid|approved|confirmed|started|added|reopened|rescheduled|recorded|on duty/i.test(text)?"ok":"info"),
+    icMap={ok:"✓",info:"i",warn:"!",err:"×"},
+    ttlMap={ok:"Done",info:"Notice",warn:"Heads up",err:"Action needed"},
+    dur=k==="err"?5000:3800;
+  let stack=document.getElementById("nt-stack");
+  if(!stack){stack=document.createElement("div");stack.id="nt-stack";stack.className="nt-stack noprint";document.body.appendChild(stack)}
+  while(stack.children.length>=4)stack.firstElementChild.remove();
+  const d=document.createElement("div");
+  d.className=`nt-toast ${k}`;d.setAttribute("role","status");d.style.setProperty("--dur",(dur/1000)+"s");
+  d.innerHTML=`<div class="nt-row"><span class="nt-ic">${icMap[k]}</span><div class="nt-body"><div class="nt-title">${ttlMap[k]}</div><div class="nt-msg">${esc(text)}</div></div><button type="button" class="nt-x" aria-label="Dismiss" onclick="this.closest('.nt-toast').remove()">×</button></div><div class="nt-prog"><i></i></div>`;
+  stack.appendChild(d);
+  setTimeout(()=>{d.classList.add("out");setTimeout(()=>d.remove(),220)},dur);
+},
+fail=e=>toast(ERR[String((e&&e.message)||"").trim()]||(e&&e.message)||"Something went wrong.","err"),
 modal=h=>{document.body.classList.remove("rcp");$("#md").innerHTML=h?`<div class="mb" onclick="if(event.target===this)modal()"><div class="mc">${h}</div></div>`:""},
 MF=c=>`<p class="row" style="justify-content:flex-end;margin-bottom:0">${c}</p>`,
 box=(t,v,s,tip)=>`<div class="stat"${tip?` data-tip="${esc(tip)}"`:""}><small>${t}</small><b>${v}</b><small>${s||""}</small></div>`,
@@ -155,7 +171,7 @@ async function plog(){
     await afterLogin();render();applyPendingLink();
   }catch(e){$("#le").innerHTML=`<div class="msg">${esc(e.message)}</div>`}
 }
-async function doSignOut(){if(unwatch)unwatch();unwatch=null;await FN.signOut();ST=null;DB.appts=[];render()}
+async function doSignOut(){if(unwatch)unwatch();unwatch=null;await FN.signOut();ST=null;LAST_MOD="";DB.appts=[];render()}
 
 /* ---------- screens ---------- */
 function dashChart(list){
@@ -786,21 +802,24 @@ setInterval(async()=>{
 },60000);
 
 /* ---------- shell ---------- */
-const go=p=>{P=p;render();scrollTo(0,0)};
+let MOD_ANIM=false,LAST_MOD="";
+const go=p=>{MOD_ANIM=p!==P;P=p;render();scrollTo(0,0)};
 function render(){
   if(!ST){$("#app").innerHTML=plHTML();return}
   const logo='<span class="logo" onclick="go(\'dash\')"><span class="lg">f</span><span><i>fairytale</i><small>NAILS SALON</small></span></span>',
   nm=esc(ST.name),init=esc((ST.name||"S").trim().split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase()),
   pg=(PG[P]||dash)(),
   ownerHref=/\.html$/i.test(location.pathname)?"owner-ui-enhanced.html":"/owner",
-  titleRow=NAV.find(x=>x[0]===P)||NAV[0];
+  titleRow=NAV.find(x=>x[0]===P)||NAV[0],
+  animCls=MOD_ANIM||(LAST_MOD&&LAST_MOD!==P)?" mod-in":"";
+  MOD_ANIM=false;LAST_MOD=P;
   let lastGrp="";
   const navHtml=NAV.map(([k,l,g])=>{
     const hdr=g&&g!==lastGrp?`<span class="nav-grp">${g}</span>`:"";
     if(g)lastGrp=g;
     return `${hdr}<div class="nv ${P===k?"on":""}" onclick="go('${k}')">${l}${navCount(k)}</div>`;
   }).join("");
-  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small>STAFF PORTAL</small>${navHtml}${ST.isOwner?`<a class="nv nv-switch" href="${ownerHref}">← Owner Portal</a>`:""}<div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Staff Settings">${init}</span><span><b title="${nm}" style="cursor:pointer" onclick="go('set')">${nm}</b><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
+  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small>STAFF PORTAL</small>${navHtml}${ST.isOwner?`<a class="nv nv-switch" href="${ownerHref}">← Owner Portal</a>`:""}<div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Staff Settings">${init}</span><span><b title="${nm}" style="cursor:pointer" onclick="go('set')">${nm}</b><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad${animCls}">${pg}</div></section></div>`;
 }
 function applyPendingLink(){
   if(!PENDING_LINK||!ST)return;

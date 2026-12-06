@@ -319,13 +319,14 @@
         `<p class="row" style="justify-content:flex-end;margin-bottom:0">${c}</p>`;
       // Set while the live catalog is still loading behind an already-visible public page (see boot()).
       const QUICK = ["home", "gallery", "about"];
-      let BOOTED = false, BOOT_P = null;
+      let BOOTED = false, BOOT_P = null, MOD_ANIM = false, LAST_MOD = "";
       function go(p) {
         if (!BOOTED && BOOT_P && !QUICK.includes(p)) { // this page needs live data: wait for it behind the loading screen
           const w = BOOT_P;
           (window.Loader ? Loader.run("Gathering services & prices…", () => w) : w).then(() => (BOOTED ? go(p) : ((P = p), boot())));
           return;
         }
+        MOD_ANIM = p !== P;
         P = p;
         PAY = null; RSC = null; // leaving the payment or reschedule screen
         if (!["login", "signup", "forgot"].includes(p)) WANT = null;
@@ -824,9 +825,9 @@ ${reviewsSection()}
           const card = (t, b) => {
             const tr = techRatingStats(t.id);
             const starLine = tr.cnt
-              ? `<span class="tech-stars">★ ${tr.avg} <small>(${tr.cnt} review${tr.cnt === 1 ? "" : "s"})</small></span> <a class="pr" style="font-size:.74rem;cursor:pointer" onclick="event.stopPropagation();showTechReviews(${t.id})">Read reviews</a>`
-              : `<small class="mute">☆ No reviews yet</small>`;
-            return `<button class="opt ${B.tech === t.id ? "on" : ""}${b === 2 ? " best" : ""}" onclick="pickT(${t.id})"><span>${b === 2 ? '<span class="bestTag">★ Best match</span><br>' : ""}<b>${esc(t.n)}</b><br><small>${esc(t.sp)}${tm ? "" : " · day off " + DN[t.off]}</small><br>${starLine}${b ? `<br><small class="bestWhy">${b === 2 ? "Great" : "Good"} for ${esc(sc[t.id].names.join(", "))}</small>` : ""}</span></button>`;
+              ? `<div class="tech-rate-row"><span class="tech-rate-pill">${starSvg(true, 13)} ${tr.avg} <small>(${tr.cnt} review${tr.cnt === 1 ? "" : "s"})</small></span><span class="tech-rev-link" onclick="event.stopPropagation();showTechReviews(${t.id})">Read reviews</span></div>`
+              : `<div class="tech-rate-row"><small class="mute">${starSvg(false, 13)} No reviews yet</small></div>`;
+            return `<button class="opt ${B.tech === t.id ? "on" : ""}${b === 2 ? " best" : ""}" onclick="pickT(${t.id})"><span class="tech-opt-in"><span class="tech-opt-av">${esc(initialsOf(t.n))}</span><span class="tech-opt-body">${b === 2 ? '<span class="bestTag">★ Best match</span><br>' : ""}<b>${esc(t.n)}</b><br><small>${esc(t.sp)}${tm ? "" : " · day off " + DN[t.off]}</small>${starLine}${b ? `<small class="bestWhy" style="display:block;margin-top:.2rem">${b === 2 ? "Great" : "Good"} for ${esc(sc[t.id].names.join(", "))}</small>` : ""}</span></span></button>`;
           };
           h = `<h3>${tm ? "Technicians available at " + m2t(B.slot) : "Choose a technician"}</h3>${best.length ? `<p class="mute" style="margin:.2rem 0 .6rem">Recommended for your services</p><div class="sg">${best.map((t) => card(t, 2)).join("")}</div>${good.length ? `<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Also a good fit</h3><div class="sg">${good.map((t) => card(t, 1)).join("")}</div>` : ""}<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Other technicians</h3>` : ""}<div class="sg"><button class="opt ${!B.tech ? "on" : ""}" onclick="pickT(0)"><span><b>Any available technician</b><br><small>We will assign the best fit</small></span></button>${(best.length ? rest : L).map((t) => card(t, 0)).join("")}</div>`;
         }
@@ -951,7 +952,7 @@ ${reviewsSection()}
         const nx = DB.appts.filter((a) => a.uid === U.id && ["pending", "verifying", "confirmed", "waiting"].includes(a.status) && a.date >= today()).sort((x, y) => key(x).localeCompare(key(y)))[0];
         const unrated = T.Completed.find((a) => !MY_REV[a.id]);
         const ratePrompt = unrated
-          ? `<div class="card" style="margin-bottom:1rem;border-color:var(--gold,#c6a66c);background:linear-gradient(135deg,#fffdf8 0%,#f5f8f1 100%)"><div class="row" style="justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap"><div><small style="letter-spacing:.1em;font-weight:600;color:var(--deep)">SHARE YOUR EXPERIENCE</small><h3 style="margin:.15rem 0 .2rem">How was your visit${unrated.staff ? " with " + esc(te(unrated.staff)) : ""}?</h3><small class="mute">${esc(unrated.svc)} · ${bfl(unrated.date)}</small></div><div class="row" style="gap:.35rem">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn" style="font-size:1.35rem;padding:.15rem" onclick="openRate('${unrated.id}',${n})" aria-label="Rate ${n} out of 5 stars" title="Rate ${n}/5 stars">★</button>`).join("")}<button type="button" class="btn sm" onclick="openRate('${unrated.id}')">Write feedback</button></div></div></div>`
+          ? `<div class="card rate-banner"><div class="row" style="justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap"><div class="row" style="gap:.75rem;align-items:center"><span class="tech-opt-av">${esc(initialsOf(unrated.staff ? te(unrated.staff) : "FN"))}</span><div><small class="loy-kicker">SHARE YOUR EXPERIENCE</small><h3 style="margin:.12rem 0 .15rem">How was your visit${unrated.staff ? " with " + esc(te(unrated.staff)) : ""}?</h3><small class="mute">${esc(unrated.svc)} · ${bfl(unrated.date)}</small></div></div><div class="row" style="gap:.25rem;align-items:center">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="rate-star-btn" onclick="openRate('${unrated.id}',${n})" aria-label="Rate ${n} out of 5 stars" title="Rate ${n}/5 stars">${starSvg(true, 22)}</button>`).join("")}<button type="button" class="btn sm" style="margin-left:.35rem" onclick="openRate('${unrated.id}')">Write feedback</button></div></div></div>`
           : "";
         return W(
           `<h2>Hello, ${esc(U.name || U.user)}</h2>${ratePrompt}${loyaltyCardHtml()}<div class="card next"><div class="next-b"><small>Next appointment</small>${nx ? `<h3 style="margin:.3rem 0">${esc(nx.svc)}</h3><p style="margin:0">${bfl(nx.date)} at ${m2t(nx.start)} ${pill(nx.status)}<br><small>Confirmation ${esc(nx.code)}</small></p>` : '<p class="mute" style="margin:.3rem 0 0">You have no upcoming appointments.</p>'}</div>${nx ? `<button class="btn sm w next-d" onclick="apptDetails('${nx.id}')">Show details ${ic("chevron-right")}</button>` : ""}</div><h2 style="margin-top:1.4rem">My Appointments</h2><div class="tabs">${Object.keys(T).map((t) => `<button class="${MT === t ? "on" : ""}" onclick="MT='${t}';MS='';render()">${t} (${T[t].length})</button>`).join("")}</div>
@@ -1123,8 +1124,10 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           ["gallery", "Gallery"],
           ["about", "About us"],
         ].concat(U ? [["mine", "My Appointments"]] : []);
+        const animCls = MOD_ANIM || (LAST_MOD && LAST_MOD !== P) ? "mod-in" : "";
+        MOD_ANIM = false; LAST_MOD = P;
         $("#app").innerHTML =
-          `${topbar}<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">${ic("bell")}<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">${ic("menu")}</button></header><main>${(PG()[P] || home)()}</main>`;
+          `${topbar}<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">${ic("bell")}<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">${ic("menu")}</button></header><main${animCls ? ` class="${animCls}"` : ""}>${(PG()[P] || home)()}</main>`;
         // The footer lives outside #app and is only rewritten when its content changes, so the map does not reload on every click.
         const fh = `${locationHtml()}<div class="foot-in">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon · <a href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy</a> · <a href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a></small></div>`, ft = document.getElementById("foot");
         if (ft && ft._h !== fh) { ft.innerHTML = fh; ft._h = fh; }
@@ -1285,6 +1288,17 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         }).join("");
         return `<div class="card loy-card"><div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:.5rem"><div><small class="loy-kicker">FAIRYTALE LOYALTY CARD</small><h3 style="margin:.1rem 0 0">${stamps} / 10 stamps</h3></div><span class="pill ${pct ? "completed" : "confirmed"}">${pct ? pct + "% OFF next visit" : done + " total visit" + (done === 1 ? "" : "s")}</span></div><div class="loy-grid">${dots}</div><p class="mute" style="margin:.55rem 0 0;font-size:.84rem">${msg} <small>(5th visit: 5% off · 10th visit: 10% off)</small></p></div>`;
       }
+      const initialsOf = (s) => String(s || "FN").trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase() || "FN";
+      const starSvg = (filled, sz = 16) =>
+        `<svg width="${sz}" height="${sz}" viewBox="0 0 20 20" fill="${filled ? "#c6a66c" : "#e3dccb"}" aria-hidden="true" style="display:inline-block;vertical-align:-2px"><path d="M10 1.5l2.6 5.3 5.9.8-4.2 4.1 1 5.8L10 14.8l-5.3 2.7 1-5.8L1.5 7.6l5.9-.8L10 1.5z"/></svg>`;
+      const starsSvg = (n, sz = 15) => `<span class="rev-stars-svg" aria-label="${n} out of 5 stars">${[1, 2, 3, 4, 5].map((i) => starSvg(i <= Math.round(n), sz)).join("")}</span>`;
+      function ratingBarsHtml(list) {
+        const tot = Math.max(list.length, 1);
+        return [5, 4, 3].map((st) => {
+          const pct = Math.round((list.filter((r) => Math.round(+r.rating) === st).length / tot) * 100);
+          return `<div class="rev-brow"><b>${st}★</b><div class="rev-btrack"><div class="rev-bfill" style="width:${pct}%"></div></div><span class="rev-bpct">${pct}%</span></div>`;
+        }).join("");
+      }
       function techRatingStats(techId) {
         const rs = (PUB_REV || []).filter((r) => r.technician_id === techId);
         if (!rs.length) return { avg: 0, cnt: 0, list: [] };
@@ -1293,36 +1307,97 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       }
       function showTechReviews(techId) {
         const t = TE.find((x) => x.id === techId), tr = techRatingStats(techId);
-        const stars = (n) => "★".repeat(Math.round(n)) + "☆".repeat(Math.max(0, 5 - Math.round(n)));
-        modal(`<div class="dlg"><h3>${esc(t ? t.n : "Technician")} · Reviews</h3><p class="mute" style="margin-top:0">${t ? esc(t.sp) + " · " : ""}<b style="color:#b8861e">★ ${tr.avg} / 5.0</b> (${tr.cnt} verified review${tr.cnt === 1 ? "" : "s"})</p><div style="max-height:340px;overflow:auto">${tr.list.map((r) => `<div style="border-top:1px solid var(--line);padding:.65rem 0"><div style="color:#d49b27;font-size:.95rem">${stars(r.rating)} <small class="mute" style="margin-left:.3rem">${r.rating}/5</small></div><p style="margin:.25rem 0">${r.comment ? "“" + esc(r.comment) + "”" : '<span class="mute">Verified visit at Fairytale Nails.</span>'}</p><small class="mute"><b>${esc(r.customer_name || "Verified Client")}</b> · ${new Date(r.created_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}</small></div>`).join("") || '<p class="mute">No reviews yet.</p>'}</div>${MF(`<button class="btn w" onclick="modal()">Close</button><button class="btn" onclick="modal();pickT(${techId})">Select ${esc(t ? t.n : "technician")}</button>`)}</div>`);
+        modal(`<div class="dlg">
+          <div class="rate-head"><span class="tech-opt-av">${esc(initialsOf(t ? t.n : "FN"))}</span><div><h3>${esc(t ? t.n : "Technician")} · Reviews</h3><small class="mute">${t ? esc(t.sp) : "Nail Artist"}</small></div></div>
+          <div class="tmodal-sum">
+            <div class="rev-sum-left"><div class="rev-sum-num" style="font-size:1.95rem">${tr.avg}</div><div class="rev-sum-stars">${starsSvg(+tr.avg, 14)}</div><div class="rev-sum-cnt">${tr.cnt} verified review${tr.cnt === 1 ? "" : "s"}</div></div>
+            <div class="rev-sum-bars" style="flex:1">${ratingBarsHtml(tr.list)}</div>
+          </div>
+          <div class="tmodal-list">${tr.list.map((r) => `<div class="tmodal-item"><div class="row" style="justify-content:space-between;align-items:center">${starsSvg(r.rating, 14)}<small class="mute">${new Date(r.created_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}</small></div><p>${r.comment ? "“" + esc(r.comment) + "”" : '<span class="mute">Verified visit at Fairytale Nails.</span>'}</p><small class="mute"><b>${esc(r.customer_name || "Verified Client")}</b> · Verified studio visit</small></div>`).join("") || '<p class="mute">No reviews yet.</p>'}</div>
+          ${MF(`<button class="btn w" onclick="modal()">Close</button><button class="btn" onclick="modal();pickT(${techId})">Select ${esc(t ? t.n : "technician")}</button>`)}
+        </div>`);
       }
+      let REV_ALL = false;
       function reviewsSection() {
         if (!PUB_REV || !PUB_REV.length) return "";
         const avg = (PUB_REV.reduce((t, r) => t + +r.rating, 0) / PUB_REV.length).toFixed(1);
-        const stars = (n) => "★".repeat(Math.round(n)) + "☆".repeat(Math.max(0, 5 - Math.round(n)));
-        return `<section class="hm rev-sec"><div class="wrap"><h2 class="h center">What our clients say</h2><p class="mute" style="text-align:center;margin:0 0 1.4rem"><b style="color:var(--head)">★ ${avg} / 5.0</b> across ${PUB_REV.length} verified studio visit${PUB_REV.length === 1 ? "" : "s"}</p><div class="rev-grid">${PUB_REV.slice(0, 6).map((r) => `<div class="card rev-card"><div class="rev-stars">${stars(r.rating)}</div><p class="rev-txt">${r.comment ? "“" + esc(r.comment) + "”" : "Verified 5-star visit at Fairytale Nails."}</p><small class="mute"><b>${esc(r.customer_name || "Verified Client")}</b>${r.technician_id ? " · with " + esc(te(r.technician_id)) : ""}</small></div>`).join("")}</div></div></section>`;
+        const list = REV_ALL ? PUB_REV.slice(0, 18) : PUB_REV.slice(0, 6);
+        const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : "Verified visit";
+        return `<section class="hm rev-sec"><div class="wrap">
+          <div class="rev-head">
+            <div>
+              <span class="rev-kicker">Client Experiences</span>
+              <h2 class="h">Loved by our studio guests</h2>
+              <p>Every review comes from a real, completed appointment at Fairytale Nails.</p>
+            </div>
+            <div class="rev-sum">
+              <div class="rev-sum-left">
+                <div class="rev-sum-num">${avg}</div>
+                <div class="rev-sum-stars">${starsSvg(+avg, 15)}</div>
+                <div class="rev-sum-cnt">${PUB_REV.length} verified visit${PUB_REV.length === 1 ? "" : "s"}</div>
+              </div>
+              <div class="rev-sum-bars">${ratingBarsHtml(PUB_REV)}</div>
+            </div>
+          </div>
+          <div class="rev-grid${list.length === 1 ? " n1" : list.length === 2 ? " n2" : ""}">${list.map((r) => {
+            const nm = r.customer_name || "Verified Client";
+            const badge = r.technician_id ? `with ${esc(te(r.technician_id))}` : "Studio Visit";
+            return `<article class="rev-card">
+              <div>
+                <div class="rev-card-top">${starsSvg(r.rating, 15)}<span class="rev-tech-pill">${badge}</span></div>
+                <p class="rev-quote">“${esc(r.comment || "Verified studio visit at Fairytale Nails.")}”</p>
+              </div>
+              <div class="rev-author">
+                <span class="rev-av">${esc(initialsOf(nm))}</span>
+                <div class="rev-author-meta"><b>${esc(nm)}</b><small>Verified Client · ${fmtDate(r.created_at)}</small></div>
+              </div>
+            </article>`;
+          }).join("")}</div>
+          ${PUB_REV.length > 6 ? `<p style="text-align:center;margin:1.5rem 0 0"><button type="button" class="btn w sm" onclick="REV_ALL=!REV_ALL;render()">${REV_ALL ? "Show fewer reviews" : "Read all " + PUB_REV.length + " reviews"}</button></p>` : ""}
+        </div></section>`;
       }
-      const STAR_LBL = { 1: "1/5 — Needs improvement", 2: "2/5 — Fair", 3: "3/5 — Good", 4: "4/5 — Very good", 5: "5/5 — Excellent!" };
-      let RATE_ST = { id: null, stars: 5, comment: "" };
+      const STAR_LBL = { 1: "1 / 5 — Needs improvement", 2: "2 / 5 — Fair", 3: "3 / 5 — Good", 4: "4 / 5 — Very good", 5: "5 / 5 — Loved every detail!" };
+      const RATE_TAGS = ["Gentle & Careful", "Clean Studio", "Stunning Nail Art", "Friendly Artist", "On Time"];
+      let RATE_ST = { id: null, stars: 5, comment: "", tags: [] };
       function openRate(id, presetStars) {
         const a = DB.appts.find((x) => x.id === id), prev = MY_REV[id];
         if (!a) return;
-        RATE_ST = { id, stars: presetStars || (prev ? prev.rating : 5), comment: prev ? prev.comment : "" };
+        RATE_ST = { id, stars: presetStars || (prev ? prev.rating : 5), comment: prev ? prev.comment : "", tags: [] };
         drawRate(a);
+      }
+      function toggleRateTag(tag) {
+        const i = RATE_ST.tags.indexOf(tag);
+        if (i >= 0) RATE_ST.tags.splice(i, 1); else RATE_ST.tags.push(tag);
+        drawRate();
       }
       function drawRate(a) {
         a = a || DB.appts.find((x) => x.id === RATE_ST.id);
         const tName = a && a.staff ? te(a.staff) : "your nail technician";
-        const btns = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn ${n <= RATE_ST.stars ? "on" : ""}" onclick="RATE_ST.stars=${n};drawRate()" aria-label="${n} out of 5 stars">★</button>`).join("");
-        modal(`<div class="dlg"><h3>Rate ${esc(tName)} &amp; your service</h3><p class="mute" style="margin-top:0">${a ? esc(a.svc) + " · " + bfl(a.date) : ""}</p><div class="star-row">${btns}</div><p style="margin:-.2rem 0 .7rem;font-size:.86rem;font-weight:600;color:#b8861e">${STAR_LBL[RATE_ST.stars] || ""}</p><label for="rt_c">Share your experience during the service</label><textarea id="rt_c" rows="3" maxlength="500" placeholder="How was your experience with ${esc(tName)} and how did your nails turn out?" oninput="RATE_ST.comment=this.value">${esc(RATE_ST.comment)}</textarea>${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveRate()">Submit feedback</button>')}</div>`);
+        const btns = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="rate-star-btn" onclick="RATE_ST.stars=${n};drawRate()" aria-label="${n} out of 5 stars">${starSvg(n <= RATE_ST.stars, 32)}</button>`).join("");
+        const tagBtns = RATE_TAGS.map((t) => {
+          const on = RATE_ST.tags.includes(t);
+          return `<button type="button" class="rate-tag ${on ? "on" : ""}" onclick="toggleRateTag('${t}')">${on ? "✓ " : "+ "}${t}</button>`;
+        }).join("");
+        modal(`<div class="dlg">
+          <div class="rate-head"><span class="tech-opt-av">${esc(initialsOf(tName))}</span><div><h3>How was your visit with ${esc(tName)}?</h3><small class="mute">${a ? esc(a.svc) + " · " + bfl(a.date) : ""}</small></div></div>
+          <div class="rate-stars-box"><div class="star-row">${btns}</div><p class="rate-star-lbl">${STAR_LBL[RATE_ST.stars] || ""}</p></div>
+          <small class="mute" style="font-weight:500">What stood out? (optional — tap to add)</small>
+          <div class="rate-tags">${tagBtns}</div>
+          <label for="rt_c">Share your experience</label>
+          <textarea id="rt_c" rows="3" maxlength="500" placeholder="How was your experience with ${esc(tName)} and how did your nails turn out?" oninput="RATE_ST.comment=this.value">${esc(RATE_ST.comment)}</textarea>
+          ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveRate()">Submit feedback</button>')}
+        </div>`);
       }
       async function saveRate() {
+        const note = (RATE_ST.comment || "").trim();
+        const tagLine = RATE_ST.tags.join(" · ");
+        const finalComment = tagLine && note && !note.includes(tagLine) ? `${tagLine} — ${note}` : (note || tagLine);
         try {
-          await FN.submitReview(RATE_ST.id, RATE_ST.stars, RATE_ST.comment);
-          MY_REV[RATE_ST.id] = { rating: RATE_ST.stars, comment: RATE_ST.comment };
+          await FN.submitReview(RATE_ST.id, RATE_ST.stars, finalComment.slice(0, 500));
+          MY_REV[RATE_ST.id] = { rating: RATE_ST.stars, comment: finalComment.slice(0, 500) };
           PUB_REV = await (FN.raw || FN).featuredReviews(100).catch(() => PUB_REV);
-          modal(); notice("Thank you for rating your experience!"); render();
-        } catch (e) { notice((e && e.message) || "Could not save your review."); }
+          modal(); notice("Thank you for rating your experience!", { title: "Review Submitted", tone: "ok" }); render();
+        } catch (e) { notice((e && e.message) || "Could not save your review.", { title: "Could not save review", tone: "err" }); }
       }
       async function loadCustomerExtras() {
         if (!U) { LOY = { completed_visits: 0, cycle_stamps: 0, next_visit_no: 1, reward_percent: 0 }; MY_REV = {}; return; }
@@ -1356,30 +1431,60 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         const unread = NT.filter((n) => !n.read_at);
         if (first || !NT_SEEN) {
           NT_SEEN = new Set(NT.map((n) => n.id));
-          if (unread.length) notice(unread.length === 1 ? unread[0].message : `You have ${unread.length} new updates about your bookings.`);
+          if (unread.length) notice(unread.length === 1 ? unread[0].message : `You have ${unread.length} new updates about your bookings.`, { title: "Booking Updates", tone: "ok", action: "View updates", dur: 9000 });
           return;
         }
         const fresh = unread.filter((n) => !NT_SEEN.has(n.id));
         fresh.forEach((n) => NT_SEEN.add(n.id));
-        if (fresh.length) notice(fresh.length === 1 ? fresh[0].message : `You have ${fresh.length} new updates about your bookings.`);
+        if (fresh.length) notice(fresh.length === 1 ? fresh[0].message : `You have ${fresh.length} new updates about your bookings.`, { title: "New Update", tone: "ok", action: "View updates", dur: 9000 });
         const b = $("#bellN"); // keep the bell count right even on pages that don't redraw in the background
         if (b) { b.textContent = unreadN() || ""; b.hidden = !unreadN(); }
       }
-      // A small pop-up note in the corner when something new happens.
-      function notice(msg) {
-        let el = document.getElementById("ntc");
-        if (!el) { el = document.createElement("div"); el.id = "ntc"; el.className = "ntc noprint"; el.setAttribute("role", "status"); document.body.appendChild(el); }
-        el.innerHTML = `<span class="ntc-m">${ic("bell")}<span>${esc(msg)}</span></span><span class="ntc-b"><button class="btn sm" onclick="this.closest('.ntc').remove();openNotes()">View</button><button class="btn sm w" aria-label="Dismiss" onclick="this.closest('.ntc').remove()">${ic("x")}</button></span>`;
-        clearTimeout(notice.t);
-        notice.t = setTimeout(() => el.remove(), 12000);
+      // Upgraded floating notification toast stack with tone badge, progress bar & dismiss.
+      function notice(msg, opts = {}) {
+        const text = String(msg || "");
+        const tone = opts.tone || (/could not|error|failed|rejected|cancelled|invalid|expired|short/i.test(text) ? "err" : /wait|please|warn|re-upload|reminder/i.test(text) ? "warn" : /approved|confirmed|thank you|saved|updated|completed/i.test(text) ? "ok" : "info");
+        const icon = { ok: "✓", info: "i", warn: "!", err: "×" }[tone] || "i";
+        const title = opts.title || { ok: "Success", info: "Notice", warn: "Heads up", err: "Notice" }[tone];
+        const dur = opts.dur || (opts.action ? 9000 : 4800);
+        let stack = document.getElementById("nt-stack");
+        if (!stack) { stack = document.createElement("div"); stack.id = "nt-stack"; stack.className = "nt-stack noprint"; document.body.appendChild(stack); }
+        while (stack.children.length >= 4) stack.firstElementChild.remove();
+        const el = document.createElement("div");
+        el.className = `nt-toast ${tone}`;
+        el.setAttribute("role", "status");
+        el.style.setProperty("--dur", (dur / 1000) + "s");
+        el.innerHTML = `<div class="nt-row"><span class="nt-ic">${icon}</span><div class="nt-body"><div class="nt-title">${esc(title)}</div><div class="nt-msg">${esc(text)}</div>${opts.action ? `<div class="nt-actions"><button type="button" class="btn sm" onclick="this.closest('.nt-toast').remove();openNotes()">${esc(opts.action)}</button><button type="button" class="btn sm w" onclick="this.closest('.nt-toast').remove()">Dismiss</button></div>` : ""}</div><button type="button" class="nt-x" aria-label="Dismiss" onclick="this.closest('.nt-toast').remove()">×</button></div><div class="nt-prog"><i></i></div>`;
+        stack.appendChild(el);
+        setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 220); }, dur);
+      }
+      function ntMeta(msg) {
+        const m = String(msg || "");
+        if (/reject|cancel|declin|re-upload|clearer|expired/i.test(m)) return { cls: "rose", ic: "!", lbl: "Action needed" };
+        if (/resched|moved|new time/i.test(m)) return { cls: "info", ic: "↻", lbl: "Reschedule update" };
+        if (/complet|rate|review|loyalty|receipt/i.test(m)) return { cls: "gold", ic: "★", lbl: "Visit update" };
+        return { cls: "ok", ic: "✓", lbl: "Booking confirmed" };
+      }
+      function ntAgo(iso) {
+        if (!iso) return "";
+        const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+        if (m < 1) return "Just now";
+        if (m < 60) return m + " min ago";
+        const h = Math.floor(m / 60);
+        if (h < 24) return h + (h === 1 ? " hr ago" : " hrs ago");
+        return new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
       }
       async function openNotes() {
-        const when = (iso) => new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+        const unreadCnt = unreadN();
         const list = NT.length
-          ? NT.map((n) => { const a = DB.appts.find((x) => x.id === n.appointment_id); return `<div class="note ${n.read_at ? "" : "new"}"><small class="mute">${n.created_at ? when(n.created_at) : ""}${n.read_at ? "" : " · New"}</small><br>${esc(n.message)}${a ? `<br><a class="pr" style="cursor:pointer;font-size:.85rem" onclick="modal();apptDetails('${a.id}')">View booking ${esc(a.code)}</a>` : ""}</div>`; }).join("")
-          : "<p class=\"mute\">No updates yet. You'll see a message here when the salon confirms your payment or answers a reschedule request.</p>";
-        modal(`<h3>Updates</h3><div class="notes">${list}</div>${MF('<button class="btn" onclick="modal()">Close</button>')}`);
-        if (unreadN()) {
+          ? NT.map((n) => {
+            const a = DB.appts.find((x) => x.id === n.appointment_id), mt = ntMeta(n.message);
+            const canRate = a && a.status === "completed" && !MY_REV[a.id];
+            return `<div class="nt-card ${n.read_at ? "" : "unread " + mt.cls}"><span class="nt-card-ic ${n.read_at ? "" : mt.cls}">${mt.ic}</span><div class="nt-card-body"><div class="nt-card-top"><b>${esc(mt.lbl)}</b>${n.read_at ? "" : '<span class="nt-dot" title="New"></span>'}</div><p class="nt-card-txt">${esc(n.message)}</p><div class="nt-card-foot"><small>${esc(ntAgo(n.created_at))}</small><span class="row" style="gap:.5rem">${canRate ? `<a class="pr" style="cursor:pointer;font-size:.78rem" onclick="modal();openRate('${a.id}')">Rate visit ★</a>` : ""}${a ? `<a class="pr" style="cursor:pointer;font-size:.78rem" onclick="modal();apptDetails('${a.id}')">View ${esc(a.code)} →</a>` : ""}</span></div></div></div>`;
+          }).join("")
+          : '<div class="nt-empty"><b>All caught up</b>You\'ll see updates here when the salon verifies your payment, answers a reschedule request, or completes your visit.</div>';
+        modal(`<div class="nt-head"><div class="nt-head-l"><h3>Notifications</h3>${unreadCnt ? `<span class="pill completed">${unreadCnt} new</span>` : '<span class="pill">All read</span>'}</div><button type="button" class="nt-x" aria-label="Close" onclick="modal()">×</button></div><div class="nt-list">${list}</div>${MF('<button class="btn" onclick="modal()">Done</button>')}`);
+        if (unreadCnt) {
           const now = new Date().toISOString();
           NT.forEach((n) => { if (!n.read_at) n.read_at = now; });
           render(); // clears the bell count; the pop-up stays open

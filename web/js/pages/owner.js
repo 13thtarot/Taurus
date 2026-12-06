@@ -397,7 +397,9 @@
       };
       const MF = (c) =>
         `<p class="row" style="justify-content:flex-end;margin-bottom:0">${c}</p>`;
+      let MOD_ANIM = false, LAST_MOD = "";
       function go(p) {
+        MOD_ANIM = p !== P;
         P = p;
         if (p === "book" && B.done) B = { step: 0 };
         render();
@@ -748,7 +750,7 @@ ${eodCard()}`;
         REASON_REQUIRED: "Enter a short reason.",
         FORBIDDEN: "This account isn't allowed to do that.",
       };
-      const fail = (e) => toast(OERR[String((e && e.message) || "").trim()] || (e && e.message) || "Something went wrong.");
+      const fail = (e) => toast(OERR[String((e && e.message) || "").trim()] || (e && e.message) || "Something went wrong.", "err");
       async function svSet(id, f, v) {
         const s = X(id), old = { ...s };
         s[f] = ["n", "g"].includes(f) ? String(v).trim() || s[f] : Math.max(0, +v || 0);
@@ -1152,12 +1154,24 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           `<h3>Export CSV</h3><p class="mute">The download was blocked. Copy this text into a .csv file instead.</p><textarea id="cv" style="width:100%;height:200px;font:12px monospace" readonly>${esc(t)}</textarea>${MF(`<button class="btn w" onclick="modal()">Close</button><button class="btn" onclick="$('#cv').select();try{document.execCommand('copy')}catch(e){}">Copy</button>`)}`,
         );
       }
-      const toast = (m) => {
+      const toast = (m, tone) => {
+        const text = String(m || "");
+        const k = tone || (/cannot|can't|failed|error|short|invalid|not allowed|must be|less than|blocked|already taken|something went wrong|could not|enter |pick |please tick|please give|tell the customer/i.test(text) ? "err"
+          : /outside|warning|check|wait|re-upload|rejected|voided|deactivated|removed|deleted|off duty|on break/i.test(text) ? "warn"
+          : /saved|updated|completed|paid|approved|confirmed|started|added|reopened|rescheduled|recorded|downloaded|exported|on duty|copied|featured/i.test(text) ? "ok" : "info");
+        const icMap = { ok: "✓", info: "i", warn: "!", err: "×" };
+        const ttlMap = { ok: "Done", info: "Notice", warn: "Heads up", err: "Action needed" };
+        const dur = k === "err" ? 5000 : 3800;
+        let stack = document.getElementById("nt-stack");
+        if (!stack) { stack = document.createElement("div"); stack.id = "nt-stack"; stack.className = "nt-stack noprint"; document.body.appendChild(stack); }
+        while (stack.children.length >= 4) stack.firstElementChild.remove();
         const d = document.createElement("div");
-        d.className = "toast noprint";
-        d.textContent = m;
-        document.body.appendChild(d);
-        setTimeout(() => d.remove(), 2600);
+        d.className = `nt-toast ${k}`;
+        d.setAttribute("role", "status");
+        d.style.setProperty("--dur", (dur / 1000) + "s");
+        d.innerHTML = `<div class="nt-row"><span class="nt-ic">${icMap[k]}</span><div class="nt-body"><div class="nt-title">${ttlMap[k]}</div><div class="nt-msg">${esc(text)}</div></div><button type="button" class="nt-x" aria-label="Dismiss" onclick="this.closest('.nt-toast').remove()">×</button></div><div class="nt-prog"><i></i></div>`;
+        stack.appendChild(d);
+        setTimeout(() => { d.classList.add("out"); setTimeout(() => d.remove(), 220); }, dur);
       };
       function obk() {
         const b = DB.backup;
@@ -1981,7 +1995,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       async function doSignOut() {
         if (unwatch) unwatch(); unwatch = null;
-        await FN.signOut(); OW = 0; OWNP = null; DB.appts = []; render();
+        await FN.signOut(); OW = 0; OWNP = null; LAST_MOD = ""; DB.appts = []; render();
       }
       const PG = () => ({
         dash: odash,
@@ -2049,8 +2063,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         }).join("");
         const titleRow = NAVS[V].find((x) => x[0] === P) || NAVS[V][0];
         const meAv = o && OWNR() && OWNR().avatar ? `<img src="${esc(OWNR().avatar)}" alt="${nmEsc}">` : init;
+        const animCls = MOD_ANIM || (LAST_MOD && LAST_MOD !== P) ? " mod-in" : "";
+        MOD_ANIM = false; LAST_MOD = P;
         $("#app").innerHTML =
-          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small>${o ? "OWNER" : "STAFF"} PORTAL</small>${navHtml}<a class="nv nv-switch" href="${staffHref}">Front Desk (Staff) →</a><div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Owner Settings">${meAv}</span><span><b title="${nmEsc}" style="cursor:pointer" onclick="go('set')">${nmEsc}</b><small>${o ? "Salon Owner" : "Receptionist-manager"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nmEsc}</b></span></div><div class="pad">${pg}</div></section></div>`;
+          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small>${o ? "OWNER" : "STAFF"} PORTAL</small>${navHtml}<a class="nv nv-switch" href="${staffHref}">Front Desk (Staff) →</a><div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Owner Settings">${meAv}</span><span><b title="${nmEsc}" style="cursor:pointer" onclick="go('set')">${nmEsc}</b><small>${o ? "Salon Owner" : "Receptionist-manager"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nmEsc}</b></span></div><div class="pad${animCls}">${pg}</div></section></div>`;
       }
 
       /* ================= Supabase data layer ================= */

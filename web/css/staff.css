@@ -635,7 +635,64 @@ input, select, textarea { width: 100%; padding: 0.52rem 0.72rem; border-radius: 
 .pb-tag.taken { background: var(--pink); color: var(--red); }
 .pb-tag.off { background: var(--line); color: var(--mute); }
 
-.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2c3827; color: #fff; border-radius: 99px; padding: 0.6rem 1.25rem; font-size: 0.86rem; z-index: 40; box-shadow: var(--shadow-lg); }
+/* Module-Only Fade-In & Upgraded Floating Notifications */
+@keyframes fnModIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.mod-in { animation: fnModIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes ntSlideIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes ntShrink {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.nt-stack {
+  position: fixed; right: 1.15rem; bottom: 1.15rem; z-index: 60;
+  display: flex; flex-direction: column; gap: 0.55rem;
+  width: min(360px, calc(100vw - 2rem)); pointer-events: none;
+}
+.nt-toast {
+  pointer-events: auto; position: relative; overflow: hidden;
+  background: var(--card); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 14px;
+  padding: 0.78rem 0.92rem 0.86rem;
+  box-shadow: 0 12px 30px rgba(40, 52, 34, 0.16);
+  animation: ntSlideIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.nt-toast.out { opacity: 0; transform: translateY(8px); }
+.nt-toast.ok { border-color: #cfe0c2; }
+.nt-toast.info { border-color: #c3d9f5; }
+.nt-toast.warn { border-color: #e6d4aa; }
+.nt-toast.err { border-color: #efc2bf; }
+.nt-row { display: flex; align-items: flex-start; gap: 0.68rem; }
+.nt-ic {
+  width: 26px; height: 26px; flex: 0 0 26px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 0.8rem; font-weight: 700;
+}
+.nt-toast.ok .nt-ic { background: var(--sage); color: var(--deep); }
+.nt-toast.info .nt-ic { background: #e5effc; color: #1e4b8f; }
+.nt-toast.warn .nt-ic { background: var(--gold-soft); color: #8c6626; }
+.nt-toast.err .nt-ic { background: var(--pink); color: var(--red); }
+.nt-body { flex: 1; min-width: 0; }
+.nt-title { font-size: 0.81rem; font-weight: 600; color: var(--ink); line-height: 1.25; }
+.nt-msg { font-size: 0.79rem; color: var(--mute); line-height: 1.4; margin-top: 0.12rem; word-break: break-word; }
+.nt-x {
+  border: 0; background: transparent; color: var(--mute); cursor: pointer;
+  padding: 0.1rem 0.25rem; border-radius: 6px; font-size: 0.9rem; line-height: 1;
+}
+.nt-x:hover { background: var(--beige); color: var(--ink); }
+.nt-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--bg); }
+.nt-prog i { display: block; height: 100%; transform-origin: left center; animation: ntShrink var(--dur, 4s) linear forwards; }
+.nt-toast.ok .nt-prog i { background: var(--deep); }
+.nt-toast.info .nt-prog i { background: #2b6cb0; }
+.nt-toast.warn .nt-prog i { background: var(--gold); }
+.nt-toast.err .nt-prog i { background: var(--red); }
+@media (max-width: 640px) { .nt-stack { left: 0.85rem; right: 0.85rem; bottom: 0.85rem; width: auto; } }
+@media (prefers-reduced-motion: reduce) { .mod-in, .nt-toast { animation: none !important; } }
 
 /* Floating Hover Tooltips (Desktop Only) */
 #ftip {
