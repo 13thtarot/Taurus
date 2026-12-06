@@ -68,7 +68,20 @@ const NAV=[
   ["set","Staff Settings","Records"]
 ];
 let ST=null,P="dash",DAY=today(),unwatch=null,PG_NO={},SHOW_ARCH=false,
-DB={SV:[],TE:[],STN:[],hours:{o:600,c:1110,ls:720,le:780},openDays:[1,2,3,4,5,6],off:[],appts:[],walk:[],sales:[],cust:[],q:""};
+DB={SV:[],TE:[],STN:[],hours:{o:600,c:1110,ls:720,le:780},openDays:[1,2,3,4,5,6],off:[],appts:[],openSvc:[],walk:[],sales:[],cust:[],q:""};
+let PENDING_LINK=(()=>{
+  try{
+    const sp=new URLSearchParams(location.search);
+    const rawTab=(sp.get("tab")||"").toLowerCase();
+    const tab=rawTab==="pos"?"bill":(["dash","appr","appts","bill","cust","set"].includes(rawTab)?rawTab:"");
+    const date=/^\d{4}-\d{2}-\d{2}$/.test(sp.get("date")||"")?sp.get("date"):"";
+    const bill=(sp.get("bill")||"").trim();
+    if(date)DAY=date;
+    if(tab)P=tab;else if(bill)P="bill";
+    return (tab||date||bill)?{tab:tab||(bill?"bill":""),date,bill}:null;
+  }catch(e){return null}
+})();
+const findAppt=id=>DB.appts.find(x=>x.id===id)||(DB.openSvc||[]).find(x=>x.id===id);
 function paginate(list,key,per=10){
   const total=list.length,pages=Math.max(1,Math.ceil(total/per));
   let cur=PG_NO[key]||1;if(cur>pages)cur=pages;if(cur<1)cur=1;PG_NO[key]=cur;
@@ -87,8 +100,8 @@ async function loadDay(q){
     (FN.raw||FN).autoMarkNoshows().catch(()=>0),
     (FN.raw||FN).sendDueReminders().catch(()=>0),
   ]);
-  const [a,w,s]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(DAY)]);
-  DB.appts=a;DB.walk=w;DB.sales=s;
+  const [a,w,s,os]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(DAY),api(q).openActiveAppointments().catch(()=>[])]);
+  DB.appts=a;DB.walk=w;DB.sales=s;DB.openSvc=os||[];
 }
 let ST_FILT="",BILL_FILT="";
 function stToggleTech(id){
@@ -139,7 +152,7 @@ async function plog(){
   try{
     await FN.signIn(u,p);
     if(!(await FN.requirePortalRole("staff")))return $("#le").innerHTML='<div class="msg">That account does not have staff access.</div>';
-    await afterLogin();render();
+    await afterLogin();render();applyPendingLink();
   }catch(e){$("#le").innerHTML=`<div class="msg">${esc(e.message)}</div>`}
 }
 async function doSignOut(){if(unwatch)unwatch();unwatch=null;await FN.signOut();ST=null;DB.appts=[];render()}
@@ -173,9 +186,11 @@ function dashChart(list){
 function dash(){
   const a=DB.appts,liveList=a.filter(x=>!["cancelled","expired","noshow"].includes(x.status)),
   n=s=>a.filter(x=>x.status===s).length,
+  otherOpen=(DB.openSvc||[]).filter(x=>!a.some(y=>y.id===x.id)),
+  unbilledOther=otherOpen.filter(x=>{const sl=sale(x);return !(sl&&sl.status==="paid")}).length,
   paid=DB.sales.filter(s=>s.status==="paid").reduce((t,s)=>t+ +s.total,0),
   owing=DB.sales.filter(s=>s.status==="open").reduce((t,s)=>t+ +s.balance_due,0),
-  openBills=DB.sales.filter(s=>s.status==="open").length,
+  openBills=DB.sales.filter(s=>s.status==="open").length+unbilledOther,
   pendingAppr=((typeof PCK!=="undefined"&&PCK.list)?PCK.list.length:0)+((typeof RSQ!=="undefined"&&RSQ.list)?RSQ.list.length:0),
   dow=new Date(DAY+"T00:00:00+08:00").getDay(),
   techOv=window.FN_SYNC?FN_SYNC.getTechStatuses(DAY):{},
@@ -185,8 +200,8 @@ function dash(){
     ["1","Approvals",pendingAppr?pendingAppr+" waiting":"All clear","go('appr')",pendingAppr>0,"Review pending GCash/Maya receipts and reschedule requests."],
     ["2","Confirmed",n("confirmed")+" arriving","goStage('appts','confirmed')",false,"Confirmed bookings waiting to check in."],
     ["3","Waiting",n("waiting")+" in lobby","goStage('appts','waiting')",false,"Checked-in clients waiting for a chair."],
-    ["4","In Chair",n("service")+" in service","goStage('appts','service')",false,"Clients currently being served by a nail technician."],
-    ["5","Open Bills",openBills?openBills+" to collect":"All settled","goStage('bill','open')",openBills>0,"Invoices with remaining counter balance or ready for checkout."],
+    ["4","In Chair",(n("service")+otherOpen.length)+" in service",otherOpen.length&&!n("service")?"goStage('bill','open')":"goStage('appts','service')",otherOpen.length>0,"Clients currently being served by a nail technician (including unfinished chairs from other dates)."],
+    ["5","Open Bills",openBills?openBills+" to collect":"All settled","goStage('bill','open')",openBills>0,"Invoices with remaining counter balance or active services ready for checkout."],
     ["6","Completed",n("completed")+" finished","goStage('bill','paid')",false,"Services completed and paid today."]
   ].map(([num,title,sub,fn,al,tip])=>`<button type="button" class="flow-step${al?" alert":""}" onclick="${fn}" data-tip="${esc(tip)}"><span class="flow-num">${num}</span><span><b>${title}</b><small>${sub}</small></span></button>`).join("");
   const techCards=DB.TE.map(t=>{
@@ -204,6 +219,7 @@ function dash(){
   const pg=paginate(SHOW_ARCH?a:liveList,"dash_appts",8);
   return `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:.9rem;flex-wrap:wrap;gap:.5rem"><div><h3 style="margin:0">Front Desk Overview</h3><small class="mute">Follow the 6-step salon workflow below · <b>${DAY===today()?"Today ("+DAY+")":DAY}</b></small></div><div class="row" style="gap:.45rem"><input type="date" aria-label="Select schedule date" style="width:auto" value="${DAY}" onchange="setDay(this.value)">${DAY!==today()?'<button class="btn w sm" onclick="setDay(today())">Today</button>':""}<button class="btn sm" data-tip="Create a walk-in or confirmed phone booking" onclick="pbOpen()">+ New booking</button></div></div>
   <div class="flow-wrap"><div class="flow-head"><b>Daily Front-Desk Flow</b><small class="mute">Click any stage to jump straight to that screen</small></div><div class="flow-bar">${flowSteps}</div></div>
+  ${otherOpen.length?`<div class="card" style="margin-bottom:1rem;border-color:#e6c78c;background:#fffbf0"><div class="row" style="justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap"><div><b>${otherOpen.length} active in-service appointment${otherOpen.length===1?"":"s"} from other dates need checkout</b><br><small class="mute">${otherOpen.slice(0,3).map(x=>esc(x.customer_name)+" ("+dOf(x.start_at)+")").join(" · ")}${otherOpen.length>3?" · +"+(otherOpen.length-3)+" more":""}</small></div><button class="btn sm" onclick="go('bill')">Open Billing &amp; POS →</button></div></div>`:""}
   <div class="stats"><div class="stat dk" data-tip="Total from paid invoices recorded today. Unpaid balance across open bills: ${php(owing)}."><small>Collected today</small><b>${php(paid)}</b><small>${owing>0?php(owing)+" still owed":"all bills settled"}</small></div>${box("Active bookings",liveList.length,`${a.length} total on ${DAY===today()?"today's":DAY} log`,"Active bookings scheduled for this date (excludes cancelled, expired, and no-show).")}${box("On the floor",n("waiting")+" / "+n("service"),"waiting · in chair","Clients currently checked in and waiting vs. currently in the chair.")}${box("Working technicians",working+"/"+DB.TE.length,"on today's roster","Technicians scheduled to work today (not on their weekly day off).")}</div>
   <div class="dash-grid">
     <div class="card"><div class="row" style="margin-bottom:.45rem"><b>Today's hourly schedule load</b><small class="mute">${liveList.length} active booking${liveList.length===1?"":"s"}</small></div>${dashChart(liveList)}</div>
@@ -269,6 +285,7 @@ function cust(){
   ${pg.items.length?`<div class="tbl"><table><tr><th>Name</th><th>Phone</th><th>Email</th><th style="text-align:right">Actions</th></tr>${pg.items.map(c=>`<tr><td class="nowrap"><b>${esc(c.full_name||c.username||"—")}</b></td><td class="nowrap">${esc(c.phone||"—")}</td><td>${esc(c.email||"—")}</td><td style="text-align:right"><button class="btn w sm" onclick="viewC('${c.id}','${esc(c.full_name||c.username||"Customer")}')">History</button></td></tr>`).join("")}</table></div>${pg.html}`:'<p class="mute" style="margin:0">Search to find a customer.</p>'}</div>`;
 }
 function bill(){
+  const otherOpen=(DB.openSvc||[]).filter(a=>!DB.appts.some(x=>x.id===a.id));
   const walkSales=DB.sales.filter(s=>!s.appointment_id).map(s=>({
     _walk:true,id:s.id,start_at:s.paid_at||s.created_at,customer_name:s.customer_name||"Walk-in customer",
     code:s.receipt_no||"Walk-in",svcs:(s.sale_items||[]).map(i=>i.name).join(", ")||"—",sale:s
@@ -277,14 +294,16 @@ function bill(){
     _walk:false,id:a.id,start_at:a.start_at,customer_name:a.customer_name,code:a.code,svcs:svcs(a),appt:a,sale:sale(a)
   }));
   const allCombined=[...walkSales,...apptRows].sort((a,b)=>String(b.start_at).localeCompare(String(a.start_at)));
-  const combined=BILL_FILT==="open"?allCombined.filter(x=>x.sale&&x.sale.status==="open"):BILL_FILT==="paid"?allCombined.filter(x=>(x.sale&&x.sale.status==="paid")||(x.appt&&x.appt.status==="completed")):allCombined;
+  const combined=BILL_FILT==="open"?allCombined.filter(x=>(x.sale&&x.sale.status==="open")||(x.appt&&x.appt.status==="service"&&(!x.sale||x.sale.status==="open"))):BILL_FILT==="paid"?allCombined.filter(x=>(x.sale&&x.sale.status==="paid")||(x.appt&&x.appt.status==="completed")):allCombined;
   const pg=paginate(combined,"bill",10),
-  row=x=>{const s=x.sale,a=x.appt,dep=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0);
-    return `<tr><td class="nowrap">${dtCell(x.start_at)}</td><td class="nowrap"><b>${esc(x.customer_name)}</b>${srcTag(x._walk?{_walk:true}:a)}<br><small class="mute">Ref: ${esc(x.code)}</small></td><td class="svc-col">${esc(x.svcs)}</td><td class="nowrap">${s?php(s.total):"—"}${dep>0?`<br><small style="color:var(--deep)">−${php(dep)} down payment</small>`:""}</td><td class="nowrap"><b>${s?php(s.balance_due):"—"}</b></td><td class="nowrap">${s?pill(s.status==="paid"?"completed":s.status==="open"?"waiting":s.status):pill(a.status)}</td>
-    <td><div class="row" style="justify-content:flex-end;gap:.35rem">${!x._walk&&live(a)&&(!s||s.status==="open")?`<button class="btn w sm" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn sm" onclick="payM('${s.id}',${+s.balance_due})">Take payment</button><button class="btn w sm" onclick="voidM('${s.id}')">Void</button>`:""}${s&&s.status==="paid"?`<button class="btn w sm" onclick="rcpt('${s.id}')">Receipt</button>`:""}</div></td></tr>`};
+  row=x=>{const s=x.sale,a=x.appt,dep=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0),pastNf=a&&attn(a);
+    return `<tr><td class="nowrap">${dtCell(x.start_at)}</td><td class="nowrap"><b>${esc(x.customer_name)}</b>${srcTag(x._walk?{_walk:true}:a)}<br><small class="mute">Ref: ${esc(x.code)}</small></td><td class="svc-col">${esc(x.svcs)}</td><td class="nowrap">${s?php(s.total):"—"}${dep>0?`<br><small style="color:var(--deep)">−${php(dep)} down payment</small>`:""}</td><td class="nowrap"><b>${s?php(s.balance_due):"—"}</b></td><td class="nowrap">${s?pill(s.status==="paid"?"completed":s.status==="open"?"waiting":s.status):pill(a.status)}${pastNf?' <span class="pill noshow" data-tip="Scheduled date passed without being completed.">Not finished</span>':""}</td>
+    <td><div class="row" style="justify-content:flex-end;gap:.35rem">${!x._walk&&live(a)&&(!s||s.status==="open")?`<button class="btn w sm" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn sm" onclick="payM('${s.id}',${+s.balance_due})">Take payment</button><button class="btn w sm" onclick="voidM('${s.id}')">Void</button>`:""}${!x._walk&&a&&a.status==="service"&&s&&s.status==="paid"?`<button class="btn sm" onclick="askDone('${a.id}')">Complete</button>`:""}${s&&s.status==="paid"?`<button class="btn w sm" onclick="rcpt('${s.id}')">Receipt</button>`:""}</div></td></tr>`};
   const bBar=BILL_FILT?`<div class="filter-banner"><span>Showing: <b>${BILL_FILT==="open"?"Open Bills":"Completed / Paid"}</b> (${combined.length})</span><button type="button" class="btn w sm" onclick="BILL_FILT='';PG_NO.bill=1;render()">Show all</button></div>`:"";
-  return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.75rem"><span><b>${DAY===today()?"Today ("+DAY+")":DAY}</b> · <small class="mute">Appointments &amp; Counter POS sales</small></span><span class="row" style="gap:.4rem"><button class="btn w sm" onclick="openEod()">End-of-Day Closing</button><button class="btn sm" data-tip="Skip the schedule and create an instant bill & receipt at the counter" onclick="invoice(null)">+ Direct Counter Sale (POS)</button></span></div>${bBar}
-  ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items.map(row).join("")}</table></div>${pg.html}`:'<p class="mute" style="margin:0">Nothing to bill yet.</p>'}</div>`;
+  const otherCard=otherOpen.length&&BILL_FILT!=="paid"?`<div class="card" style="margin-bottom:1rem;border-color:#e6c78c;background:#fffdf7"><div class="row" style="justify-content:space-between;margin-bottom:.65rem"><div><b>Active in-chair bills from other dates (${otherOpen.length})</b><br><small class="mute">In-service appointments from past or upcoming days — bill and close them directly here.</small></div></div>
+  <div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${otherOpen.map(a=>row({_walk:false,id:a.id,start_at:a.start_at,customer_name:a.customer_name,code:a.code,svcs:svcs(a),appt:a,sale:sale(a)})).join("")}</table></div></div>`:"";
+  return `${otherCard}<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.75rem;flex-wrap:wrap;gap:.5rem"><span class="row" style="gap:.4rem"><b>${DAY===today()?"Today ("+DAY+")":DAY}</b><input type="date" aria-label="Billing date" style="width:auto" value="${DAY}" onchange="setDay(this.value)">${DAY!==today()?'<button class="btn w sm" onclick="setDay(today())">Today</button>':""}</span><span class="row" style="gap:.4rem"><button class="btn w sm" onclick="openEod()">End-of-Day Closing</button><button class="btn sm" data-tip="Skip the schedule and create an instant bill & receipt at the counter" onclick="invoice(null)">+ Direct Counter Sale (POS)</button></span></div>${bBar}
+  ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items.map(row).join("")}</table></div>${pg.html}`:'<p class="mute" style="margin:0">Nothing to bill on this date yet.</p>'}</div>`;
 }
 /* ---------- "Show all appointments": every booking across dates, so staff can find where one is ---------- */
 let AV={on:false,list:[],f:"attn",q:""};
@@ -347,8 +366,36 @@ async function saveStaffPw(){
 const PG={dash,appts,appr:()=>apprHTML(),pay:()=>pckHTML(),resched:()=>rsqHTML(),cust,bill,set:stSet};
 
 /* ---------- handlers ---------- */
-const askDone=id=>{const a=DB.appts.find(x=>x.id===id);modal(`<h3>Mark as completed?</h3><p>${a?esc(a.customer_name)+" · "+esc(svcs(a)):""}</p><p class="mute">Do this once the customer's service is finished. The bill is already paid.</p>${MF(`<button class="btn w" onclick="modal()">Not yet</button><button class="btn" onclick="modal();act(()=>FN.completeAppointment('${id}'),'Appointment completed')">Mark as completed</button>`)}`)};
-const askSt=(id,s)=>{const a=DB.appts.find(x=>x.id===id),lbl=s==="noshow"?"Mark as no-show":"Cancel this booking";modal(`<h3>${lbl}?</h3><p>${a?esc(a.customer_name)+" · "+esc(a.code)+" · "+esc(svcs(a)):""}</p><p class="mute">${s==="noshow"?"The booking will be closed as a no-show and the slot freed.":"The booking will be cancelled and the time slot released."}</p>${MF(`<button class="btn w" onclick="apptInfo('${id}')">Back</button><button class="btn" onclick="modal();setSt('${id}','${s}')">${lbl}</button>`)}`)};
+const askDone=id=>{const a=findAppt(id);modal(`<h3>Mark as completed?</h3><p>${a?esc(a.customer_name)+" · "+esc(svcs(a)):""}</p><p class="mute">Do this once the customer's service is finished. The bill is already paid.</p>${MF(`<button class="btn w" onclick="modal()">Not yet</button><button class="btn" onclick="modal();act(()=>FN.completeAppointment('${id}'),'Appointment completed')">Mark as completed</button>`)}`)};
+function askNoshow1(id){
+  const a=findAppt(id);if(!a)return;
+  modal(`<h3>Mark as No-Show? <small class="mute" style="font-size:.78rem;font-weight:500">(Step 1 of 2)</small></h3>
+  <p style="margin:.25rem 0 .6rem"><b>${esc(a.customer_name)}</b> · Ref: <b>${esc(a.code)}</b><br><small class="mute">${dtInline(a.start_at)} · ${esc(svcs(a))}</small></p>
+  <div class="msg" style="margin:.6rem 0">Marking this booking as <b>No-Show</b> will close the appointment, release the time slot, and forfeit any paid down payment (non-refundable).</div>
+  <p class="mute" style="margin:.4rem 0 0">Click continue only if you are sure the customer did not arrive.</p>
+  ${MF(`<button class="btn w" onclick="apptInfo('${a.id}')">Back</button><button class="btn" onclick="askNoshow2('${a.id}')">Continue to final confirmation →</button>`)}`);
+}
+function askNoshow2(id){
+  const a=findAppt(id);if(!a)return;
+  modal(`<h3>Final Confirmation: Mark as No-Show <small class="mute" style="font-size:.78rem;font-weight:500">(Step 2 of 2)</small></h3>
+  <p style="margin:.25rem 0 .6rem"><b>${esc(a.customer_name)}</b> · Ref: <b>${esc(a.code)}</b> (${dtInline(a.start_at)})</p>
+  <p class="mute" style="margin:0 0 .7rem">Please double-check that this was not an accidental click. Same-day no-shows can still be reopened if the customer arrives later today.</p>
+  <label style="display:flex;align-items:flex-start;gap:.55rem;padding:.7rem .85rem;border:1px solid #e6b8b5;border-radius:10px;background:#fff7f6;cursor:pointer;margin:.4rem 0 .8rem;font-weight:400">
+    <input id="s_ns_chk" type="checkbox" style="width:auto;margin:.2rem 0 0;flex:0 0 auto;accent-color:var(--red)" onchange="var b=$('#s_ns_go');if(b)b.disabled=!this.checked">
+    <span>I confirm that <b>${esc(a.customer_name)}</b> did not arrive and I want to mark this booking as <b>No-Show</b>.</span>
+  </label>
+  ${MF(`<button class="btn w" onclick="askNoshow1('${a.id}')">← Back</button><button class="btn w" onclick="modal()">Cancel</button><button class="btn" id="s_ns_go" disabled onclick="confirmNoshow('${a.id}')">Yes, mark as No-Show</button>`)}`);
+}
+function confirmNoshow(id){
+  const chk=$("#s_ns_chk");
+  if(!chk||!chk.checked)return toast("Please tick the confirmation box first.");
+  modal();setSt(id,"noshow",true);
+}
+const askSt=(id,s)=>{
+  if(s==="noshow")return askNoshow1(id);
+  const a=findAppt(id),lbl="Cancel this booking";
+  modal(`<h3>${lbl}?</h3><p>${a?esc(a.customer_name)+" · "+esc(a.code)+" · "+esc(svcs(a)):""}</p><p class="mute">The booking will be cancelled and the time slot released.</p>${MF(`<button class="btn w" onclick="apptInfo('${id}')">Back</button><button class="btn" onclick="modal();setSt('${id}','${s}')">${lbl}</button>`)}`);
+};
 function salonClosedReason(){
   const t=today(),p=parts(Date.now()),nowM=+p.hour*60+ +p.minute,dow=new Date(t+"T00:00:00+08:00").getDay();
   const h=DB.hours||{o:600,c:1110};
@@ -358,7 +405,8 @@ function salonClosedReason(){
   return "";
 }
 function setSt(id,s,force){
-  const a=DB.appts.find(x=>x.id===id);
+  const a=findAppt(id);
+  if(s==="noshow"&&!force)return askNoshow1(id);
   if(a&&["waiting","service"].includes(s)&&dOf(a.start_at)>today()){
     return toast("Cannot check in or start a future-date appointment before its scheduled day.");
   }
@@ -460,7 +508,7 @@ function applyLoyalty(pct){
   discDraw();
 }
 function invoice(id){
-  const a=id&&DB.appts.find(x=>x.id===id),s=a&&sale(a);
+  const a=id&&findAppt(id),s=a&&sale(a);
   const depPaid=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0);
   INV={id:id||null,dep:depPaid,method:"cash",given:"",loyReward:0};
   LN=a?(a.appointment_items||[]).map(i=>({service_id:i.service_id,name:i.name,technician_id:a.technician_id||"",unit_price:"",locked:true})):[{service_id:"",technician_id:"",unit_price:"",locked:false}];
@@ -588,7 +636,7 @@ async function doVoid(sid){const r=$("#vr").value.trim();if(r.length<3)return to
 
 /* ---------- appointment details (notes, contact, nail reference photos, history) ---------- */
 async function apptInfo(id){
-  const a=DB.appts.find(x=>x.id===id);if(!a)return;
+  const a=findAppt(id);if(!a)return;
   const refs=a.appointment_references||[];
   const [hist,urls]=await Promise.all([
     (FN.raw||FN).appointmentHistory(id).catch(()=>[]),
@@ -611,7 +659,7 @@ async function apptInfo(id){
 let SR=null;
 function srFmtMin(m){const h=Math.floor(m/60),mi=m%60;return ((h%12)||12)+":"+pad(mi)+" "+(h>=12?"PM":"AM")}
 function staffReschedM(id){
-  const a=DB.appts.find(x=>x.id===id);if(!a)return;
+  const a=findAppt(id);if(!a)return;
   const dur=Math.max(15,Math.round((new Date(a.end_at)-new Date(a.start_at))/6e4));
   SR={id:a.id,code:a.code,name:a.customer_name,dur,date:dOf(a.start_at)>=today()?dOf(a.start_at):today(),tech:a.technician_id||0,slots:[],slot:null,busy:false};
   modal(`<h3>Reschedule ${esc(a.code)}</h3><p class="mute" style="margin-top:0">${esc(a.customer_name)} · ${esc(svcs(a))} (${dur} min). Any paid deposit stays linked to this booking.</p>
@@ -754,13 +802,23 @@ function render(){
   }).join("");
   $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><small>STAFF PORTAL</small>${navHtml}${ST.isOwner?`<a class="nv nv-switch" href="${ownerHref}">← Owner Portal</a>`:""}<div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Staff Settings">${init}</span><span><b title="${nm}" style="cursor:pointer" onclick="go('set')">${nm}</b><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><br><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad">${pg}</div></section></div>`;
 }
+function applyPendingLink(){
+  if(!PENDING_LINK||!ST)return;
+  const link=PENDING_LINK;PENDING_LINK=null;
+  try{history.replaceState(null,"",location.pathname)}catch(e){}
+  if(link.bill){
+    const a=findAppt(link.bill);
+    if(a)invoice(a.id);
+    else toast("Selected appointment was not found on this date.");
+  }
+}
 async function boot(){
   $("#app").innerHTML="";
   const rec=await (FN.raw||FN).recoveryFromUrl().catch(()=>"expired");
   if(rec){render();window.Loader&&Loader.endInitial();return pwrStart(rec,boot)}
   try{if((await FN.currentUser())&&(await FN.requirePortalRole("staff")))await afterLogin()}
   catch(e){console.error(e);$("#app").innerHTML='<p style="text-align:center;padding:5rem 1rem">Could not reach the salon system. <a class="pr" style="cursor:pointer" onclick="boot()">Try again</a></p>';window.Loader&&Loader.endInitial();return}
-  render();window.Loader&&Loader.endInitial();
+  render();applyPendingLink();window.Loader&&Loader.endInitial();
 }
 FNready.then(boot);
 

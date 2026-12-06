@@ -56,17 +56,32 @@ async function pckView(id) {
   var refLine = p.reference_no
     ? '<p style="margin:.4rem 0">Reference number: <b>' + esc(p.reference_no) + '</b></p>' + (dup.length ? '<div class="msg">This reference number was already used on ' + dup.map(function (d) { return esc((d.appointments || {}).code || "another payment") + " (" + esc((d.appointments || {}).customer_name || "") + ")"; }).join(", ") + '. Check carefully before approving.</div>' : "")
     : '<p class="mute" style="margin:.4rem 0">No reference number was given.</p>';
+  var methodLbl = p.method === "maya" ? "Maya" : "GCash";
+  var verifyBox = '<div style="margin:.85rem 0 .2rem;padding:.75rem .9rem;border:1px solid var(--line);border-radius:12px;background:var(--bg)">' +
+    '<small class="mute" style="display:block;margin-bottom:.4rem"><b>Before approving:</b> Match expected <b>' + pckMoney(p.amount) + '</b> via <b>' + methodLbl + '</b>' + (p.reference_no ? ' · Ref <b>' + esc(p.reference_no) + '</b>' : '') + ' against your ' + methodLbl + ' account history.</small>' +
+    '<label style="display:flex;align-items:flex-start;gap:.55rem;cursor:pointer;margin:0;font-weight:400;font-size:.86rem;line-height:1.4">' +
+      '<input id="pck_vfy" type="checkbox" style="width:auto;margin:.2rem 0 0;flex:0 0 auto;accent-color:var(--deep)" onchange="pckToggleVerify(this)">' +
+      '<span><b>I verify</b> that I carefully checked this receipt, confirmed the amount (<b>' + pckMoney(p.amount) + '</b>), date, and reference number match our ' + methodLbl + ' history with no discrepancies' + (dup.length ? ' <b style="color:var(--red)">(including checking the duplicate reference warning above)</b>' : '') + '.</span>' +
+    '</label></div>';
   modal('<h3>Check payment · ' + esc(a.code) + '</h3>' +
-    '<p class="mute" style="margin-top:0">' + esc(a.customer_name) + ' · ' + pckWhen(a.start_at) + '<br>Expected <b>' + pckMoney(p.amount) + '</b> by ' + (p.method === "maya" ? "Maya" : "GCash") + ' (' + (p.pay_option === "full" ? "full payment" : "down payment") + ')</p>' + refLine +
+    '<p class="mute" style="margin-top:0">' + esc(a.customer_name) + ' · ' + pckWhen(a.start_at) + '<br>Expected <b>' + pckMoney(p.amount) + '</b> by ' + methodLbl + ' (' + (p.pay_option === "full" ? "full payment" : "down payment") + ')</p>' + refLine +
     (pdf
       ? '<iframe src="' + esc(url) + '" title="Payment receipt (PDF)" style="display:block;width:100%;height:60vh;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>' +
         '<p style="margin:.4rem 0"><a class="btn w sm" href="' + esc(url) + '" target="_blank" rel="noopener">Open the PDF in a new tab</a></p>'
       : '<a href="' + esc(url) + '" target="_blank" rel="noopener"><img src="' + esc(url) + '" alt="Payment receipt" style="display:block;width:100%;max-height:60vh;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff"></a>') +
     '<small class="mute">' + (pdf ? "This receipt is a PDF." : "Tap the image to open it full size.") + ' Compare the amount and reference number with your GCash / Maya history.</small>' +
-    MF('<button class="btn w" onclick="modal()">Close</button><button class="btn w" onclick="pckReupload(\'' + id + '\')">Ask to re-upload</button><button class="btn w" onclick="pckReject(\'' + id + '\')">Reject &amp; cancel</button><button class="btn" onclick="pckApprove(\'' + id + '\')">Approve</button>'));
+    verifyBox +
+    MF('<button class="btn w" onclick="modal()">Close</button><button class="btn w" onclick="pckReupload(\'' + id + '\')">Ask to re-upload</button><button class="btn w" onclick="pckReject(\'' + id + '\')">Reject &amp; cancel</button><button class="btn" id="pck_ok" disabled onclick="pckApprove(\'' + id + '\')">Approve</button>'));
+}
+
+function pckToggleVerify(cb) {
+  var btn = document.getElementById("pck_ok");
+  if (btn) btn.disabled = !(cb && cb.checked);
 }
 
 async function pckApprove(id) {
+  var cb = document.getElementById("pck_vfy");
+  if (cb && !cb.checked) return toast("Please tick 'I verify' after checking the receipt before approving.");
   try {
     await FN.reviewPayment(id, true);
     if (window.FN_SYNC) FN_SYNC.emit("appts", { payment: id });

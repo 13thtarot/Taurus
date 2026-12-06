@@ -149,7 +149,7 @@
           `<h3>Booking ${esc(a.code)}</h3><p class="mute" style="margin-top:0">${esc(a.name)}${a.phone ? " · " + esc(a.phone) : ""}${a.email ? " · " + esc(a.email) : ""}<br>${esc(a.svc)} · ${a.date} ${m2t(a.start)}</p>
           ${a.notes ? `<div class="card" style="margin:.6rem 0;background:var(--bg)"><small class="mute">Customer notes</small><p style="margin:.2rem 0 0">${esc(a.notes)}</p></div>` : ""}
           ${photos ? `<h4 style="margin:.8rem 0 .2rem">Nail design reference</h4>${photos}` : ""}
-          <h4 style="margin:.8rem 0 .2rem">History</h4>${L.map((h) => `<div class="row" style="border-top:1px solid var(--line);padding:.5rem 0;align-items:flex-start"><span>${esc(h.action)}<br><small>Handled by ${esc(h.actor_name || "System")}</small></span><small>${new Date(h.created_at).toLocaleString()}</small></div>`).join("") || '<p class="mute">No recorded actions yet.</p>'}${MF(`${canMove ? `<button class="btn w" onclick="ownerReschedM('${a.id}')">Reschedule</button>` : ""}${a.status === "noshow" && a.date === tdy() ? `<button class="btn w" onclick="modal();oReopenNs('${a.id}')">Reopen &amp; Check in</button>` : ""}<button class="btn w" onclick="modal()">Close</button>`)}`,
+          <h4 style="margin:.8rem 0 .2rem">History</h4>${L.map((h) => `<div class="row" style="border-top:1px solid var(--line);padding:.5rem 0;align-items:flex-start"><span>${esc(h.action)}<br><small>Handled by ${esc(h.actor_name || "System")}</small></span><small>${new Date(h.created_at).toLocaleString()}</small></div>`).join("") || '<p class="mute">No recorded actions yet.</p>'}${MF(`${canMove ? `<button class="btn w" onclick="ownerReschedM('${a.id}')">Reschedule</button>` : ""}${a.status === "confirmed" ? `<button class="btn w" onclick="oAskNoshow('${a.id}')">No-show</button>` : ""}${a.status === "noshow" && a.date === tdy() ? `<button class="btn w" onclick="modal();oReopenNs('${a.id}')">Reopen &amp; Check in</button>` : ""}<button class="btn w" onclick="modal()">Close</button>`)}`,
         );
       }
       function oSalonClosedReason() {
@@ -161,8 +161,36 @@
         if (nowM < h.o || nowM >= h.c) return `Salon operating hours are ${m2t(h.o)} – ${m2t(h.c)}.`;
         return "";
       }
+      function oAskNoshow(id) {
+        const a = DB.appts.find((x) => x.id === id);
+        if (!a) return;
+        modal(`<h3>Mark as No-Show? <small class="mute" style="font-size:.78rem;font-weight:500">(Step 1 of 2)</small></h3>
+          <p style="margin:.25rem 0 .6rem"><b>${esc(a.name)}</b> · Ref: <b>${esc(a.code)}</b><br><small class="mute">${a.date} ${m2t(a.start)} · ${esc(a.svc)}</small></p>
+          <div class="msg" style="margin:.6rem 0">Marking this booking as <b>No-Show</b> will close the appointment, release the time slot, and forfeit any paid down payment (non-refundable).</div>
+          <p class="mute" style="margin:.4rem 0 0">Click continue only if you are sure the customer did not arrive.</p>
+          ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="oAskNoshowFinal('${a.id}')">Continue to final confirmation →</button>`)}`);
+      }
+      function oAskNoshowFinal(id) {
+        const a = DB.appts.find((x) => x.id === id);
+        if (!a) return;
+        modal(`<h3>Final Confirmation: Mark as No-Show <small class="mute" style="font-size:.78rem;font-weight:500">(Step 2 of 2)</small></h3>
+          <p style="margin:.25rem 0 .6rem"><b>${esc(a.name)}</b> · Ref: <b>${esc(a.code)}</b> (${a.date} ${m2t(a.start)})</p>
+          <p class="mute" style="margin:0 0 .7rem">Please double-check that this was not an accidental click. Same-day no-shows can still be reopened if the customer arrives later today.</p>
+          <label style="display:flex;align-items:flex-start;gap:.55rem;padding:.7rem .85rem;border:1px solid #e6b8b5;border-radius:10px;background:#fff7f6;cursor:pointer;margin:.4rem 0 .8rem;font-weight:400">
+            <input id="o_ns_chk" type="checkbox" style="width:auto;margin:.2rem 0 0;flex:0 0 auto;accent-color:var(--red)" onchange="var b=$('#o_ns_go');if(b)b.disabled=!this.checked">
+            <span>I confirm that <b>${esc(a.name)}</b> did not arrive and I want to mark this booking as <b>No-Show</b>.</span>
+          </label>
+          ${MF(`<button class="btn w" onclick="oAskNoshow('${a.id}')">← Back</button><button class="btn w" onclick="modal()">Cancel</button><button class="btn" id="o_ns_go" disabled onclick="oConfirmNoshow('${a.id}')">Yes, mark as No-Show</button>`)}`);
+      }
+      function oConfirmNoshow(id) {
+        const chk = $("#o_ns_chk");
+        if (!chk || !chk.checked) return toast("Please tick the confirmation box first.");
+        modal();
+        oSetSt(id, "noshow", true);
+      }
       async function oSetSt(id, status, force) {
         const a = DB.appts.find((x) => x.id === id);
+        if (status === "noshow" && !force) return oAskNoshow(id);
         if (a && ["waiting", "service"].includes(status) && a.date > tdy()) {
           return toast("Cannot check in or start a future-date appointment before its scheduled day.");
         }
@@ -177,7 +205,7 @@
         render();
       }
       async function oReopenNs(id) {
-        try { await FN.reopenNoshow(id); toast("Reopened from No-show and checked in"); await loadAppts(); }
+        try { await FN.reopenNoshow(id); if (window.FN_SYNC) FN_SYNC.emit("appts", { id, status: "waiting" }); toast("Reopened from No-show and checked in"); await loadAppts(); }
         catch (e) { fail(e); }
         render();
       }
@@ -327,7 +355,7 @@
           if (s === "pending") return "Awaiting receipt approval";
           if (s === "confirmed") return "Waiting to arrive · click Check in";
           if (s === "waiting") return "At salon · click Start for chair";
-          if (s === "service") return a.saleStatus === "paid" ? "Bill paid · click Mark completed" : "In chair · bill at Front Desk when done";
+          if (s === "service") return a.saleStatus === "paid" ? "Bill paid · click Mark completed" : a.saleStatus === "open" && a.saleBalance > 0 ? "Bill open · click Pay to settle" : "In chair · click Bill & Pay when done";
           if (s === "completed") return "Finished & paid";
           if (s === "expired") return "Hold expired (no receipt)";
           if (s === "cancelled") return "Booking cancelled";
@@ -540,7 +568,7 @@
 </div></section>
 <section class="dsec"><div class="card"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">Working technicians today</h3><small class="mute">${workingCount} of ${techs.length} on duty · ${now} client${now === 1 ? "" : "s"} waiting or in service right now</small></div><button class="btn w sm" onclick="go('team')">Manage team →</button></div><div class="tech-grid">${techCards || '<p class="mute">No active technicians configured.</p>'}</div></div></section>
 <section class="dsec"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.6rem"><div><h3 style="margin:0">Appointed today (${todaysAll.length})</h3><small class="mute">${t0} · ${todays.length} active, ${todaysAll.filter((a) => a.status === "completed").length} completed</small></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="HIST_DAY='${t0}';go('daily')">View day's full log</button><button class="btn sm" onclick="pbOpen()">+ New booking</button></div></div>
-${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${tpg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td style="text-align:right"><button class="btn sm w" onclick="showH('${a.id}')">Details</button></td></tr>`).join("")}</table></div>${tpg.html}` : '<p class="mute" style="margin:0">No appointments scheduled for today yet.</p>'}</div></section>`;
+${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${tpg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Complete</button>` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm" onclick="oPayM('${a.saleId}',${a.saleBalance})">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`).join("")}</table></div>${tpg.html}` : '<p class="mute" style="margin:0">No appointments scheduled for today yet.</p>'}</div></section>`;
       }
       function shiftHistDay(delta) {
         const d = new Date(HIST_DAY + "T00:00");
@@ -694,7 +722,33 @@ ${eodCard()}`;
           `<td><input type="${t}" min="0" value="${esc(v)}"${st ? ` style="${st}"` : ""} onchange="svSet(${s.id},'${f}',this.value)" aria-label="${f}"></td>`;
         return `<tr style="${s.on === false ? "opacity:.55" : ""}"><td><img class="svt" src="${svImg(s)}" alt="Picture for ${esc(s.n)}" loading="lazy" style="cursor:pointer" title="Edit service and picture" onclick="svEditM(${s.id})"></td>${i("n", s.n, "text", "min-width:170px")}<td><select style="min-width:148px" onchange="svSet(${s.id},'g',this.value)">${GR.map((g) => `<option ${g === s.g ? "selected" : ""}>${g}</option>`).join("")}</select></td>${i("p", s.p, "number", "min-width:78px")}${i("px", s.px, "number", "min-width:78px")}${i("d", s.d, "number", "min-width:68px")}${i("dx", s.dx, "number", "min-width:68px")}<td style="text-align:right">${s.on === false ? `<small>Inactive</small> <button class="btn sm w" onclick="svActive(${s.id},true)">Reactivate</button> ` : ""}<button class="btn sm" onclick="svEditM(${s.id})">Edit</button> <button class="btn sm w" onclick="askRm(${s.id})">Remove</button></td></tr>`
       };
-      const fail = (e) => toast((e && e.message) || "Something went wrong.");
+      const OERR = {
+        NOT_IN_SERVICE: "Only appointments that are in service can be marked as completed.",
+        BILL_FIRST: "Create the bill and collect payment first.",
+        BALANCE_DUE: "Collect the remaining balance first.",
+        STATUS_LOCKED: "This appointment can no longer be changed.",
+        ASSIGN_TECHNICIAN_FIRST: "Assign a technician first.",
+        TECH_OR_STATION_BUSY: "That technician or station is busy at that time.",
+        NO_TECH_AVAILABLE: "All on-duty technicians are currently busy.",
+        SALON_CLOSED: "The salon is currently outside operating hours.",
+        NOT_BILLABLE: "This appointment can't be billed.",
+        INVOICE_LOCKED: "This invoice already has a payment, so it can't be edited.",
+        PRICE_OUT_OF_RANGE: "That price is outside the service's price range.",
+        NAME_REQUIRED: "Enter the customer's name.",
+        NO_LINES: "Add at least one service.",
+        TECHNICIAN_REQUIRED: "Pick a technician for every service line.",
+        INVALID_METHOD: "Pick a payment method.",
+        SLOT_UNAVAILABLE: "That time slot is no longer available.",
+        NOT_RESCHEDULABLE: "This appointment can no longer be rescheduled.",
+        LOYALTY_NOT_ELIGIBLE: "Only registered loyalty members on their 5th (5%) or 10th (10%) visit qualify for a Loyalty Card discount.",
+        DISCOUNT_EXCEEDS_UNPAID_BALANCE: "That discount would drop the total below what the customer already paid online.",
+        INVALID_DISCOUNT: "Only Loyalty Card (5% / 10%) discounts are supported.",
+        REOPEN_SAME_DAY_ONLY: "No-shows can only be reopened on the same day.",
+        NOT_NOSHOW: "This appointment is not marked as a no-show.",
+        REASON_REQUIRED: "Enter a short reason.",
+        FORBIDDEN: "This account isn't allowed to do that.",
+      };
+      const fail = (e) => toast(OERR[String((e && e.message) || "").trim()] || (e && e.message) || "Something went wrong.");
       async function svSet(id, f, v) {
         const s = X(id), old = { ...s };
         s[f] = ["n", "g"].includes(f) ? String(v).trim() || s[f] : Math.max(0, +v || 0);
@@ -1328,10 +1382,262 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         catch (e) { fail(e); }
         render();
       }
+      /* ---------- Owner direct billing, payment & receipt (no redirect to Staff) ---------- */
+      const oPhp = (n) => "₱" + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 }),
+        oPayLbl = (m) => ({ cash: "Cash", gcash: "GCash", gcash_counter: "GCash", maya: "Maya", maya_counter: "Maya" })[String(m || "").toLowerCase()] || String(m || "—"),
+        oDtInline = (iso) => {
+          const p = Object.fromEntries(manila.formatToParts(new Date(iso)).map((x) => [x.type, x.value])), h = +p.hour;
+          return `${p.year}-${p.month}-${p.day} ${(h % 12) || 12}:${p.minute} ${h >= 12 ? "PM" : "AM"}`;
+        },
+        oDepPaid = (a) => ((a && a.pays) || []).filter((p) => p.status === "paid" && p.kind === "deposit").reduce((t, p) => t + +p.amount, 0);
+      let OLN = [], OINV = null, ODISC = { type: "none" };
+      function oInvSvcOpts(sel) {
+        return '<option value="">Select service…</option>' + DB.SV.filter((s) => s.on !== false)
+          .map((s) => `<option value="${s.id}" ${String(s.id) === String(sel) ? "selected" : ""}>${esc(s.n)} (${oPhp(s.p)}${s.px > s.p ? "–" + oPhp(s.px) : ""})</option>`).join("");
+      }
+      function oInvTechOpts(sel) {
+        return '<option value="">Technician…</option>' + TE.filter((t) => t.on !== false)
+          .map((t) => `<option value="${t.id}" ${String(t.id) === String(sel) ? "selected" : ""}>${esc(t.n)}</option>`).join("");
+      }
+      function oLineRow(l, i) {
+        const sv = DB.SV.find((s) => s.id === +l.service_id), rng = sv && sv.px > sv.p;
+        const priceCol = rng
+          ? `<input type="number" min="${sv.p}" max="${sv.px}" placeholder="${sv.p}–${sv.px}" value="${esc(l.unit_price || sv.p)}" aria-label="Service price" oninput="OLN[${i}].unit_price=this.value;oInvSumDraw()">`
+          : `<div class="inv-price">${sv ? oPhp(sv.p) : "—"}</div>`;
+        if (l.locked) {
+          const svcLbl = sv ? esc(sv.n) : esc(l.name || "Booked service");
+          const techCol = l.technician_id
+            ? `<div class="mute" style="font-size:.84rem;padding:.45rem .6rem;background:var(--card);border:1px solid var(--line);border-radius:10px">${esc(te(+l.technician_id))}</div>`
+            : `<select aria-label="Technician" onchange="OLN[${i}].technician_id=this.value">${oInvTechOpts(l.technician_id)}</select>`;
+          return `<div class="inv-line"><div style="padding:.45rem .6rem;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:.86rem"><b>${svcLbl}</b> <small class="mute">· booked</small></div>${techCol}${priceCol}<span style="text-align:center;color:var(--mute);font-size:.75rem" title="Booked service cannot be removed">Locked</span></div>`;
+        }
+        return `<div class="inv-line"><select aria-label="Service" onchange="OLN[${i}].service_id=this.value;OLN[${i}].unit_price='';oInvDraw()">${oInvSvcOpts(l.service_id)}</select><select aria-label="Technician" onchange="OLN[${i}].technician_id=this.value">${oInvTechOpts(l.technician_id)}</select>${priceCol}<button type="button" class="inv-rm" ${OLN.length <= 1 ? "disabled" : ""} onclick="OLN.splice(${i},1);oInvDraw()" aria-label="Remove line" title="Remove service">${ic("x")}</button></div>`;
+      }
+      function oInvSumDraw() {
+        const box = $("#o_invs"); if (!box) return;
+        const sub = OLN.reduce((sum, l) => {
+          const sv = DB.SV.find((s) => s.id === +l.service_id); if (!sv) return sum;
+          return sum + (sv.px > sv.p && +l.unit_price > 0 ? +l.unit_price : +sv.p);
+        }, 0);
+        let discAmt = 0, discLbl = "";
+        if (ODISC.type === "loyalty5") { discAmt = Math.round(sub * 5) / 100; discLbl = "Loyalty Card (5% · 5th visit)"; }
+        else if (ODISC.type === "loyalty10") { discAmt = Math.round(sub * 10) / 100; discLbl = "Loyalty Card (10% · 10th visit)"; }
+        const est = Math.max(0, sub - discAmt), paidOnline = OINV && OINV.dep ? OINV.dep : 0, overDisc = discAmt > 0 && est < paidOnline;
+        const dep = Math.min(paidOnline, est), due = Math.max(0, est - dep);
+        const isCash = !OINV || OINV.method === "cash";
+        const gWrap = $("#o_inv_gwrap"); if (gWrap) gWrap.style.display = isCash ? "block" : "none";
+        const hasGiven = isCash && OINV && OINV.given !== "", given = hasGiven ? Math.max(0, +OINV.given || 0) : 0, diff = given - due;
+        const chgHtml = !isCash
+          ? `<div class="inv-sum-row" style="color:var(--deep)"><span>Exact payment via ${oPayLbl(OINV.method)}</span><b>${oPhp(due)}</b></div>`
+          : hasGiven
+            ? (diff >= 0
+              ? `<div class="inv-sum-row"><span>Money given by customer</span><span>${oPhp(given)}</span></div><div class="inv-sum-row" style="color:var(--deep);font-weight:600"><span>Change (${oPhp(given)} − ${oPhp(due)})</span><b>${oPhp(diff)}</b></div>`
+              : `<div class="msg" style="margin:.45rem 0 0">Money given (${oPhp(given)}) is short by <b>${oPhp(Math.abs(diff))}</b>.</div>`)
+            : "";
+        box.innerHTML = `<div class="inv-sum">
+          <div class="inv-sum-row"><span>Services subtotal</span><span>${oPhp(sub)}</span></div>
+          ${discAmt > 0 ? `<div class="inv-sum-row"><span>Discount (${esc(discLbl)})</span><span style="color:var(--red)">−${oPhp(discAmt)}</span></div>` : ""}
+          <div class="inv-sum-row"${paidOnline > 0 ? ' style="font-weight:600;color:var(--ink)"' : ""}><span>Service total</span><span>${oPhp(est)}</span></div>
+          ${paidOnline > 0 ? `<div class="inv-sum-row" style="color:var(--deep)"><span>Less: Down payment already paid</span><b>−${oPhp(dep)}</b></div>` : ""}
+          <div class="inv-sum-row tot"><span>${paidOnline > 0 ? "Remaining balance to pay" : "Total to pay"}</span><b>${oPhp(due)}</b></div>
+          ${overDisc ? `<div class="msg" style="margin:.45rem 0 0">Loyalty discount cannot reduce the total below the <b>${oPhp(paidOnline)}</b> already paid online (no-refund policy).</div>` : ""}
+          ${chgHtml}
+        </div>`;
+      }
+      function oInvDraw() {
+        const el = $("#o_invl"); if (!el) return;
+        el.innerHTML = OLN.map(oLineRow).join("") || '<p class="mute" style="margin:0">No services added yet.</p>';
+        oInvSumDraw();
+      }
+      function oDiscDraw() {
+        const w = $("#o_invd"); if (!w) return;
+        if (ODISC.type === "loyalty5" || ODISC.type === "loyalty10") {
+          const pct = ODISC.type === "loyalty10" ? 10 : 5;
+          w.innerHTML = `<small class="mute" style="display:block;margin-top:.35rem">Applies <b>${pct}% Loyalty Card discount</b> (${pct === 10 ? "10th" : "5th"} visit) and records it directly on the receipt.</small>`;
+        } else w.innerHTML = "";
+        oInvSumDraw();
+      }
+      function oApplyLoyalty(pct) {
+        ODISC.type = pct === 10 ? "loyalty10" : "loyalty5";
+        const el = $("#o_d_tp"); if (el) el.value = ODISC.type;
+        oDiscDraw();
+      }
+      function oInvoice(id) {
+        const a = id && DB.appts.find((x) => x.id === id);
+        const depPaid = a ? (a.saleDeposit > 0 ? a.saleDeposit : oDepPaid(a)) : 0;
+        OINV = { id: id || null, dep: depPaid, method: "cash", given: "", loyReward: 0 };
+        OLN = a
+          ? (a.rawItems && a.rawItems.length ? a.rawItems : a.items.map((sid) => ({ service_id: sid, name: (DB.SV.find((s) => s.id == sid) || {}).n || "Booked service" })))
+              .map((i) => ({ service_id: i.service_id, name: i.name, technician_id: a.staff || "", unit_price: "", locked: true }))
+          : [{ service_id: "", technician_id: "", unit_price: "", locked: false }];
+        const initType = a && a.saleDiscType === "loyalty" ? (/10%/.test(a.saleDiscReason || "") ? "loyalty10" : "loyalty5") : "none";
+        ODISC = { type: initType };
+        modal(`<div class="inv-pos">
+          <div class="inv-head"><h3>${a ? "Bill &amp; Pay · " + esc(a.name) : "Direct Counter Sale (POS)"}</h3><small class="mute">${a ? esc(a.code) + " · " + a.date + " " + m2t(a.start) + " — review services, enter payment, and generate the receipt right here." : "Record walk-in services, enter money given, and generate a Fairytale Nails receipt right away."}</small></div>
+          <div id="o_invloy"></div>
+          ${a ? "" : '<label for="o_iw">Customer name</label><input id="o_iw" placeholder="e.g. Maria Santos">'}
+          <div class="inv-sec">
+            <div class="inv-sec-h"><b>Services &amp; Technicians</b><button type="button" class="btn w sm" onclick="OLN.push({service_id:\'\',technician_id:\'\',unit_price:\'\',locked:false});oInvDraw()">${a ? "+ Add extra / add-on" : "+ Add service"}</button></div>
+            <div id="o_invl"></div>
+          </div>
+          <label for="o_d_tp">Loyalty Card discount</label>
+          <select id="o_d_tp" onchange="ODISC.type=this.value;oDiscDraw()">
+            <option value="none" ${ODISC.type === "none" ? "selected" : ""}>No discount</option>
+            <option id="o_d_opt5" value="loyalty5" ${ODISC.type === "loyalty5" ? "selected" : ""} ${ODISC.type === "loyalty5" ? "" : "disabled"}>Loyalty Card — 5% off (5th visit)</option>
+            <option id="o_d_opt10" value="loyalty10" ${ODISC.type === "loyalty10" ? "selected" : ""} ${ODISC.type === "loyalty10" ? "" : "disabled"}>Loyalty Card — 10% off (10th visit)</option>
+          </select>
+          <div id="o_invd">${a && a.customerId ? '<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>' : '<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) apply to registered customer accounts.</small>'}</div>
+          <div class="pb-two" style="margin-top:.4rem">
+            <div><label for="o_inv_pm">Payment method</label><select id="o_inv_pm" onchange="OINV.method=this.value;oInvSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option><option value="maya_counter">Maya (at counter)</option></select></div>
+            <div id="o_inv_gwrap"><label for="o_inv_given">Customer money given (₱)</label><input id="o_inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(OINV.given)}" oninput="OINV.given=this.value;oInvSumDraw()"></div>
+          </div>
+          <div id="o_invs"></div>
+          ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a ? '<button class="btn w" onclick="oSaveInv(false)">Save bill only</button>' : ""}<button class="btn" onclick="oSaveInv(true)">Pay &amp; Show Receipt</button>`)}
+        </div>`);
+        oInvDraw(); oDiscDraw();
+        if (a && a.customerId && FN.customerLoyaltyStatus) {
+          (FN.raw || FN).customerLoyaltyStatus(a.customerId).then((loy) => {
+            const box = $("#o_invloy"); if (!box || !loy || !OINV) return;
+            OINV.loyReward = loy.reward_percent || 0;
+            const o5 = $("#o_d_opt5"), o10 = $("#o_d_opt10");
+            if (o5) o5.disabled = OINV.loyReward !== 5;
+            if (o10) o10.disabled = OINV.loyReward !== 10;
+            if (loy.reward_percent) {
+              box.innerHTML = `<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Unlocked!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="oApplyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+            } else {
+              box.innerHTML = `<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits === 1 ? "" : "s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
+            }
+          }).catch(() => {});
+        }
+      }
+      async function oSaveInv(payNow = true) {
+        const lines = OLN.filter((l) => l.service_id).map((l) => ({ service_id: +l.service_id, technician_id: l.technician_id ? +l.technician_id : null, ...(l.unit_price ? { unit_price: +l.unit_price } : {}) }));
+        if (!lines.length) return toast(OERR.NO_LINES);
+        if (lines.some((l) => !l.technician_id)) return toast(OERR.TECHNICIAN_REQUIRED);
+        const isDirectPos = !OINV.id;
+        const m = OINV.method || "cash", hasGiven = m === "cash" && OINV.given !== "", givenVal = hasGiven ? +OINV.given : 0;
+        const disc = ODISC.type === "none" ? null
+          : ODISC.type === "loyalty5" ? { type: "loyalty", value: 5, reason: "Loyalty Card (5th visit - 5%)" }
+          : ODISC.type === "loyalty10" ? { type: "loyalty", value: 10, reason: "Loyalty Card (10th visit - 10%)" } : null;
+        try {
+          const r = await FN.createInvoice(OINV.id, OINV.id ? null : ($("#o_iw") || {}).value, lines, disc);
+          if (payNow && r && r.status === "open" && +r.balance_due > 0) {
+            const due = +r.balance_due;
+            if (hasGiven && givenVal < due) {
+              await loadAppts(); render();
+              toast("Bill saved, but cash given is less than " + oPhp(due) + ". Enter full payment below.");
+              return oPayM(r.id, due);
+            }
+            FN.newPaymentAttempt();
+            await FN.recordCounterPayment(r.id, due, m);
+            FN.newPaymentAttempt();
+            const tend = m === "cash" ? (hasGiven ? givenVal : due) : 0, chg = m === "cash" ? Math.max(0, tend - due) : 0;
+            if (m === "cash" && FN.recordSaleCashTender) await (FN.raw || FN).recordSaleCashTender(r.id, tend, chg);
+            if (isDirectPos && r.appointment_id) await (FN.raw || FN).completeAppointment(r.appointment_id).catch(() => {});
+            if (window.FN_SYNC) FN_SYNC.emit("sales", { sid: r.id });
+            await loadAppts(); FINK = ""; render();
+            toast(chg > 0 ? `Paid · Change: ${oPhp(chg)}` : "Payment recorded");
+            return await oRcpt(r.id, { method: m, paid: due, tendered: tend, change: chg });
+          }
+          if (isDirectPos && r && r.status === "paid" && r.appointment_id) {
+            await (FN.raw || FN).completeAppointment(r.appointment_id).catch(() => {});
+          }
+          if (window.FN_SYNC) FN_SYNC.emit("sales", { sid: r && r.id });
+          await loadAppts(); FINK = ""; render();
+          if (r && r.status === "paid") {
+            toast("Bill fully paid.");
+            return await oRcpt(r.id);
+          }
+          modal(); toast("Bill saved");
+        } catch (e) { fail(e); }
+      }
+      function oPayCalc() {
+        const m = $("#o_pm") && $("#o_pm").value, w = $("#o_pt_wrap"), chg = $("#o_p_chg");
+        if (!w || !chg) return;
+        const isCash = m === "cash";
+        w.style.display = isCash ? "block" : "none";
+        if (!isCash) { chg.innerHTML = ""; return; }
+        const amt = Math.max(0, +$("#o_pa").value || 0), tend = Math.max(0, +$("#o_pt").value || 0), diff = tend - amt;
+        if (!$("#o_pt").value) { chg.innerHTML = '<small class="mute">Enter cash received from customer to calculate change.</small>'; return; }
+        chg.innerHTML = diff >= 0
+          ? `<div class="inv-sum" style="margin:.6rem 0 0;padding:.6rem .85rem"><div class="inv-sum-row tot" style="margin:0;padding:0;border:0"><span>Change due</span><b>${oPhp(diff)}</b></div></div>`
+          : `<div class="msg" style="margin:.6rem 0 0">Cash tendered is short by <b>${oPhp(Math.abs(diff))}</b>.</div>`;
+      }
+      function oPayM(sid, bal) {
+        FN.newPaymentAttempt();
+        modal(`<h3>Take payment</h3>
+        <label for="o_pm">Payment method</label>
+        <select id="o_pm" onchange="oPayCalc()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option><option value="maya_counter">Maya (at counter)</option></select>
+        <label for="o_pa">Amount to apply (balance ${oPhp(bal)})</label>
+        <input id="o_pa" type="number" min="1" step="0.01" value="${bal}" oninput="oPayCalc()">
+        <div id="o_pt_wrap"><label for="o_pt">Cash tendered (₱)</label><input id="o_pt" type="number" min="0" step="0.01" value="${bal}" placeholder="e.g. 1000" oninput="oPayCalc()"><div id="o_p_chg"></div></div>
+        ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn w" onclick="oVoidM('${sid}')">Void bill</button><button class="btn" onclick="oSavePay('${sid}')">Record payment</button>`)}`);
+        oPayCalc();
+      }
+      async function oSavePay(sid) {
+        const amt = +$("#o_pa").value, m = $("#o_pm").value, tend = $("#o_pt") && $("#o_pt").value !== "" ? +$("#o_pt").value : 0;
+        if (!(amt > 0)) return toast("Enter an amount.");
+        if (m === "cash" && $("#o_pt") && $("#o_pt").value !== "" && tend < amt) return toast("Cash tendered is less than the amount to apply.");
+        try {
+          const cashIn = m === "cash" ? (tend || amt) : 0, chg = m === "cash" && cashIn > amt ? cashIn - amt : 0;
+          await FN.recordCounterPayment(sid, amt, m); FN.newPaymentAttempt();
+          if (m === "cash" && FN.recordSaleCashTender) await (FN.raw || FN).recordSaleCashTender(sid, cashIn, chg);
+          if (window.FN_SYNC) FN_SYNC.emit("sales", { sid });
+          toast(chg > 0 ? `Payment recorded · Change: ${oPhp(chg)}` : "Payment recorded");
+          await loadAppts(); FINK = ""; render();
+          await oRcpt(sid, { method: m, paid: amt, tendered: cashIn, change: chg });
+        } catch (e) { fail(e); }
+      }
+      const oVoidM = (sid) => modal(`<h3>Void this invoice?</h3><p class="mute">Only unpaid invoices can be voided.</p><label>Reason</label><input id="o_vr" placeholder="Reason">${MF(`<button class="btn w" onclick="modal()">Keep</button><button class="btn" onclick="oDoVoid('${sid}')">Void invoice</button>`)}`);
+      async function oDoVoid(sid) {
+        const r = ($("#o_vr").value || "").trim();
+        if (r.length < 3) return toast("Please give a reason.");
+        try { await FN.voidOpenSale(sid, r); if (window.FN_SYNC) FN_SYNC.emit("sales", { sid }); modal(); toast("Invoice voided"); await loadAppts(); FINK = ""; render(); } catch (e) { fail(e); }
+      }
+      async function oRcpt(sid, payInfo) {
+        try {
+          const s = await FN.receipt(sid), disc = +s.discount_amount > 0;
+          const items = s.sale_items || [], blankCount = Math.max(0, 5 - items.length);
+          const custName = s.customer_name || (s.appointments && s.appointments.customer_name) || "Walk-in Guest";
+          const refNo = s.receipt_no || (s.appointments && s.appointments.code) || "Walk-in";
+          const rawPays = [...(s.payments || []), ...((s.appointments && s.appointments.payments) || [])];
+          const seenPay = new Set(), paidRows = rawPays.filter((p) => p.status === "paid" && (!p.id || (!seenPay.has(p.id) && seenPay.add(p.id))));
+          const paidTot = paidRows.reduce((t, p) => t + +p.amount, 0) || (payInfo ? +payInfo.paid : (s.status === "paid" ? Math.max(0, (+s.total || 0) - (+s.balance_due || 0)) : 0));
+          const methods = [...new Set(paidRows.map((p) => oPayLbl(p.method)))].join(", ") || (payInfo ? oPayLbl(payInfo.method) : (s.status === "paid" ? "Paid" : "—"));
+          const whenTxt = oDtInline(s.paid_at || s.created_at || Date.now());
+          const tulips = '<svg class="rcp-tulips" width="46" height="44" viewBox="0 0 48 46" fill="none" aria-hidden="true"><path d="M14 42V22" stroke="#85a170" stroke-width="2" stroke-linecap="round"/><path d="M14 35C9 33 7 29 7 26C10 27 13 30 14 35Z" fill="#99b484"/><path d="M14 37C19 35 21 31 21 28C18 29 15 32 14 37Z" fill="#85a170"/><path d="M9 13C9 20 11 23 14 23C17 23 19 20 19 13L16.5 16.5L14 11L11.5 16.5L9 13Z" fill="#ead089"/><path d="M33 42V25" stroke="#85a170" stroke-width="2" stroke-linecap="round"/><path d="M33 36C29 34 27 31 27 28C30 29 32 32 33 36Z" fill="#99b484"/><path d="M33 38C37 36 39 33 39 30C36 31 34 34 33 38Z" fill="#85a170"/><path d="M28.5 17C28.5 23 30.5 26 33 26C35.5 26 37.5 23 37.5 17L35.2 20L33 15L30.8 20L28.5 17Z" fill="#e9b9b9"/></svg>';
+          const rowsHtml = items.map((l) => `<tr><td>${esc(l.name)}</td><td>${l.quantity || 1}</td><td>${oPhp(l.unit_price)}</td><td>${oPhp((+l.unit_price || 0) * (l.quantity || 1))}</td></tr>`).join("")
+            + Array.from({ length: blankCount }).map(() => "<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>").join("");
+          const cashTend = payInfo && payInfo.tendered > 0 ? +payInfo.tendered : (+s.cash_tendered || 0);
+          const cashChg = payInfo && payInfo.tendered > 0 ? (+payInfo.change || 0) : (+s.change_given || 0);
+          const counterPaid = payInfo && payInfo.paid > 0 ? +payInfo.paid : Math.max(0, paidTot - (+s.deposit_applied || 0));
+          modal(`<div class="rcp-sheet">
+            <div class="rcp-top">
+              <div class="rcp-meta"><div><b>Date:</b> ${esc(whenTxt)}</div><div><b>Receipt No.:</b> ${esc(refNo)}</div><div><b>Customer:</b> ${esc(custName)}</div></div>
+              <div class="rcp-brand"><h3>fairytale nails</h3><small>NAIL ART STUDIO</small></div>
+            </div>
+            <table class="rcp-tbl"><tr><th>Description</th><th>Qty</th><th>Price</th><th>Total</th></tr>${rowsHtml}</table>
+            <div class="rcp-foot">
+              ${tulips}
+              <div class="rcp-totals">
+                <div class="rcp-trow"><span>Sub Total</span><span>${oPhp(s.subtotal)}</span></div>
+                ${disc ? `<div class="rcp-trow"><span>Discount (${esc(s.discount_reason || s.discount_type)})</span><span style="color:var(--red)">−${oPhp(s.discount_amount)}</span></div>` : ""}
+                ${+s.tax_amount > 0 ? `<div class="rcp-trow"><small>VAT included (${Math.round(+s.tax_rate * 100)}%)</small><span>${oPhp(s.tax_amount)}</span></div>` : ""}
+                <div class="rcp-trow sub"><span>Total</span><span>${oPhp(s.total)}</span></div>
+                ${+s.deposit_applied > 0 ? `<div class="rcp-trow" style="color:var(--deep)"><span>Less: Down payment paid</span><b>−${oPhp(s.deposit_applied)}</b></div>` : ""}
+                <div class="rcp-trow pay"><span>Total Paid (${esc(methods)})</span><b>${oPhp(paidTot)}</b></div>
+                ${cashTend > 0 ? `<div class="rcp-trow"><span>Cash Given</span><span>${oPhp(cashTend)}</span></div><div class="rcp-trow" style="color:var(--deep);font-weight:600"><span>Change (${oPhp(cashTend)} − ${oPhp(counterPaid)})</span><b>${oPhp(cashChg)}</b></div>` : ""}
+                ${+s.balance_due > 0 ? `<div class="rcp-trow"><span style="color:var(--red)">Remaining Balance</span><b style="color:var(--red)">${oPhp(s.balance_due)}</b></div>` : ""}
+              </div>
+            </div>
+            <p class="rcp-note">16 Holy Spirit Drive, Don Antonio, Quezon City · Thank you for visiting Fairytale Nails!</p>
+          </div>
+          ${MF('<button class="btn w noprint" onclick="modal()">Done</button><button class="btn noprint" onclick="document.body.classList.add(\'rcp\');print()">Print Receipt</button>')}`);
+        } catch (e) { fail(e); }
+      }
       const tdy = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map((x) => [x.type, x.value])); return p.year + "-" + p.month + "-" + p.day; };
       function oappts() {
         const todayStr = tdy();
-        const staffHref = /\.html$/i.test(location.pathname) ? "staff-ui-enhanced.html" : "/staff";
         const isAct = (a) => ["pending", "confirmed", "waiting", "service"].includes(a.status);
         const isArch = (a) => ["cancelled", "expired", "noshow", "voided"].includes(a.status);
         const nf = (a) => ["confirmed", "waiting", "service"].includes(a.status) && a.date < todayStr;
@@ -1372,10 +1678,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )
           .join(
             "",
-          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}</div><button class="btn sm" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, mark them as no-show, or open Front Desk to bill them.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items
+          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}</div><button class="btn sm" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, bill them directly here, or mark them as no-show.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items
           .map(
             (a) =>
-              `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${a.station || "-"}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — closes booking and frees slot" onclick="oSetSt('${a.id}','noshow')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" data-tip="Start the nail service in the chair" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "noshow" && a.date === todayStr ? `<button class="btn sm w" data-tip="Customer arrived? Reopen from No-show and check them in" onclick="oReopenNs('${a.id}')">Reopen</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>` : a.status === "service" ? `<a class="btn sm" href="${staffHref}" style="text-decoration:none" data-tip="Customer finished? Open Front Desk to bill & take payment">Bill at Front Desk →</a>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
+              `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${a.station || "-"}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — requires 2-step confirmation" onclick="oAskNoshow('${a.id}')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" data-tip="Start the nail service in the chair" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "noshow" && a.date === todayStr ? `<button class="btn sm w" data-tip="Customer arrived? Reopen from No-show and check them in" onclick="oReopenNs('${a.id}')">Reopen</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>${a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm w" data-tip="Edit services or Loyalty discount on this open bill" onclick="oInvoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Take remaining payment (${oPhp(a.saleBalance)})" onclick="oPayM('${a.saleId}',${a.saleBalance})">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" data-tip="Generate invoice, take payment, and print receipt right here" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}${a.status === "completed" && a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
           )
           .join(
             "",
@@ -1394,8 +1700,8 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           <select onchange="TX_S=this.value;OPAG.tx=1;render()"><option value="">All statuses</option><option value="completed" ${TX_S === "completed" ? "selected" : ""}>Completed</option><option value="voided" ${TX_S === "voided" ? "selected" : ""}>Voided</option></select>
           ${TX_Q || TX_M || TX_S ? '<button type="button" class="btn w sm" onclick="TX_Q=\'\';TX_M=\'\';TX_S=\'\';OPAG.tx=1;render()">Clear</button>' : ""}
           <small class="mute">${L.length} transaction${L.length === 1 ? "" : "s"}</small>
-        </div></div>
-        <div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th></tr>${pg.items.map((a) => `<tr><td class="nowrap">${a.paidAt ? new Date(a.paidAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : a.date + " " + m2t(a.start)}</td><td class="nowrap">${esc(a.rno || a.code)}</td><td class="nowrap"><b>${esc(a.name)}</b>${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}</td><td class="nowrap">${esc(a.method || "-")}</td><td class="nowrap"><b>${php(a.total)}</b></td><td class="nowrap">${esc(a.by || "-")}</td><td class="nowrap">${pill(a.status)}</td></tr>`).join("") || '<tr><td colspan="7" class="empty">No matching transactions.</td></tr>'}</table></div>${pg.html}<small>Newest first (scheduled appointments and walk-in sales).</small></div>`;
+        </div><button class="btn sm" data-tip="Create an instant walk-in bill & receipt right here" onclick="oInvoice(null)">+ Direct Counter Sale (POS)</button></div>
+        <div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Receipt</th><th>Customer</th><th>Method</th><th>Total</th><th>Handled by</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items.map((a) => `<tr><td class="nowrap">${a.paidAt ? new Date(a.paidAt).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : a.date + " " + m2t(a.start)}</td><td class="nowrap">${esc(a.rno || a.code)}</td><td class="nowrap"><b>${esc(a.name)}</b>${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}</td><td class="nowrap">${esc(a.method || "-")}</td><td class="nowrap"><b>${oPhp(a.total)}</b></td><td class="nowrap">${esc(a.by || "-")}</td><td class="nowrap">${pill(a.status)}</td><td style="text-align:right">${a.saleId && (a.status === "completed" || a.saleStatus === "paid") ? `<button class="btn sm w" onclick="oRcpt('${a.saleId}')">Receipt</button>` : "—"}</td></tr>`).join("") || '<tr><td colspan="8" class="empty">No matching transactions.</td></tr>'}</table></div>${pg.html}<small>Newest first (scheduled appointments and walk-in sales).</small></div>`;
       }
       const stnName = (id, standalone) => {
         if (standalone) return "Counter POS";
@@ -1759,14 +2065,17 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           paid = (r.payments || []).filter((x) => x.status === "paid"),
           lo = it.reduce((t, i) => t + +i.unit_price, 0);
         return {
-          id: r.id, code: r.code, name: r.customer_name, phone: r.customer_phone || "", email: r.customer_email,
+          id: r.id, customerId: r.customer_id || null, code: r.code, name: r.customer_name, phone: r.customer_phone || "", email: r.customer_email,
           items: (lines.length ? lines.map((l) => l.sid) : it.map((i) => i.service_id)).filter((x) => x != null),
+          rawItems: it.map((i) => ({ service_id: i.service_id, name: i.name, unit_price: +i.unit_price || 0 })),
           svc: (lines.length ? lines.map((l) => l.n) : it.map((i) => i.name)).join(", "),
           date: `${p.year}-${p.month}-${p.day}`, start: +p.hour * 60 + +p.minute, dur,
           booked: r.created_at ? (() => { const q = Object.fromEntries(manila.formatToParts(new Date(r.created_at)).map((x) => [x.type, x.value])); return `${q.year}-${q.month}-${q.day}`; })() : "",
           price: lo, sub: sale ? +sale.subtotal : undefined, total: sale ? +sale.total : undefined,
           status: r.status === "held" ? "pending" : r.status, staff: r.technician_id || 0, station: r.station_id || 0,
           lines, rno: sale ? sale.receipt_no : "", saleId: sale ? sale.id : null, saleStatus: sale ? sale.status : "",
+          saleBalance: sale ? +sale.balance_due : 0, saleDeposit: sale ? +sale.deposit_applied : 0,
+          saleDiscType: sale ? sale.discount_type : "", saleDiscReason: sale ? sale.discount_reason : "",
           paidAt: sale ? sale.paid_at || sale.created_at || "" : "",
           method: [...new Set(paid.map((x) => x.method))].join(", "), by: sale && names[sale.created_by] ? names[sale.created_by] : "",
           pays: r.payments || [], notes: r.notes || "", refs: (r.appointment_references || []).map((x) => x.storage_path).filter(Boolean), hist: [], walkin: r.is_walkin, bookMethod: r.book_method || (r.is_walkin ? "walkin" : "online"), depReq: +r.deposit_required || 0, byStaff: !!(r.created_by && r.created_by !== r.customer_id),
