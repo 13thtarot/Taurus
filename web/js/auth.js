@@ -1,4 +1,5 @@
-import { sb, must } from "./client.js";
+import { sb, must, portalUrl } from "./client.js";
+export { portalUrl };
 
 export async function signUp({ email, password, username, phone, fullName = "" }) {
   const { data, error } = await sb.auth.signUp({
@@ -35,7 +36,10 @@ export async function signIn(identifier, password) {
   return data.user;
 }
 
-export const signOut = () => sb.auth.signOut();
+export async function signOut() {
+  try { localStorage.removeItem("ft-owner-auth"); localStorage.removeItem("ft-staff-auth"); } catch (e) { /* ignore */ }
+  return sb.auth.signOut();
+}
 export const currentUser = async () => (await sb.auth.getSession()).data.session?.user ?? null;
 
 export async function myRoles() {
@@ -44,17 +48,25 @@ export async function myRoles() {
   return must(await sb.from("user_roles").select("role").eq("user_id", u.id)).map((r) => r.role);
 }
 
+/** Primary portal destination for a role list: owner -> 'owner', staff -> 'staff', customer -> 'customer'. */
+export function homePortalForRoles(roles = []) {
+  if (roles.includes("owner")) return "owner";
+  if (roles.includes("staff")) return "staff";
+  if (roles.includes("customer")) return "customer";
+  return null;
+}
+export const myHomePortal = async () => homePortalForRoles(await myRoles());
+
 /**
- * Portal gate. customer.html -> 'customer', staff.html -> 'staff' (owners may also enter), owner.html -> 'owner'.
- * Roles are enforced again by RLS and by every RPC; this only decides which screen to show.
+ * Portal gate. customer -> 'customer', staff -> 'staff' (owners may also enter), owner -> 'owner'.
+ * Roles are enforced again by RLS and by every RPC; this only checks whether the current session may enter.
  */
 export async function requirePortalRole(portal) {
   const roles = await myRoles();
-  // One account per module: an owner or staff login is not also a customer account.
   const ok = portal === "customer" ? roles.includes("customer") && !roles.includes("staff") && !roles.includes("owner")
            : portal === "staff"    ? roles.includes("staff") || roles.includes("owner")
            : roles.includes("owner");
-  if (!ok) { if (portal !== "customer") await signOut(); return null; } // the customer site leaves a staff session alone (same browser)
+  if (!ok) return null;
   return currentUser();
 }
 

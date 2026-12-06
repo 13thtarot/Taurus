@@ -93,6 +93,9 @@ check("Customer scroll-spy scoped strictly to Services page (no false green book
   customerPageTxt.includes('if (P !== "services") return;') && customerPageTxt.includes('.svnav .jchip[data-g]'));
 check("Customer render preserves header shell & scroll position on same-page clicks",
   customerPageTxt.includes('existingMain.innerHTML = pageHtml'));
+check("Unified single login page redirects Owner & Staff straight to their portals",
+  customerPageTxt.includes("myHomePortal()") && customerPageTxt.includes('portalUrl(dest)') &&
+  staffPageTxt.includes('portalUrl("login")') && ownerPageTxt.includes('portalUrl("login")'));
 
 console.log("\n4. SQL migrations check");
 const migs = fs.readdirSync(path.join(ROOT, "supabase", "migrations")).sort();

@@ -319,13 +319,19 @@
         `<p class="row" style="justify-content:flex-end;margin-bottom:0">${c}</p>`;
       // Set while the live catalog is still loading behind an already-visible public page (see boot()).
       const QUICK = ["home", "gallery", "about"];
-      let BOOTED = false, BOOT_P = null, MOD_ANIM = false, LAST_MOD = "";
+      let BOOTED = false, BOOT_P = null, MOD_ANIM = false, LAST_MOD = "", STAFF_ROLE = null;
       function go(p) {
         if (!BOOTED && BOOT_P && !QUICK.includes(p)) { // this page needs live data: wait for it behind the loading screen
           const w = BOOT_P;
           (window.Loader ? Loader.run("Gathering services & prices…", () => w) : w).then(() => (BOOTED ? go(p) : ((P = p), boot())));
           return;
         }
+        if (p === "login" && STAFF_ROLE) {
+          if (window.Loader) Loader.begin(STAFF_ROLE === "owner" ? "Opening Owner Portal…" : "Opening Staff Portal…");
+          location.replace(FN.portalUrl(STAFF_ROLE));
+          return;
+        }
+        if (p === "login" && U) p = "mine";
         MOD_ANIM = p !== P;
         P = p;
         PAY = null; RSC = null; // leaving the payment or reschedule screen
@@ -495,20 +501,29 @@ ${reviewsSection()}
         if (w !== w2) { err("The two passwords do not match."); shake("su_w2"); return; }
         try {
           await FN.updatePassword(w);
+          const dest = await FN.myHomePortal().catch(() => null);
+          if (dest === "owner" || dest === "staff") {
+            STAFF_ROLE = dest;
+            if (window.Loader) Loader.begin(dest === "owner" ? "Opening Owner Portal…" : "Opening Staff Portal…");
+            location.replace(FN.portalUrl(dest));
+            return;
+          }
           RS = "done";
-          if (!(await startSession())) { RS = null; return go("login"); } // staff/owner account: sign in through their page
+          if (!(await startSession())) { RS = null; return go("login"); }
           render();
         } catch (e) { err(e.message); }
       }
       const login = () =>
         W(
-          `<div class="card auth"><h2>Welcome back</h2><p class="mute">Log in to manage your appointments and bookings.</p><label for="li_u">Email or username</label><input id="li_u" type="text" autocomplete="username" autocapitalize="none" placeholder="you@example.com"><label for="li_p">Password</label><div class="pwrow"><input id="li_p" type="password" autocomplete="current-password" placeholder="Enter your password" onkeydown="if(event.key==='Enter')doLogin()"><button class="eye" type="button" onclick="togglePassword('li_p',this)">Show</button></div><p style="margin:.4rem 0 0;text-align:right"><a class="pr" href="#/forgot-password" onclick="event.preventDefault();FG={};go('forgot')"><small>Forgot password?</small></a></p><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doLogin()">Log in</button></p><small>New here? <a class="pr" href="#/signup" onclick="event.preventDefault();go('signup')">Create an account</a></small></div>`,
+          `<div class="card auth"><h2>Welcome back</h2><p class="mute">Log in with your Fairytale Nails account.</p><label for="li_u">Email or username</label><input id="li_u" type="text" autocomplete="username" autocapitalize="none" placeholder="you@example.com"><label for="li_p">Password</label><div class="pwrow"><input id="li_p" type="password" autocomplete="current-password" placeholder="Enter your password" onkeydown="if(event.key==='Enter')doLogin()"><button class="eye" type="button" onclick="togglePassword('li_p',this)">Show</button></div><p style="margin:.4rem 0 0;text-align:right"><a class="pr" href="#/forgot-password" onclick="event.preventDefault();FG={};go('forgot')"><small>Forgot password?</small></a></p><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doLogin()">Log in</button></p><small>New here? <a class="pr" href="#/signup" onclick="event.preventDefault();go('signup')">Create an account</a></small></div>`,
           460,
         );
       const gate = () =>
         W(
-          `<h2>Log in to continue</h2><p class="mute">Create an account or log in to book and manage appointments.</p><button class="btn" onclick="LOGIN_NEXT=P;go('login')">Log in</button> <button class="btn w" onclick="LOGIN_NEXT=P;go('signup')">Sign up</button>`,
-          420,
+          STAFF_ROLE
+            ? `<h2>Signed in as ${STAFF_ROLE === "owner" ? "Owner" : "Staff"}</h2><p class="mute">Use your ${STAFF_ROLE === "owner" ? "Owner" : "Staff"} Portal to manage bookings and walk-ins, or log out to sign in with a customer account.</p><p class="row" style="justify-content:flex-start;gap:.6rem"><a class="btn" href="${FN.portalUrl(STAFF_ROLE)}">Open ${STAFF_ROLE === "owner" ? "Owner" : "Staff"} Portal →</a><button class="btn w" onclick="doLogout()">Log out</button></p>`
+            : `<h2>Log in to continue</h2><p class="mute">Create an account or log in to book and manage appointments.</p><button class="btn" onclick="LOGIN_NEXT=P;go('login')">Log in</button> <button class="btn w" onclick="LOGIN_NEXT=P;go('signup')">Sign up</button>`,
+          460,
         );
       /* ---------- Services & Prices: regular services, packages, nail art and add-ons ---------- */
       let SVT = "All";
@@ -1128,7 +1143,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         const animCls = MOD_ANIM || (LAST_MOD && LAST_MOD !== P) ? "mod-in" : "";
         MOD_ANIM = false; LAST_MOD = P;
         const app = $("#app"),
-          shellKey = [P, U ? U.id : "", U ? U.name : "", U ? U.avatar : "", unreadN(), ct.address || "", ct.phone || ""].join("|"),
+          shellKey = [P, U ? U.id : "", U ? U.name : "", U ? U.avatar : "", STAFF_ROLE || "", unreadN(), ct.address || "", ct.phone || ""].join("|"),
           pageHtml = (PG()[P] || home)(),
           existingMain = app && app._shell === shellKey ? app.querySelector(":scope > main") : null;
         if (existingMain) {
@@ -1140,8 +1155,14 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           if (y && Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
           existingMain.style.minHeight = "";
         } else {
+          const mobAuth = U ? "" : STAFF_ROLE
+            ? `<a class="mo" href="${FN.portalUrl(STAFF_ROLE)}">${STAFF_ROLE === "owner" ? "Owner Portal →" : "Staff Portal →"}</a><a class="mo" href="#/" onclick="event.preventDefault();doLogout()">Log out</a>`
+            : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`;
+          const deskAuth = U ? profileBtn() : STAFF_ROLE
+            ? `<span class="guestb"><a class="btn sm" href="${FN.portalUrl(STAFF_ROLE)}">${STAFF_ROLE === "owner" ? "Owner Portal" : "Staff Portal"} →</a> <button class="btn w sm" onclick="doLogout()">Log out</button></span>`
+            : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`;
           app.innerHTML =
-            `${topbar}<header class="top noprint${y > 8 ? " scrolled" : ""}">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">${ic("bell")}<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">${ic("menu")}</button></header><main${animCls ? ` class="${animCls}"` : ""}>${pageHtml}</main>`;
+            `${topbar}<header class="top noprint${y > 8 ? " scrolled" : ""}">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${mobAuth}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">${ic("bell")}<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${deskAuth}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">${ic("menu")}</button></header><main${animCls ? ` class="${animCls}"` : ""}>${pageHtml}</main>`;
           app._shell = shellKey;
         }
         // The footer lives outside #app and is only rewritten when its content changes, so the map does not reload on every click.
@@ -1213,6 +1234,8 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         if (!applyRoute(location.hash)) { WANT = keep; return; } // e.g. an in-page #anchor: stay put
         if (!WANT) { PAY = null; RSC = null; }
         if (!BOOTED) return;
+        if (P === "login" && STAFF_ROLE) { location.replace(FN.portalUrl(STAFF_ROLE)); return; }
+        if (P === "login" && U) P = "mine";
         modal();
         ROUTE_NOW = location.hash.replace(/^#\/?/, "");
         resolveWant();
@@ -1544,6 +1567,14 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         if (quick) { render(); window.Loader && Loader.endInitial(true); }
         else $("#app").innerHTML = ""; // the loading screen is already covering the page
         try {
+          if (P === "login" && (await api.currentUser())) {
+            const earlyDest = await api.myHomePortal().catch(() => null);
+            if (earlyDest === "owner" || earlyDest === "staff") {
+              STAFF_ROLE = earlyDest;
+              location.replace(FN.portalUrl(earlyDest));
+              return;
+            }
+          }
           const c = await api.loadCatalog();
           GAL = await Promise.resolve().then(() => api.loadGallery()).catch(() => null); // never blocks the site if the gallery isn't set up
           GR.splice(0, GR.length, ...c.GR);
@@ -1553,7 +1584,18 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           DB.hours = c.hours; DB.openDays = c.openDays; DB.off = c.off; DB.deposit = c.depositAmount; DB.test = c.testMode; DB.hold = c.holdMinutes || 15; DB.pay = c.pay || {}; if (c.contact) DB.contact = c.contact;
           tab = GR[0];
           PUB_REV = await api.featuredReviews(100).catch(() => []);
-          if (P !== "reset" && (await api.currentUser())) { await startSession(); resolveWant(); }
+          if (P !== "reset" && (await api.currentUser())) {
+            const dest = await api.myHomePortal().catch(() => null);
+            if (dest === "owner" || dest === "staff") {
+              STAFF_ROLE = dest;
+              if (P === "login") { location.replace(FN.portalUrl(dest)); return; }
+            } else {
+              STAFF_ROLE = null;
+              await startSession();
+              resolveWant();
+              if (U && P === "login") P = "mine";
+            }
+          }
         } catch (e) {
           console.error(e);
           if (quick) return; // the page is already showing the bundled defaults
@@ -1571,7 +1613,18 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         if (!u || !w) return err("Enter your email (or username) and password.");
         try {
           await FN.signIn(u, w);
-          if (!(await startSession())) return err("This account is for salon staff. Please sign in through the staff page.");
+          const dest = await FN.myHomePortal();
+          if (dest === "owner" || dest === "staff") {
+            STAFF_ROLE = dest;
+            if (window.Loader) Loader.begin(dest === "owner" ? "Opening Owner Portal…" : "Opening Staff Portal…");
+            location.replace(FN.portalUrl(dest));
+            return;
+          }
+          STAFF_ROLE = null;
+          if (!(await startSession())) {
+            await FN.signOut();
+            return err("This account does not have active access. Please contact the salon.");
+          }
           afterLogin();
         } catch (e) { err(e.message); }
       }
@@ -1609,7 +1662,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       const askLogout = () => ask("Log out?", "<p>You'll need to log in again to book or to see your appointments.</p>", "Log out", "modal();doLogout()", "Stay logged in");
       async function doLogout() {
         if (unwatch) unwatch(); unwatch = null;
-        await FN.signOut(); U = null; DB.appts = []; B = { step: 0 }; clearDraft();
+        await FN.signOut(); U = null; STAFF_ROLE = null; DB.appts = []; B = { step: 0 }; clearDraft();
         NT = []; NT_SEEN = null; const nt = document.getElementById("ntc"); if (nt) nt.remove();
         go("home");
       }

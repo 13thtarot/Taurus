@@ -1,17 +1,22 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
-// Sessions live in Supabase's own storage; app DATA is never kept in localStorage.
-// Each portal keeps its OWN login: all three pages share one website, so with a single shared session a customer
-// logging in on the booking site would silently replace the owner's (or staff's) session in another tab, and every
-// owner action would then fail with "You do not have permission to do that". The customer site keeps the default
-// key, so customers who are already logged in stay logged in.
-const PORTAL = /\/owner(-ui-enhanced)?(\.html)?\/?$/.test(location.pathname) ? "owner"
-  : /\/staff(-ui-enhanced)?(\.html)?\/?$/.test(location.pathname) ? "staff" : "customer";
+// Single unified Supabase Auth session shared across Customer (/), Staff (/staff), and Owner (/owner),
+// so everyone signs in from one login page (/#/login) and is routed straight to their role's portal.
+// App DATA is never persisted in localStorage.
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, ...(PORTAL === "customer" ? {} : { storageKey: "ft-" + PORTAL + "-auth" }) },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   realtime: { params: { eventsPerSecond: 10 } },
 });
+
+/** Resolve clean URLs (/, /staff, /owner, /#/login) or direct .html paths depending on how the app is served. */
+export function portalUrl(portal) {
+  const html = /\.html$/i.test(location.pathname);
+  if (portal === "owner") return html ? "owner-ui-enhanced.html" : "/owner";
+  if (portal === "staff") return html ? "staff-ui-enhanced.html" : "/staff";
+  if (portal === "login") return html ? "customer-ui-enhanced.html#/login" : "/#/login";
+  return html ? "customer-ui-enhanced.html" : "/";
+}
 
 /** Throw a readable error from a Supabase result. */
 export function must({ data, error }) {

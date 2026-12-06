@@ -2076,20 +2076,12 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         </div>`;
       }
       const plHTML = () =>
-        `<section class="sec"><div class="wrap" style="max-width:420px"><div class="lg" style="width:56px;height:56px;font-size:2rem;margin:0 auto 1rem">f</div><div class="card auth"><h2 style="text-align:center">${V === "owner" ? "Owner" : "Staff"} sign in</h2><p class="mute" style="text-align:center">Sign in to manage Fairytale Nails Salon.</p>${fld("lu", "Username or email").replace("<input", '<input autocomplete="username" autocapitalize="none"')}<label for="lp">Password</label><div class="pwrow"><input id="lp" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')plog()" placeholder="Enter your password"><button class="eye" type="button" onclick="togglePassword('lp',this)">Show</button></div>${pwrLink()}<div id="le"></div><p><button class="btn" style="width:100%" onclick="plog()">Sign in</button></p></div></div></section>`;
-      async function plog() {
-        const u = $("#lu").value.trim(), p = $("#lp").value;
-        if (!u || !p) return ($("#le").innerHTML = '<div class="msg">Enter your username or email and password.</div>');
-        try {
-          await FN.signIn(u, p);
-          if (!(await FN.requirePortalRole("owner"))) return ($("#le").innerHTML = '<div class="msg">That account is not an owner account.</div>');
-          await afterLogin();
-          render();
-        } catch (e) { $("#le").innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
-      }
+        `<section class="sec"><div class="wrap" style="max-width:420px;text-align:center"><div class="lg" style="width:56px;height:56px;font-size:2rem;margin:0 auto 1rem">f</div><div class="card auth"><h2>Redirecting to sign in…</h2><p class="mute">All accounts sign in through the main Fairytale Nails login page.</p><p><a class="btn" style="width:100%" href="${FN.portalUrl("login")}">Go to login page</a></p></div></div></section>`;
       async function doSignOut() {
         if (unwatch) unwatch(); unwatch = null;
-        await FN.signOut(); OW = 0; OWNP = null; LAST_MOD = ""; DB.appts = []; render();
+        await FN.signOut(); OW = 0; OWNP = null; LAST_MOD = ""; DB.appts = [];
+        if (window.Loader) Loader.begin("Signing you out…");
+        location.replace(FN.portalUrl("login"));
       }
       const PG = () => ({
         dash: odash,
@@ -2301,7 +2293,14 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const rec = await (FN.raw || FN).recoveryFromUrl().catch(() => "expired");
         if (rec) { render(); window.Loader && Loader.endInitial(); return pwrStart(rec, boot); }
         try {
-          if ((await FN.currentUser()) && (await FN.requirePortalRole("owner"))) await afterLogin();
+          const u = await FN.currentUser();
+          if (!u) { location.replace(FN.portalUrl("login")); return; }
+          if (!(await FN.requirePortalRole("owner"))) {
+            const dest = await FN.myHomePortal().catch(() => null);
+            location.replace(FN.portalUrl(dest === "staff" ? "staff" : "customer"));
+            return;
+          }
+          await afterLogin();
         } catch (e) {
           console.error(e);
           $("#app").innerHTML = '<p style="text-align:center;padding:5rem 1rem">Could not reach the salon system. <a class="pr" style="cursor:pointer" onclick="boot()">Try again</a></p>';

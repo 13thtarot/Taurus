@@ -47,6 +47,7 @@
     emailInUse: "Checking that email…",
     usernameAvailable: "Checking that username…",
     requirePortalRole: "Checking your access…",
+    myHomePortal: "Opening your portal…",
     sendPasswordReset: "Sending the reset link…",
     recoveryFromUrl: "Opening your reset link…",
     updatePassword: "Saving your new password…",
