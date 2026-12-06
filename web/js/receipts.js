@@ -1,4 +1,4 @@
-// Receipt-upload payments: the customer pays by GCash / Maya and uploads a screenshot; staff verify it.
+// Receipt-upload payments: the customer pays by GCash and uploads a screenshot; staff verify it.
 import { sb, must } from "./client.js";
 import { currentUser } from "./auth.js";
 
@@ -55,7 +55,7 @@ export async function sameReference(ref, exceptId) {
   return must(await sb.from("payments").select("id, status, appointments(code, customer_name)").eq("reference_no", ref).neq("id", exceptId).limit(5));
 }
 
-/** Owner: upload the GCash ("gcash") or Maya ("maya") payment QR code, shown on the payment page. */
+/** Owner: upload the GCash payment QR code, shown on the payment page. */
 export async function savePaymentQr(file, which = "gcash") {
   if (!file || !/^image\//.test(file.type)) throw new Error("Choose an image of your QR code.");
   if (file.size > 5 * 1024 * 1024) throw new Error("The QR image must be under 5 MB.");

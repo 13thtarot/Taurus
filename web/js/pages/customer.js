@@ -425,7 +425,7 @@
         const steps = [
           "Choose your services",
           "Pick a technician and a free time",
-          `Pay by GCash or Maya: a ₱${DB.deposit} down payment for ₱500+ bookings, the full amount below that`,
+          `Pay by GCash: a ₱${DB.deposit} down payment for ₱500+ bookings, the full amount below that`,
           "We confirm once we've checked your payment",
         ];
         const addr = c.address || "16 Holy Spirit Drive, Don Antonio, Quezon City";
@@ -590,7 +590,7 @@ ${fams.map(([name, test, blurb]) => {
           ["Where is Fairytale Nails located?", `We are at <b>${esc(addr)}</b>. You can scroll down to the map below and tap <b>Get directions</b> for turn-by-turn navigation.`],
           ["What are your operating hours?", `We are open <b>${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</b> (lunch break ${m2t(DB.hours.ls)} to ${m2t(DB.hours.le)}). Holiday schedules and special closures are announced on our Facebook and Instagram pages.`],
           ["How do I book an appointment?", `Book directly online using our <b>Book</b> page to see real-time available slots, or message us on <a class="pr" href="${esc(fbUrl)}" target="_blank" rel="noopener">Facebook</a> / Instagram. Walk-ins are also welcome subject to technician availability.`],
-          ["Do I need to pay a down payment?", `Bookings of <b>₱${DP_MIN} or more</b> can be reserved with a <b>₱${DB.deposit} down payment</b> via GCash or Maya (deducted from your final bill). Bookings under ₱${DP_MIN} are paid in full.`],
+          ["Do I need to pay a down payment?", `Bookings of <b>₱${DP_MIN} or more</b> can be reserved with a <b>₱${DB.deposit} down payment</b> via GCash (deducted from your final bill). Bookings under ₱${DP_MIN} are paid in full.`],
           ["How is custom or hand-painted nail art priced?", `Starting prices are shown on our <b>Services</b> page. For detailed hand-painted, character, or 3D designs, upload your reference photo while booking — our nail artists will review it and confirm the exact quote.`],
           ["Can I reschedule or cancel my booking?", `You can request a reschedule from <b>My Appointments</b> at least 2 hours before your slot. Please note that deposits are non-refundable and forfeited on cancellations or no-shows.`],
           ["What if I arrive late for my appointment?", `Confirmed slots have a short grace period (usually 15 minutes). If you're running late, please contact the salon right away so we can assist you before the system marks the slot as a no-show.`],
@@ -622,11 +622,11 @@ ${reviewsSection()}
           <h2>Privacy Policy</h2>
           <p class="mute">Effective 2026 · Compliant with the Philippine Data Privacy Act of 2012 (Republic Act No. 10173)</p>
           <h3>1. Information We Collect</h3>
-          <p>When you create an account or book an appointment at Fairytale Nails Salon (${esc(addr)}), we collect only the information needed to schedule and deliver your salon visit: your full name, mobile number, email address, optional home address, booking notes, optional nail design reference photos, and GCash/Maya payment receipt screenshots with reference numbers.</p>
+          <p>When you create an account or book an appointment at Fairytale Nails Salon (${esc(addr)}), we collect only the information needed to schedule and deliver your salon visit: your full name, mobile number, email address, optional home address, booking notes, optional nail design reference photos, and GCash payment receipt screenshots with 13-digit reference numbers.</p>
           <h3>2. How We Use Your Data</h3>
           <ul>
             <li>To confirm, manage, reschedule, and remind you about your appointments.</li>
-            <li>To verify GCash/Maya down payments or full payments and issue official sales receipts.</li>
+            <li>To verify GCash down payments or full payments and issue official sales receipts.</li>
             <li>To track your Fairytale Loyalty Card visits (5th visit 5% off, 10th visit 10% off) and verified reviews.</li>
           </ul>
           <h3>3. Data Security &amp; Storage</h3>
@@ -640,7 +640,7 @@ ${reviewsSection()}
         <h2>Terms &amp; Booking Policy</h2>
         <p class="mute">Fairytale Nails — Nail Art Studio · Effective 2026</p>
         <h3>1. Booking Holds &amp; Down Payments</h3>
-        <p>When you reserve a time slot online, it is held for <b>${DB.hold} minutes</b> while you send payment and upload your GCash or Maya receipt. Bookings of <b>₱${DP_MIN} or more</b> require a <b>₱${DB.deposit} down payment</b> (or optional full payment); bookings under ₱${DP_MIN} are paid in full. All upfront payments are deducted from your final bill.</p>
+        <p>When you reserve a time slot online, it is held for <b>${DB.hold} minutes</b> while you send payment and upload your GCash receipt. Bookings of <b>₱${DP_MIN} or more</b> require a <b>₱${DB.deposit} down payment</b> (or optional full payment); bookings under ₱${DP_MIN} are paid in full. All upfront payments are deducted from your final bill.</p>
         <h3>2. Non-Refundable Deposit Policy</h3>
         <p>Fairytale Nails does not offer refunds on verified deposits or completed services. Down payments are forfeited if you cancel or miss your confirmed appointment.</p>
         <h3>3. Rescheduling &amp; Late Arrivals</h3>
@@ -873,8 +873,8 @@ ${reviewsSection()}
           const fullTxt = lo === hi ? "Pay the whole estimated amount now." : "Pay the starting price now. Any difference is settled at the salon.";
           // TC-04: when the total is at or below the down payment there is nothing to choose, so show a plain summary.
           h = (dn
-            ? `<h3>How much would you like to pay now?</h3><small>You pay by GCash or Maya on the next screen.</small><div class="sg" style="margin-top:.6rem">${payOpt("down", opt, "Down payment", "Reserve your slot now and pay the rest at the salon.", downFor(lo), "B.opt")}${payOpt("full", opt, "Full payment", fullTxt, fullFor(lo), "B.opt")}</div>`
-            : `<h3>Payment summary</h3><small>You pay by GCash or Maya on the next screen.</small><div class="card paysum" style="margin-top:.6rem"><div class="row"><span><b>Full payment</b><br><small>${lo === hi ? `Bookings under ₱${DP_MIN} don't need a down payment, so you pay the full amount now.` : `Bookings under ₱${DP_MIN} don't need a down payment. You pay the starting price now; any difference is settled at the salon.`}</small></span><b class="pr">${php(fullFor(lo))}</b></div></div>`)
+            ? `<h3>How much would you like to pay now?</h3><small>You pay by GCash on the next screen.</small><div class="sg" style="margin-top:.6rem">${payOpt("down", opt, "Down payment", "Reserve your slot now and pay the rest at the salon.", downFor(lo), "B.opt")}${payOpt("full", opt, "Full payment", fullTxt, fullFor(lo), "B.opt")}</div>`
+            : `<h3>Payment summary</h3><small>You pay by GCash on the next screen.</small><div class="card paysum" style="margin-top:.6rem"><div class="row"><span><b>Full payment</b><br><small>${lo === hi ? `Bookings under ₱${DP_MIN} don't need a down payment, so you pay the full amount now.` : `Bookings under ₱${DP_MIN} don't need a down payment. You pay the starting price now; any difference is settled at the salon.`}</small></span><b class="pr">${php(fullFor(lo))}</b></div></div>`)
             + `<div class="card" style="margin-top:.8rem"><p style="margin:0">After you confirm, we hold your slot for <b>${DB.hold} minutes</b> while you send the payment and upload your receipt. Your booking is confirmed once the salon has checked your payment.</p></div>${B.err ? `<div class="msg">${B.err}</div>` : ""}<p class="mute">${dn ? "The down payment is deducted from your final bill and may be forfeited if you cancel." : "Your payment is deducted from your final bill and may be forfeited if you cancel."}</p>`;
         }
         // Back / Continue sit under the floating "Your booking" card, so they stay in view while you scroll the list.
@@ -1227,7 +1227,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       }
       const clearSlots = () => Object.keys(SL).forEach((k) => delete SL[k]);
       const manila = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-      // The customer's latest GCash / Maya receipt payment with the given status.
+      // The customer's latest GCash receipt payment with the given status.
       function latestPay(r, status) {
         const p = (r.payments || []).filter((x) => x.provider === "manual" && x.status === status).sort((x, y) => String(y.created_at || "").localeCompare(String(x.created_at || "")))[0];
         return p ? { amount: +p.amount, method: p.method, opt: p.pay_option, path: p.receipt_path || "", reason: p.reject_reason || "" } : null;
@@ -1248,7 +1248,8 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           paid: (r.payments || []).filter((x) => x.status === "paid").reduce((t, x) => t + +x.amount, 0),
           req: reqOf(r),
           sent: (r.payments || []).filter((x) => x.provider === "manual" && x.status === "pending").reduce((t, x) => t + +x.amount, 0),
-          sentPay: latestPay(r, "pending"), paidPay: latestPay(r, "succeeded"), rej: (latestPay(r, "failed") || {}).reason || "",
+          sentPay: latestPay(r, "pending"), paidPay: latestPay(r, "paid"), rej: (latestPay(r, "failed") || {}).reason || "",
+          sale: sale || null, pays: r.payments || [], rawItems: it,
           status: r.status === "held" ? (receiptSent(r) ? "verifying" : "pending") : r.status, exp: r.status === "held" && !receiptSent(r) ? r.hold_expires_at : null, staff: r.technician_id || 0, hist: [],
         };
       }
@@ -1623,7 +1624,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         try { o = sessionStorage.getItem("ft_payopt_" + id) || "down"; } catch (e) { /* default */ }
         openPay(id, o);
       }
-      /* ---------- pay & upload receipt: GCash / Maya outside the site, staff verify the screenshot ---------- */
+      /* ---------- pay & upload receipt: GCash outside the site, staff verify the screenshot ---------- */
       let PAY = null; // { id, opt, exp, file, err, busy, sent, expired }
       const payOpt = (v, cur, t, d, amt, target) =>
         `<button class="opt ${cur === v ? "on" : ""}" onclick="${target}='${v}';render()"><span><b>${t}</b><br><small>${d}</small></span><b class="pr">${php(amt)}</b></button>`;
@@ -1702,7 +1703,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         if (b) b.disabled = !!PAY.busy || !sendReady();
         if (r) r.textContent = sendReady() ? "" : "Upload your receipt and enter the 13-digit reference number to turn on Send receipt.";
       }
-      // GCash / Maya numeric Ref No.: extract exact 13 digits (repairing common OCR digit look-alikes O/0, I/1, S/5, B/8, Z/2).
+      // GCash numeric Ref No.: extract exact 13 digits (repairing common OCR digit look-alikes O/0, I/1, S/5, B/8, Z/2).
       const MONTHS = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[.,]?$/i;
       function findRef(text) {
         const s = String(text || "").replace(/[|]/g, "1").replace(/[\u2014\u2013]/g, "-");
@@ -1778,7 +1779,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         const a = DB.appts.find((x) => x.id === PAY.id), done = () => "PAY=null;B={step:0};go('mine')";
         if (PAY.sent || (a && a.status === "verifying")) {
           const sp = (a && a.sentPay) || {}, help = contactHtml("stack");
-          return W(`<h2>Receipt sent</h2><div class="card"><p style="margin-top:0">Thank you! We received your payment receipt.</p><dl class="sumlist"><dt>Booking number</dt><dd><b>${esc(a ? a.code : "")}</b></dd>${a ? `<dt>Services</dt><dd>${esc(a.svc)}</dd><dt>Date &amp; time</dt><dd>${bfl(a.date)} at ${m2t(a.start)}</dd><dt>Nail technician</dt><dd>${a.staff ? esc(te(a.staff)) : "Any available technician (the salon assigns one)"}</dd>` : ""}<dt>Amount sent</dt><dd><b>${php(sp.amount || (a ? payAmt(a) : 0))}</b> · ${(sp.opt || PAY.opt) === "full" ? "full payment" : "down payment"} by ${(sp.method || PAY.method) === "maya" ? "Maya" : "GCash"}</dd><dt>Status</dt><dd>${pill("verifying")}</dd></dl>
+          return W(`<h2>Receipt sent</h2><div class="card"><p style="margin-top:0">Thank you! We received your payment receipt.</p><dl class="sumlist"><dt>Booking number</dt><dd><b>${esc(a ? a.code : "")}</b></dd>${a ? `<dt>Services</dt><dd>${esc(a.svc)}</dd><dt>Date &amp; time</dt><dd>${bfl(a.date)} at ${m2t(a.start)}</dd><dt>Nail technician</dt><dd>${a.staff ? esc(te(a.staff)) : "Any available technician (the salon assigns one)"}</dd>` : ""}<dt>Amount sent</dt><dd><b>${php(sp.amount || (a ? payAmt(a) : 0))}</b> · ${(sp.opt || PAY.opt) === "full" ? "full payment" : "down payment"} via GCash</dd><dt>Status</dt><dd>${pill("verifying")}</dd></dl>
 <h3 class="payh">Your receipt</h3>${rcptHtml(sp)}
 <h3 class="payh">When will it be confirmed?</h3><p style="margin:0">The salon checks receipts during opening hours: ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}. Receipts sent outside those hours are checked when the salon opens. You'll see the update in My Appointments.</p>${help ? `<h3 class="payh">Questions about your payment?</h3>${help}` : ""}</div><p><button class="btn" onclick="${done()}">View my appointments</button></p>`, 720);
         }
@@ -1789,23 +1790,18 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         if (!a || PAY.expired || a.status !== "pending")
           return W(`<h2>Your reserved time ran out</h2><div class="card"><p>We did not receive a receipt within ${DB.hold} minutes, so the time slot was released. Please book again. If you already sent money, contact the salon with your receipt.</p>${contactHtml("stack")}</div><p><button class="btn" onclick="PAY=null;B={step:0};go('book')">Book again</button> <button class="btn w" onclick="${done()}">My appointments</button></p>`);
         if (!needsDown(a.price)) PAY.opt = "full";
-        const pay = DB.pay || {}, amt = payAmt(a), hasPay = !!(pay.gcashNumber || pay.mayaNumber || pay.qrUrl || pay.mayaQrUrl),
-          methods = [["gcash", "GCash"], ["maya", "Maya"]].filter(([k]) => !(pay.gcashNumber || pay.mayaNumber) || pay[k + "Number"]);
-        if (!methods.some(([k]) => k === PAY.method)) PAY.method = methods[0][0];
-        const m = PAY.method, ml = m === "maya" ? "Maya" : "GCash",
-          num = m === "maya" ? pay.mayaNumber : pay.gcashNumber, nm = m === "maya" ? pay.mayaName : pay.gcashName,
-          qr = m === "maya" ? pay.mayaQrUrl || pay.qrUrl : pay.qrUrl, // without a Maya QR, the shared QR is shown
-          own = m === "maya" ? !!pay.mayaQrUrl : !!pay.qrUrl;
-        return W(`<h2>Pay &amp; upload your receipt</h2>
+        PAY.method = "gcash";
+        const pay = DB.pay || {}, amt = payAmt(a), hasPay = !!(pay.gcashNumber || pay.qrUrl),
+          num = pay.gcashNumber, nm = pay.gcashName, qr = pay.qrUrl;
+        return W(`<h2>Pay &amp; upload your GCash receipt</h2>
 <div class="card"><div class="row"><span>Booking <b>${esc(a.code)}</b><br><small>${esc(a.svc)} · ${bfl(a.date)} at ${m2t(a.start)}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small></span><span class="paytimer" aria-live="polite">Time left <b id="paycd">${cdText()}</b></span></div></div>
 ${a.rej ? `<div class="msg" style="margin:.7rem 0"><b>New receipt requested:</b> ${esc(a.rej)}. Your time slot is still held — please upload a clearer receipt before the timer runs out.</div>` : ""}
 <h3 class="payh">1. Amount to pay</h3>${!needsDown(a.price)
   ? `<div class="card paysum"><div class="row"><span><b>Full payment</b><br><small>Bookings under ₱${DP_MIN} don't need a down payment, so you pay the full amount now.</small></span><b class="pr">${php(fullFor(a.price))}</b></div></div>`
   : `<div class="sg">${payOpt("down", PAY.opt, "Down payment", "Pay the rest at the salon.", downFor(a.price), "PAY.opt")}${payOpt("full", PAY.opt, "Full payment", "Pay the estimated total now.", fullFor(a.price), "PAY.opt")}</div>`}
-${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k, l]) => `<button type="button" class="paymb ${m === k ? "on" : ""}" aria-pressed="${m === k}" onclick="PAY.method='${k}';render()"><span class="plogo ${k}">${k === "maya" ? "maya" : "GCash"}</span><small>Pay with ${l}</small></button>`).join("")}</div>
-<h3 class="payh">3. Send ${php(amt)} by ${ml}</h3><div class="card payto">${qr ? `<figure class="payqrw"><img class="payqr" src="${esc(qr)}" alt="${own ? ml : "Salon"} payment QR code"><figcaption><span class="plogo sm ${own ? m : ""}">${own ? (m === "maya" ? "maya" : "GCash") : "QR"}</span> ${own ? "Scan with " + ml : "Scan with your " + ml + " app"}</figcaption></figure>` : ""}<div>${num ? `<div class="payacct"><span class="plogo sm ${m}">${m === "maya" ? "maya" : "GCash"}</span>${nm ? `<br><small>Account name: ${esc(nm)}</small>` : ""}<br><span class="paynum">${esc(fmtPhone(num))}</span> <button class="btn sm w" type="button" onclick="copyNum('${esc(num)}',this)">Copy number</button></div>` : '<p class="mute" style="margin:0">Scan the QR code with your ' + ml + " app.</p>"}${pay.note ? `<p class="mute" style="margin:.6rem 0 0">${esc(pay.note)}</p>` : ""}<p class="mute" style="margin:.6rem 0 0">Please put your booking number <b>${esc(a.code)}</b> in the message, if your app allows it.</p></div></div>` : `<h3 class="payh">2. Send ${php(amt)}</h3><div class="msg">The salon hasn't added its GCash or Maya details yet, so please don't send money yet. Contact the salon to arrange your payment.${contactHtml("stack")}</div>`}
-<h3 class="payh">${hasPay ? 4 : 3}. Upload your receipt</h3><div class="card"><b style="font-size:.9rem">Screenshot, photo or PDF of your ${ml} receipt</b>${dropZone({ id: "pf", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf", onchange: "pickRcpt(this)", file: PAY.file, title: "Drop your receipt here or <u>browse</u>", hint: "Required. JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and reference number are clearly visible." })}${rcptPrev()}
-<label for="pref">Reference number (13 digits)</label><input id="pref" type="text" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autocomplete="off" spellcheck="false" placeholder="e.g. 9015123456789" value="${esc(refClean(PAY.ref || ""))}" oninput="const d=refClean(this.value);if(this.value!==d)this.value=d;PAY.ref=d;PAY.refTyped=true;refState()"><small class="fhint" id="prefst">${refHint()}</small>${PAY.err ? `<div class="msg">${esc(PAY.err)}</div>` : ""}<p style="margin-bottom:0"><button class="btn" id="psend" ${PAY.busy || !sendReady() ? "disabled" : ""} onclick="sendReceipt()">${PAY.busy ? "Sending..." : "Send receipt"}</button> <button class="btn w" onclick="${done()}">Pay later</button></p>${PAY.busy ? "" : `<small class="mute" id="pready">${sendReady() ? "" : "Upload your receipt and enter the 13-digit reference number to turn on Send receipt."}</small>`}</div>`, 720);
+${hasPay ? `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="card payto">${qr ? `<figure class="payqrw"><img class="payqr" src="${esc(qr)}" alt="GCash payment QR code"><figcaption><span class="plogo sm gcash">GCash</span> Scan with GCash</figcaption></figure>` : ""}<div>${num ? `<div class="payacct"><span class="plogo sm gcash">GCash</span>${nm ? `<br><small>Account name: ${esc(nm)}</small>` : ""}<br><span class="paynum">${esc(fmtPhone(num))}</span> <button class="btn sm w" type="button" onclick="copyNum('${esc(num)}',this)">Copy number</button></div>` : '<p class="mute" style="margin:0">Scan the QR code with your GCash app.</p>'}${pay.note ? `<p class="mute" style="margin:.6rem 0 0">${esc(pay.note)}</p>` : ""}<p class="mute" style="margin:.6rem 0 0">Please put your booking number <b>${esc(a.code)}</b> in the message, if your app allows it.</p></div></div>` : `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="msg">The salon hasn't added its GCash details yet, so please don't send money yet. Contact the salon to arrange your payment.${contactHtml("stack")}</div>`}
+<h3 class="payh">3. Upload your GCash receipt</h3><div class="card"><b style="font-size:.9rem">Screenshot, photo or PDF of your GCash receipt</b>${dropZone({ id: "pf", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf", onchange: "pickRcpt(this)", file: PAY.file, title: "Drop your receipt here or <u>browse</u>", hint: "Required. JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and 13-digit Ref No. are clearly visible." })}${rcptPrev()}
+<label for="pref">GCash reference number (13 digits)</label><input id="pref" type="text" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autocomplete="off" spellcheck="false" placeholder="e.g. 9015123456789" value="${esc(refClean(PAY.ref || ""))}" oninput="const d=refClean(this.value);if(this.value!==d)this.value=d;PAY.ref=d;PAY.refTyped=true;refState()"><small class="fhint" id="prefst">${refHint()}</small>${PAY.err ? `<div class="msg">${esc(PAY.err)}</div>` : ""}<p style="margin-bottom:0"><button class="btn" id="psend" ${PAY.busy || !sendReady() ? "disabled" : ""} onclick="sendReceipt()">${PAY.busy ? "Sending..." : "Send receipt"}</button> <button class="btn w" onclick="${done()}">Pay later</button></p>${PAY.busy ? "" : `<small class="mute" id="pready">${sendReady() ? "" : "Upload your GCash receipt and enter the 13-digit reference number to turn on Send receipt."}</small>`}</div>`, 720);
       }
       // "m:ss" until a server-set expiry time (the clock survives a refresh because it comes from the database).
       const timeLeft = (iso) => {
@@ -1839,7 +1835,7 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
         if (!PAY.file) { PAY.err = "Choose a screenshot or photo of your receipt first."; return render(); }
         const ref = refClean(PAY.ref);
         if (ref.length !== 13) { PAY.err = "Reference number must be exactly 13 digits (numbers only)."; return render(); }
-        const method = PAY.method || "gcash";
+        const method = "gcash";
         PAY.busy = true; PAY.err = ""; render();
         try {
           const ap = DB.appts.find((x) => x.id === PAY.id);
@@ -1903,6 +1899,7 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
         const b = [];
         if (a.status === "pending") b.push(`<button class="btn sm" onclick="payHold('${a.id}')">Pay &amp; upload receipt</button>`);
         b.push(`<button class="btn sm w" onclick="apptDetails('${a.id}')">View details</button>`);
+        if (a.sale && a.sale.status === "paid") b.push(`<button class="btn sm w" onclick="viewOfficialReceipt('${a.id}')">Official receipt</button>`);
         if (a.status === "completed") {
           const rv = MY_REV[a.id];
           b.push(`<button class="btn sm ${rv ? "w" : ""}" onclick="openRate('${a.id}')">${rv ? "Rated ★ " + rv.rating + "/5" : "Rate visit ★"}</button>`);
@@ -1931,7 +1928,44 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
         if (rpath && !RCPT[rpath]) { try { RCPT[rpath] = await (FN.raw || FN).receiptUrl(rpath); } catch (e) { RCPT[rpath] = null; } }
         const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
         const when = (iso) => new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-        modal(`<h3>Appointment details</h3><p style="margin-top:0">${pill(a.status)}</p><dl class="sumlist">${row("Booking number", "<b>" + esc(a.code) + "</b>")}${row("Services", esc(a.svc))}${row("Date & time", bfl(a.date) + " at " + m2t(a.start) + " to " + m2t(a.start + a.dur))}${row("Duration", a.estD)}${row("Technician", a.staff ? esc(te(a.staff)) : "Any available technician")}${row(a.status === "completed" ? "Total" : "Estimated price", a.estP || php(a.price))}${row("Paid", a.paid ? php(a.paid) : "")}${a.req && a.req.status === "pending" ? row("Requested new time", esc(reqWhen(a.req)) + " <small>(waiting for approval)</small>") : ""}${row("Waiting to be checked", a.sent ? php(a.sent) : "")}${row("Notes", esc(a.notes))}${a.status === "cancelled" && a.rej ? row("Payment not accepted", esc(a.rej)) : a.status === "pending" && a.rej ? row("New receipt requested", esc(a.rej)) : ""}</dl>${rpath ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">Your receipt</h3><p class="mute" style="margin:0 0 .4rem"><small>${php(rp.amount)} · ${rp.opt === "full" ? "full payment" : "down payment"} by ${rp.method === "maya" ? "Maya" : "GCash"}</small></p>${rcptHtml({ path: rpath })}` : ""}${["pending", "verifying", "confirmed"].includes(a.status) ? `<p class="mute policy"><small><b>Changes and cancellations:</b> ${POLICY}</small></p>` : ""}${H.length ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">History</h3>${H.map((h) => `<div style="border-top:1px solid var(--line);padding:.4rem 0"><small class="mute">${when(h.created_at)}</small><br>${esc(h.action)}</div>`).join("")}` : ""}${MF(`${canMove(a) ? `<button class="btn w" onclick="modal();openResched('${a.id}')">Reschedule</button>` : ""}<button class="btn" onclick="modal()">Close</button>`)}`);
+        modal(`<h3>Appointment details</h3><p style="margin-top:0">${pill(a.status)}</p><dl class="sumlist">${row("Booking number", "<b>" + esc(a.code) + "</b>")}${row("Services", esc(a.svc))}${row("Date & time", bfl(a.date) + " at " + m2t(a.start) + " to " + m2t(a.start + a.dur))}${row("Duration", a.estD)}${row("Technician", a.staff ? esc(te(a.staff)) : "Any available technician")}${row(a.status === "completed" ? "Total" : "Estimated price", a.estP || php(a.price))}${row("Paid", a.paid ? php(a.paid) : "")}${a.req && a.req.status === "pending" ? row("Requested new time", esc(reqWhen(a.req)) + " <small>(waiting for approval)</small>") : ""}${row("Waiting to be checked", a.sent ? php(a.sent) : "")}${row("Notes", esc(a.notes))}${a.status === "cancelled" && a.rej ? row("Payment not accepted", esc(a.rej)) : a.status === "pending" && a.rej ? row("New receipt requested", esc(a.rej)) : ""}</dl>${rpath ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">Your uploaded payment receipt</h3><p class="mute" style="margin:0 0 .4rem"><small>${php(rp.amount)} · ${rp.opt === "full" ? "full payment" : "down payment"} via GCash</small></p>${rcptHtml({ path: rpath })}` : ""}${["pending", "verifying", "confirmed"].includes(a.status) ? `<p class="mute policy"><small><b>Changes and cancellations:</b> ${POLICY}</small></p>` : ""}${H.length ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">History</h3>${H.map((h) => `<div style="border-top:1px solid var(--line);padding:.4rem 0"><small class="mute">${when(h.created_at)}</small><br>${esc(h.action)}</div>`).join("")}` : ""}${MF(`${a.sale && a.sale.status === "paid" ? `<button class="btn w" onclick="viewOfficialReceipt('${a.id}')">Official receipt</button>` : ""}${canMove(a) ? `<button class="btn w" onclick="modal();openResched('${a.id}')">Reschedule</button>` : ""}<button class="btn" onclick="modal()">Close</button>`)}`);
+      }
+      function viewOfficialReceipt(id) {
+        const a = DB.appts.find((x) => x.id === id);
+        if (!a || !a.sale) return;
+        const s = a.sale, cPhp = (n) => "₱" + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+        const cPayLbl = (m) => ({ cash: "Cash", gcash: "GCash", gcash_counter: "GCash" })[String(m || "").toLowerCase()] || String(m || "Paid");
+        const items = (s.sale_items && s.sale_items.length) ? s.sale_items : (a.rawItems || []).map((i) => ({ name: i.name, quantity: 1, unit_price: i.unit_price }));
+        const blankCount = Math.max(0, 5 - items.length), disc = +s.discount_amount > 0;
+        const paidRows = (a.pays || []).filter((p) => p.status === "paid");
+        const paidTot = paidRows.reduce((t, p) => t + +p.amount, 0) || Math.max(0, (+s.total || 0) - (+s.balance_due || 0));
+        const methods = [...new Set(paidRows.map((p) => cPayLbl(p.method)))].join(", ") || "Paid";
+        const whenTxt = new Date(s.paid_at || s.created_at || a.startISO).toLocaleString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+        const tulips = '<svg class="rcp-tulips" width="46" height="44" viewBox="0 0 48 46" fill="none" aria-hidden="true"><path d="M14 42V22" stroke="#85a170" stroke-width="2" stroke-linecap="round"/><path d="M14 35C9 33 7 29 7 26C10 27 13 30 14 35Z" fill="#99b484"/><path d="M14 37C19 35 21 31 21 28C18 29 15 32 14 37Z" fill="#85a170"/><path d="M9 13C9 20 11 23 14 23C17 23 19 20 19 13L16.5 16.5L14 11L11.5 16.5L9 13Z" fill="#ead089"/><path d="M33 42V25" stroke="#85a170" stroke-width="2" stroke-linecap="round"/><path d="M33 36C29 34 27 31 27 28C30 29 32 32 33 36Z" fill="#99b484"/><path d="M33 38C37 36 39 33 39 30C36 31 34 34 33 38Z" fill="#85a170"/><path d="M28.5 17C28.5 23 30.5 26 33 26C35.5 26 37.5 23 37.5 17L35.2 20L33 15L30.8 20L28.5 17Z" fill="#e9b9b9"/></svg>';
+        const rowsHtml = items.map((l) => `<tr><td>${esc(l.name)}</td><td>${l.quantity || 1}</td><td>${cPhp(l.unit_price)}</td><td>${cPhp((+l.unit_price || 0) * (l.quantity || 1))}</td></tr>`).join("")
+          + Array.from({ length: blankCount }).map(() => "<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>").join("");
+        const cashTend = +s.cash_tendered || 0, cashChg = +s.change_given || 0, counterPaid = Math.max(0, paidTot - (+s.deposit_applied || 0));
+        modal(`<div class="rcp-sheet">
+          <div class="rcp-top">
+            <div class="rcp-meta"><div><b>Date:</b> ${esc(whenTxt)}</div><div><b>Receipt No.:</b> ${esc(s.receipt_no || a.code)}</div><div><b>Customer:</b> ${esc(s.customer_name || a.name)}</div></div>
+            <div class="rcp-brand"><h3>fairytale nails</h3><small>NAIL ART STUDIO</small></div>
+          </div>
+          <table class="rcp-tbl"><tr><th>Description</th><th>Qty</th><th>Price</th><th>Total</th></tr>${rowsHtml}</table>
+          <div class="rcp-foot">
+            ${tulips}
+            <div class="rcp-totals">
+              <div class="rcp-trow"><span>Sub Total</span><span>${cPhp(s.subtotal ?? s.total)}</span></div>
+              ${disc ? `<div class="rcp-trow"><span>Discount (${esc(s.discount_reason || s.discount_type)})</span><span style="color:var(--red)">−${cPhp(s.discount_amount)}</span></div>` : ""}
+              ${+s.tax_amount > 0 ? `<div class="rcp-trow"><small>VAT included (${Math.round(+s.tax_rate * 100)}%)</small><span>${cPhp(s.tax_amount)}</span></div>` : ""}
+              <div class="rcp-trow sub"><span>Total</span><span>${cPhp(s.total)}</span></div>
+              ${+s.deposit_applied > 0 ? `<div class="rcp-trow" style="color:var(--deep)"><span>Less: Down payment paid</span><b>−${cPhp(s.deposit_applied)}</b></div>` : ""}
+              <div class="rcp-trow pay"><span>Total Paid (${esc(methods)})</span><b>${cPhp(paidTot)}</b></div>
+              ${cashTend > 0 ? `<div class="rcp-trow"><span>Cash Given</span><span>${cPhp(cashTend)}</span></div><div class="rcp-trow" style="color:var(--deep);font-weight:600"><span>Change (${cPhp(cashTend)} − ${cPhp(counterPaid)})</span><b>${cPhp(cashChg)}</b></div>` : ""}
+            </div>
+          </div>
+          <p class="rcp-note">16 Holy Spirit Drive, Don Antonio, Quezon City · Thank you for visiting Fairytale Nails!</p>
+        </div>
+        ${MF('<button class="btn w noprint" onclick="modal()">Done</button><button class="btn noprint" onclick="document.body.classList.add(\'rcp\');print()">Print Receipt</button>')}`);
       }
       let RSC = null; // reschedule in progress: { id, tech, date, slot, ds, warn }
       function openResched(id) {

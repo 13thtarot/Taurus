@@ -39,9 +39,18 @@ export const addWalkin = (name, serviceId) => sb.rpc("walkin_add", { p_name: nam
 export const checkinWalkin = (queueId) => sb.rpc("walkin_checkin", { p_queue: queueId }).then(must);
 export const removeWalkin = (queueId) => sb.rpc("walkin_remove", { p_queue: queueId }).then(must);
 
-/** lines: [{ service_id, unit_price?, technician_id }]; appointmentId null => manual walk-in sale. */
-export const createInvoice = (appointmentId, walkinName, lines, discount = null) =>
-  sb.rpc("create_invoice", { p_appt: appointmentId || null, p_walkin_name: walkinName || null, p_lines: lines, p_discount: discount || null }).then(must);
+/** lines: [{ service_id, unit_price?, technician_id }]; appointmentId null => manual walk-in sale (optional customerId for Loyalty). */
+export async function createInvoice(appointmentId, walkinName, lines, discount = null, customerId = null) {
+  const args = { p_appt: appointmentId || null, p_walkin_name: walkinName || null, p_lines: lines, p_discount: discount || null };
+  if (customerId) {
+    const res = await sb.rpc("create_invoice", { ...args, p_customer: customerId });
+    if (res.error && /Could not find the function|function public\.create_invoice/i.test(res.error.message || "")) {
+      return sb.rpc("create_invoice", args).then(must);
+    }
+    return must(res);
+  }
+  return sb.rpc("create_invoice", args).then(must);
+}
 
 let payKey = null;                                     // reuse the same key across retries of one click-flow
 export const newPaymentAttempt = () => (payKey = newKey());

@@ -66,7 +66,7 @@ begin
     if found and a.status = 'service' and a.is_walkin and a.book_method = 'pos_walkin' then
       update appointments
          set status = 'completed',
-             end_at = case when now() > start_at and now() < end_at then date_trunc('minute', now()) else end_at end
+             end_at = case when date_trunc('minute', now()) > start_at and date_trunc('minute', now()) < end_at then date_trunc('minute', now()) else end_at end
        where id = a.id;
       perform log_appt(a.id, 'Direct Counter Sale paid and completed', 'System');
     end if;
@@ -93,7 +93,7 @@ begin
 
   update appointments
      set status = 'completed',
-         end_at = case when now() > start_at and now() < end_at then date_trunc('minute', now()) else end_at end
+         end_at = case when date_trunc('minute', now()) > start_at and date_trunc('minute', now()) < end_at then date_trunc('minute', now()) else end_at end
    where id = a.id;
   perform log_appt(a.id, 'Marked as completed');
   perform _notify(a.customer_id, a.id, 'completed',

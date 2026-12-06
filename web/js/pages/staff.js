@@ -8,7 +8,7 @@ hm=iso=>{const p=parts(iso),h=+p.hour;return `${(h%12)||12}:${p.minute} ${h>=12?
 dtCell=iso=>{const p=parts(iso);return `<b>${p.year}-${p.month}-${p.day}</b><br><small class="mute">${hm(iso)}</small>`},
 dtInline=iso=>{const p=parts(iso);return `${p.year}-${p.month}-${p.day} ${hm(iso)}`};
 const LB={confirmed:"Confirmed",waiting:"Waiting",service:"In service",completed:"Completed",cancelled:"Cancelled",noshow:"No-show",held:"Held",voided:"Voided",expired:"Expired"},
-LB_TIP={confirmed:"Confirmed booking — waiting for customer to arrive.",waiting:"Customer checked in and waiting for a chair.",service:"Service is currently in progress.",completed:"Service finished and bill fully paid.",cancelled:"Booking cancelled and slot released.",noshow:"Customer did not arrive for their slot.",held:"Slot temporarily held while waiting for GCash/Maya receipt.",voided:"Unpaid invoice was voided.",expired:"Hold expired before payment receipt arrived."},
+LB_TIP={confirmed:"Confirmed booking — waiting for customer to arrive.",waiting:"Customer checked in and waiting for a chair.",service:"Service is currently in progress.",completed:"Service finished and bill fully paid.",cancelled:"Booking cancelled and slot released.",noshow:"Customer did not arrive for their slot.",held:"Slot temporarily held while waiting for GCash receipt.",voided:"Unpaid invoice was voided.",expired:"Hold expired before payment receipt arrived."},
 pill=s=>`<span class="pill ${s==="held"?"waiting":s}" data-tip="${esc(LB_TIP[s]||LB[s]||s)}">${LB[s]||esc(s)}</span>`,
 stHint=a=>{
   const s=a.status,sl=sale(a);
@@ -213,7 +213,7 @@ function dash(){
   techState=t=>techOv[String(t.id)]||(t.off===dow?"off":"on"),
   working=DB.TE.filter(t=>techState(t)!=="off").length;
   const flowSteps=[
-    ["1","Approvals",pendingAppr?pendingAppr+" waiting":"All clear","go('appr')",pendingAppr>0,"Review pending GCash/Maya receipts and reschedule requests."],
+    ["1","Approvals",pendingAppr?pendingAppr+" waiting":"All clear","go('appr')",pendingAppr>0,"Review pending GCash receipts and reschedule requests."],
     ["2","Confirmed",n("confirmed")+" arriving","goStage('appts','confirmed')",false,"Confirmed bookings waiting to check in."],
     ["3","Waiting",n("waiting")+" in lobby","goStage('appts','waiting')",false,"Checked-in clients waiting for a chair."],
     ["4","In Chair",(n("service")+otherOpen.length)+" in service",otherOpen.length&&!n("service")?"goStage('bill','open')":"goStage('appts','service')",otherOpen.length>0,"Clients currently being served by a nail technician (including unfinished chairs from other dates)."],
@@ -251,7 +251,7 @@ function acts(a){
   if(a.status==="confirmed")return b("Check in","waiting","Mark customer as arrived and waiting at the salon")+det;
   if(a.status==="waiting")return b("Start","service","Move customer into the chair (In service)")+det;
   if(a.status==="noshow"&&dOf(a.start_at)===today())return `<button class="btn w sm" data-tip="Customer arrived? Reopen from No-show and check them in (keeps paid deposit)" onclick="reopenNs('${a.id}')">Reopen</button>`+det;
-  if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed" data-tip="Bill is fully paid — ready to mark completed.">Paid</span><button class="btn sm" data-tip="Finish and close this appointment" onclick="askDone('${a.id}')">Complete</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w sm" data-tip="Edit services or discounts on this open invoice" onclick="invoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Record remaining counter payment (${php(s.balance_due)})" onclick="payM('${s.id}',${+s.balance_due})">Pay ${php(s.balance_due)}</button>`:`<button class="btn sm" data-tip="Generate invoice and take payment" onclick="invoice('${a.id}')">Bill</button>`)+det}
+  if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed" data-tip="Bill is fully paid — ready to mark completed.">Paid</span><button class="btn sm" data-tip="Finish and close this appointment" onclick="askDone('${a.id}')">Complete</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w sm" data-tip="Edit services or discounts on this open invoice" onclick="invoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Record remaining counter payment (${php(s.balance_due)})" onclick="payM('${s.id}',${+s.balance_due},'${a.id}')">Pay ${php(s.balance_due)}</button>`:`<button class="btn sm" data-tip="Generate invoice and take payment" onclick="invoice('${a.id}')">Bill</button>`)+det}
   return det;
 }
 function scheduleGrid(){
@@ -314,7 +314,7 @@ function bill(){
   const pg=paginate(combined,"bill",10),
   row=x=>{const s=x.sale,a=x.appt,dep=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0),pastNf=a&&attn(a);
     return `<tr><td class="nowrap">${dtCell(x.start_at)}</td><td class="nowrap"><b>${esc(x.customer_name)}</b>${srcTag(x._walk?{_walk:true}:a)}<br><small class="mute">Ref: ${esc(x.code)}</small></td><td class="svc-col">${esc(x.svcs)}</td><td class="nowrap">${s?php(s.total):"—"}${dep>0?`<br><small style="color:var(--deep)">−${php(dep)} down payment</small>`:""}</td><td class="nowrap"><b>${s?php(s.balance_due):"—"}</b></td><td class="nowrap">${s?pill(s.status==="paid"?"completed":s.status==="open"?"waiting":s.status):pill(a.status)}${pastNf?' <span class="pill noshow" data-tip="Scheduled date passed without being completed.">Not finished</span>':""}</td>
-    <td><div class="row" style="justify-content:flex-end;gap:.35rem">${!x._walk&&live(a)&&(!s||s.status==="open")?`<button class="btn w sm" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn sm" onclick="payM('${s.id}',${+s.balance_due})">Take payment</button><button class="btn w sm" onclick="voidM('${s.id}')">Void</button>`:""}${!x._walk&&a&&a.status==="service"&&s&&s.status==="paid"?`<button class="btn sm" onclick="askDone('${a.id}')">Complete</button>`:""}${s&&s.status==="paid"?`<button class="btn w sm" onclick="rcpt('${s.id}')">Receipt</button>`:""}</div></td></tr>`};
+    <td><div class="row" style="justify-content:flex-end;gap:.35rem">${!x._walk&&live(a)&&(!s||s.status==="open")?`<button class="btn w sm" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn sm" onclick="payM('${s.id}',${+s.balance_due},'${a?a.id:""}')">Take payment</button><button class="btn w sm" onclick="voidM('${s.id}')">Void</button>`:""}${!x._walk&&a&&a.status==="service"&&s&&s.status==="paid"?`<button class="btn sm" onclick="askDone('${a.id}')">Complete</button>`:""}${s&&s.status==="paid"?`<button class="btn w sm" onclick="rcpt('${s.id}')">Receipt</button>`:""}</div></td></tr>`};
   const bBar=BILL_FILT?`<div class="filter-banner"><span>Showing: <b>${BILL_FILT==="open"?"Open Bills":"Completed / Paid"}</b> (${combined.length})</span><button type="button" class="btn w sm" onclick="BILL_FILT='';PG_NO.bill=1;render()">Show all</button></div>`:"";
   const otherCard=otherOpen.length&&BILL_FILT!=="paid"?`<div class="card" style="margin-bottom:1rem;border-color:#e6c78c;background:#fffdf7"><div class="row" style="justify-content:space-between;margin-bottom:.65rem"><div><b>Active in-chair bills from other dates (${otherOpen.length})</b><br><small class="mute">In-service appointments from past or upcoming days — bill and close them directly here.</small></div></div>
   <div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${otherOpen.map(a=>row({_walk:false,id:a.id,start_at:a.start_at,customer_name:a.customer_name,code:a.code,svcs:svcs(a),appt:a,sale:sale(a)})).join("")}</table></div></div>`:"";
@@ -523,17 +523,75 @@ function applyLoyalty(pct){
   const el=$("#d_tp");if(el)el.value=DISC.type;
   discDraw();
 }
+let INV_QT=null;
+function invLoadLoy(custId){
+  const box=$("#invloy"),o5=$("#d_opt5"),o10=$("#d_opt10");
+  if(!INV)return;
+  INV.loyReward=0;
+  if(o5)o5.disabled=true;
+  if(o10)o10.disabled=true;
+  if(!custId||!FN.customerLoyaltyStatus){if(box)box.innerHTML="";return}
+  if(box)box.innerHTML='<small class="mute" style="display:block;margin-bottom:.4rem">Checking Loyalty Card eligibility…</small>';
+  (FN.raw||FN).customerLoyaltyStatus(custId).then(loy=>{
+    if(!INV||INV.custId!==custId)return;
+    const b=$("#invloy");if(!b||!loy)return;
+    INV.loyReward=loy.reward_percent||0;
+    const x5=$("#d_opt5"),x10=$("#d_opt10");
+    if(x5)x5.disabled=INV.loyReward!==5;
+    if(x10)x10.disabled=INV.loyReward!==10;
+    if(loy.reward_percent){
+      b.innerHTML=`<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Unlocked!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="applyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+    }else{
+      b.innerHTML=`<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits===1?"":"s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
+    }
+  }).catch(()=>{});
+}
+function invFindCust(q){
+  clearTimeout(INV_QT);
+  const res=$("#iw_res");if(!res)return;
+  const s=(q||"").trim();
+  if(s.length<2){res.innerHTML="";return}
+  INV_QT=setTimeout(async()=>{
+    try{
+      const L=await (FN.raw||FN).customers(s);
+      const box=$("#iw_res");if(!box||!INV)return;
+      if(!L||!L.length){box.innerHTML='<small class="mute">No matching customer account found — type a guest name below.</small>';return}
+      box.innerHTML=`<div class="pb-found">${L.slice(0,5).map(c=>{
+        const nm=c.full_name||c.username||c.email||"Customer";
+        return `<button type="button" class="pb-cust" onclick="invPickCust('${c.id}','${esc(nm).replace(/'/g,"&#39;")}')"><b>${esc(nm)}</b> <small class="mute">${esc(c.phone||c.email||"")}</small></button>`;
+      }).join("")}</div>`;
+    }catch(e){}
+  },220);
+}
+function invPickCust(id,name){
+  if(!INV)return;
+  INV.custId=id;
+  const iw=$("#iw"),iq=$("#iw_q"),res=$("#iw_res"),pillBox=$("#iw_link");
+  if(iw)iw.value=name;
+  if(iq)iq.value="";
+  if(res)res.innerHTML="";
+  if(pillBox)pillBox.innerHTML=`<div class="msg ok" style="margin:.35rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>Linked account: <b>${esc(name)}</b> (earns Loyalty stamp)</span><button type="button" class="btn w sm" onclick="invClearCust()">Unlink</button></div>`;
+  invLoadLoy(id);
+}
+function invClearCust(){
+  if(!INV)return;
+  INV.custId=null;DISC.type="none";
+  const sel=$("#d_tp"),pillBox=$("#iw_link");
+  if(sel)sel.value="none";
+  if(pillBox)pillBox.innerHTML="";
+  invLoadLoy(null);discDraw();
+}
 function invoice(id){
   const a=id&&findAppt(id),s=a&&sale(a);
   const depPaid=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0);
-  INV={id:id||null,dep:depPaid,method:"cash",given:"",loyReward:0};
+  INV={id:id||null,dep:depPaid,method:"cash",given:"",loyReward:0,autoDone:true,custId:a?(a.customer_id||null):null};
   LN=a?(a.appointment_items||[]).map(i=>({service_id:i.service_id,name:i.name,technician_id:a.technician_id||"",unit_price:"",locked:true})):[{service_id:"",technician_id:"",unit_price:"",locked:false}];
   const initType=s&&s.discount_type==="loyalty"?(/10%/.test(s.discount_reason||"")?"loyalty10":"loyalty5"):"none";
   DISC={type:initType};
   modal(`<div class="inv-pos">
-    <div class="inv-head"><h3>${a?"Invoice · "+esc(a.customer_name):"Direct Counter Sale (POS)"}</h3><small class="mute">${a?"Review services, enter the customer's payment, and generate the receipt.":"Skip the schedule — record services, enter money given, and print a Fairytale Nails receipt right away."}</small></div>
+    <div class="inv-head"><h3>${a?"Invoice · "+esc(a.customer_name):"Direct Counter Sale (POS)"}</h3><small class="mute">${a?"Review services, enter the customer's payment, and generate the receipt.":"Skip the schedule — record services, optionally link a Loyalty member, enter money given, and print a Fairytale Nails receipt right away."}</small></div>
     <div id="invloy"></div>
-    ${a?"":'<label for="iw">Customer name</label><input id="iw" placeholder="e.g. Maria Santos">'}
+    ${a?"":'<label for="iw_q">Link registered customer <small class="mute">(optional — for Loyalty Card stamps &amp; 5%/10% discount)</small></label><input id="iw_q" type="search" placeholder="Search name, phone or email…" oninput="invFindCust(this.value)"><div id="iw_res"></div><div id="iw_link"></div><label for="iw">Customer name</label><input id="iw" placeholder="e.g. Maria Santos">'}
     <div class="inv-sec">
       <div class="inv-sec-h"><b>Services &amp; Technicians</b><button type="button" class="btn w sm" onclick="LN.push({service_id:\'\',technician_id:\'\',unit_price:\'\',locked:false});invDraw()">${a?"+ Add extra / add-on":"+ Add service"}</button></div>
       <div id="invl"></div>
@@ -546,64 +604,52 @@ function invoice(id){
     </select>
     <div id="invd">${a&&a.customer_id?'<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>':'<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) apply to registered customer accounts.</small>'}</div>
     <div class="pb-two" style="margin-top:.4rem">
-      <div><label for="inv_pm">Payment method</label><select id="inv_pm" onchange="INV.method=this.value;invSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option><option value="maya_counter">Maya (at counter)</option></select></div>
+      <div><label for="inv_pm">Payment method</label><select id="inv_pm" onchange="INV.method=this.value;invSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
       <div id="inv_gwrap"><label for="inv_given">Customer money given (₱)</label><input id="inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(INV.given)}" oninput="INV.given=this.value;invSumDraw()"></div>
     </div>
+    ${a?'<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(INV)INV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>':""}
     <div id="invs"></div>
     ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a?'<button class="btn w" onclick="saveInv(false)">Save bill only</button>':""}<button class="btn" onclick="saveInv(true)">Pay &amp; Show Receipt</button>`)}
   </div>`);
   invDraw();discDraw();
-  if(a&&a.customer_id&&FN.customerLoyaltyStatus){
-    (FN.raw||FN).customerLoyaltyStatus(a.customer_id).then(loy=>{
-      const box=$("#invloy");if(!box||!loy||!INV)return;
-      INV.loyReward=loy.reward_percent||0;
-      const o5=$("#d_opt5"),o10=$("#d_opt10");
-      if(o5)o5.disabled=INV.loyReward!==5;
-      if(o10)o10.disabled=INV.loyReward!==10;
-      if(loy.reward_percent){
-        box.innerHTML=`<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Unlocked!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="applyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
-      }else{
-        box.innerHTML=`<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits===1?"":"s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
-      }
-    }).catch(()=>{});
-  }
+  if(a&&a.customer_id)invLoadLoy(a.customer_id);
 }
 async function saveInv(payNow=true){
   const lines=LN.filter(l=>l.service_id).map(l=>({service_id:+l.service_id,technician_id:l.technician_id?+l.technician_id:null,...(l.unit_price?{unit_price:+l.unit_price}:{})}));
   if(!lines.length)return toast(ERR.NO_LINES);
   if(lines.some(l=>!l.technician_id))return toast(ERR.TECHNICIAN_REQUIRED);
-  const isDirectPos=!INV.id;
+  const isDirectPos=!INV.id,shouldAutoDone=isDirectPos||!!INV.autoDone;
   const m=INV.method||"cash",hasGiven=m==="cash"&&INV.given!=="",givenVal=hasGiven?+INV.given:0;
   const disc=DISC.type==="none"?null
     :DISC.type==="loyalty5"?{type:"loyalty",value:5,reason:"Loyalty Card (5th visit - 5%)"}
     :DISC.type==="loyalty10"?{type:"loyalty",value:10,reason:"Loyalty Card (10th visit - 10%)"}:null;
   try{
-    const r=await FN.createInvoice(INV.id,INV.id?null:($("#iw")||{}).value,lines,disc);
+    const r=await FN.createInvoice(INV.id,INV.id?null:($("#iw")||{}).value,lines,disc,isDirectPos?INV.custId:null);
     if(payNow&&r&&r.status==="open"&&+r.balance_due>0){
       const due=+r.balance_due;
       if(hasGiven&&givenVal<due){
         await refresh();
         toast("Bill saved, but cash given is less than "+php(due)+". Enter full payment below.");
-        return payM(r.id,due);
+        return payM(r.id,due,r.appointment_id||INV.id);
       }
       FN.newPaymentAttempt();
       await FN.recordCounterPayment(r.id,due,m);
       FN.newPaymentAttempt();
       const tend=m==="cash"?(hasGiven?givenVal:due):0,chg=m==="cash"?Math.max(0,tend-due):0;
       if(m==="cash"&&FN.recordSaleCashTender)await (FN.raw||FN).recordSaleCashTender(r.id,tend,chg);
-      if(isDirectPos&&r.appointment_id)await (FN.raw||FN).completeAppointment(r.appointment_id).catch(()=>{});
+      if(shouldAutoDone&&r.appointment_id)await (FN.raw||FN).completeAppointment(r.appointment_id).catch(()=>{});
       if(window.FN_SYNC)FN_SYNC.emit("sales",{day:DAY,sid:r.id});
       await refresh();
-      toast(chg>0?`Paid · Change: ${php(chg)}`:"Payment recorded");
+      toast(chg>0?`Paid${shouldAutoDone?" & completed":""} · Change: ${php(chg)}`:shouldAutoDone?"Paid & appointment completed":"Payment recorded");
       return await rcpt(r.id,{method:m,paid:due,tendered:tend,change:chg});
     }
-    if(isDirectPos&&r&&r.status==="paid"&&r.appointment_id){
+    if(payNow&&shouldAutoDone&&r&&r.status==="paid"&&r.appointment_id){
       await (FN.raw||FN).completeAppointment(r.appointment_id).catch(()=>{});
     }
     if(window.FN_SYNC)FN_SYNC.emit("sales",{day:DAY,sid:r&&r.id});
     await refresh();
     if(r&&r.status==="paid"){
-      toast("Bill fully paid.");
+      toast(payNow&&shouldAutoDone?"Bill settled & appointment completed":"Bill fully paid.");
       return await rcpt(r.id);
     }
     modal();
@@ -622,27 +668,30 @@ function payCalc(){
     ?`<div class="inv-sum" style="margin:.6rem 0 0;padding:.6rem .85rem"><div class="inv-sum-row tot" style="margin:0;padding:0;border:0"><span>Change due</span><b>${php(diff)}</b></div></div>`
     :`<div class="msg" style="margin:.6rem 0 0">Cash tendered is short by <b>${php(Math.abs(diff))}</b>.</div>`;
 }
-function payM(sid,bal){
+function payM(sid,bal,apptId){
   FN.newPaymentAttempt();
   modal(`<h3>Take payment</h3>
   <label for="pm">Payment method</label>
-  <select id="pm" onchange="payCalc()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option><option value="maya_counter">Maya (at counter)</option></select>
+  <select id="pm" onchange="payCalc()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select>
   <label for="pa">Amount to apply (balance ${php(bal)})</label>
   <input id="pa" type="number" min="1" step="0.01" value="${bal}" oninput="payCalc()">
   <div id="pt_wrap"><label for="pt">Cash tendered (₱)</label><input id="pt" type="number" min="0" step="0.01" value="${bal}" placeholder="e.g. 1000" oninput="payCalc()"><div id="p_chg"></div></div>
-  ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="savePay('${sid}')">Record payment</button>`)}`);
+  ${apptId?'<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input id="p_done" type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)"><span>Mark appointment as <b>Completed</b> once balance is settled</span></label>':""}
+  ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="savePay('${sid}',${bal},'${apptId||""}')">Record payment</button>`)}`);
   payCalc();
 }
-async function savePay(sid){
+async function savePay(sid,bal,apptId){
   const amt=+$("#pa").value,m=$("#pm").value,tend=$("#pt")&&$("#pt").value!==""?+$("#pt").value:0;
+  const doDone=!!(apptId&&$("#p_done")&&$("#p_done").checked&&amt>=+bal);
   if(!(amt>0))return toast("Enter an amount.");
   if(m==="cash"&&$("#pt")&&$("#pt").value!==""&&tend<amt)return toast("Cash tendered is less than the amount to apply.");
   try{
     const cashIn=m==="cash"?(tend||amt):0,chg=m==="cash"&&cashIn>amt?cashIn-amt:0;
     await FN.recordCounterPayment(sid,amt,m);FN.newPaymentAttempt();
     if(m==="cash"&&FN.recordSaleCashTender)await (FN.raw||FN).recordSaleCashTender(sid,cashIn,chg);
+    if(doDone)await (FN.raw||FN).completeAppointment(apptId).catch(()=>{});
     if(window.FN_SYNC)FN_SYNC.emit("sales",{day:DAY,sid});
-    toast(chg>0?`Payment recorded · Change: ${php(chg)}`:"Payment recorded");
+    toast(chg>0?`Payment recorded${doDone?" & completed":""} · Change: ${php(chg)}`:doDone?"Payment recorded & completed":"Payment recorded");
     await refresh();
     await rcpt(sid,{method:m,paid:amt,tendered:cashIn,change:chg});
   }catch(e){fail(e)}
@@ -764,11 +813,12 @@ let EOD=null;
 async function openEod(){
   try{
     const d=await FN.eodExpected(DAY);
-    const e=d.expected||{cash:0,gcash:0,maya:0,total:0,count:0},c=d.closing;
-    EOD={day:DAY,exp:e};
-    const row=(k,lbl)=>`<tr><td>${lbl}</td><td style="text-align:right">${php(e[k])}</td><td><input id="eod_${k}" type="number" min="0" step="0.01" value="${c?c["actual_"+k]:e[k]}" oninput="eodCalc()" style="width:110px"></td></tr>`;
-    modal(`<h3>End-of-Day Closing · ${esc(DAY)}</h3><p class="mute" style="margin-top:0">${e.count} paid payment${e.count===1?"":"s"} recorded.${c?" Previously closed on "+new Date(c.closed_at).toLocaleTimeString("en-PH",{timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit"})+" (you can update it below).":""}</p>
-    <div class="tbl"><table><tr><th>Method</th><th style="text-align:right">Expected</th><th>Counted / Actual</th></tr>${row("cash","Cash")}${row("gcash","GCash")}${row("maya","Maya")}<tr><td><b>Total</b></td><td style="text-align:right"><b>${php(e.total)}</b></td><td><b id="eod_at">${php(c?c.actual_total:e.total)}</b></td></tr></table></div>
+    const e=d.expected||{cash:0,gcash:0,total:0,count:0},c=d.closing;
+    const expTot=(+e.cash||0)+(+e.gcash||0);
+    EOD={day:DAY,exp:{cash:+e.cash||0,gcash:+e.gcash||0,total:expTot,count:e.count||0}};
+    const row=(k,lbl)=>`<tr><td>${lbl}</td><td style="text-align:right">${php(EOD.exp[k])}</td><td><input id="eod_${k}" type="number" min="0" step="0.01" value="${c?c["actual_"+k]:EOD.exp[k]}" oninput="eodCalc()" style="width:110px"></td></tr>`;
+    modal(`<h3>End-of-Day Closing · ${esc(DAY)}</h3><p class="mute" style="margin-top:0">${EOD.exp.count} paid payment${EOD.exp.count===1?"":"s"} recorded.${c?" Previously closed on "+new Date(c.closed_at).toLocaleTimeString("en-PH",{timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit"})+" (you can update it below).":""}</p>
+    <div class="tbl"><table><tr><th>Method</th><th style="text-align:right">Expected</th><th>Counted / Actual</th></tr>${row("cash","Cash")}${row("gcash","GCash")}<tr><td><b>Total</b></td><td style="text-align:right"><b>${php(EOD.exp.total)}</b></td><td><b id="eod_at">${php(c?(+c.actual_cash||0)+(+c.actual_gcash||0):EOD.exp.total)}</b></td></tr></table></div>
     <p id="eod_var" style="margin:.6rem 0;font-weight:600"></p>
     <label for="eod_n">Closing notes (optional)</label><input id="eod_n" maxlength="500" placeholder="e.g. Petty cash, drawer notes, or variance explanation" value="${esc(c?c.notes:"")}">
     ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveEod()">Save EOD closing</button>')}`);
@@ -778,7 +828,7 @@ async function openEod(){
 function eodCalc(){
   if(!EOD)return;
   const g=k=>Math.max(0,+($("#eod_"+k)&&$("#eod_"+k).value)||0);
-  const at=g("cash")+g("gcash")+g("maya"),v=at-EOD.exp.total;
+  const at=g("cash")+g("gcash"),v=at-EOD.exp.total;
   if($("#eod_at"))$("#eod_at").textContent=php(at);
   if($("#eod_var"))$("#eod_var").innerHTML=Math.abs(v)<0.01?'<span style="color:var(--deep)">Balanced (₱0 variance)</span>':`<span style="color:var(--red)">Variance: ${v>0?"+":""}${php(v)} (${v>0?"over":"short"})</span>`;
 }
@@ -786,7 +836,7 @@ async function saveEod(){
   if(!EOD)return;
   const g=k=>Math.max(0,+($("#eod_"+k)&&$("#eod_"+k).value)||0);
   try{
-    await FN.closeShift({day:EOD.day,cash:g("cash"),gcash:g("gcash"),maya:g("maya"),card:0,bank:0,notes:($("#eod_n")&&$("#eod_n").value||"").trim()});
+    await FN.closeShift({day:EOD.day,cash:g("cash"),gcash:g("gcash"),maya:0,card:0,bank:0,notes:($("#eod_n")&&$("#eod_n").value||"").trim()});
     if(window.FN_SYNC)FN_SYNC.emit("sales",{day:EOD.day,eod:true});
     modal();toast("End-of-Day closing saved");
   }catch(e){fail(e)}

@@ -1,6 +1,6 @@
 /*
  * "Payment checks" screen, shared by the staff and owner portals (classic script, load BEFORE the page script).
- * Customers pay by GCash / Maya and upload a receipt; staff open it, check the money arrived, then approve or reject.
+ * Customers pay by GCash and upload a receipt; staff open it, check the money arrived, then approve or reject.
  * Uses the page's own globals: FN, modal, MF, toast, esc, render.
  */
 var PCK = { list: [], loaded: false, loading: false, err: "" };
@@ -29,9 +29,17 @@ async function pckLoad(quiet) {
   PCK.loaded = true; PCK.loading = false;
 }
 
+async function pckSyncHost() {
+  var jobs = [pckLoad(true), rsqLoad(true)];
+  if (typeof loadAppts === "function") jobs.push(loadAppts(true).catch(function () {}));
+  else if (typeof loadDay === "function") jobs.push(loadDay(true).catch(function () {}));
+  await Promise.all(jobs);
+  render();
+}
+
 function pckHTML() {
   if (!PCK.loaded) { pckLoad().then(render); return '<p class="mute">Loading payments…</p>'; }
-  var head = '<div class="row" style="justify-content:space-between;margin-bottom:.8rem"><p class="mute" style="margin:0">Open each receipt and check that the money arrived in the salon\'s GCash or Maya account before approving.</p><button class="btn w" onclick="pckLoad().then(render)">Refresh</button></div>';
+  var head = '<div class="row" style="justify-content:space-between;margin-bottom:.8rem"><p class="mute" style="margin:0">Open each receipt and check that the money arrived in the salon\'s GCash account before approving.</p><button class="btn w" onclick="pckLoad().then(render)">Refresh</button></div>';
   if (PCK.err) return head + '<div class="msg">' + esc(PCK.err) + '</div>';
   if (!PCK.list.length) return head + '<div class="card"><p class="mute" style="margin:0">No payments waiting to be checked.</p></div>';
   var rows = PCK.list.map(function (p) {
@@ -39,7 +47,7 @@ function pckHTML() {
     var pastDue = a.start_at && new Date(a.start_at) < new Date();
     return '<tr><td class="nowrap"><b>' + esc(a.customer_name) + '</b><br><small class="mute">Ref: ' + esc(a.code) + (a.customer_phone ? ' · Tel: ' + esc(a.customer_phone) : "") + '</small></td>' +
       '<td class="svc-col">' + esc(svc) + '<br><small class="mute">' + pckWhen(a.start_at) + (pastDue ? ' · <span style="color:var(--red);font-weight:600">Past scheduled time</span>' : "") + '</small></td>' +
-      '<td class="nowrap"><b>' + pckMoney(p.amount) + '</b><br><small class="mute">' + (p.pay_option === "full" ? "Full payment" : "Down payment") + ' · ' + (p.method === "maya" ? "Maya" : "GCash") + (p.reference_no ? '<br>Ref ' + esc(p.reference_no) : "") + '</small></td>' +
+      '<td class="nowrap"><b>' + pckMoney(p.amount) + '</b><br><small class="mute">' + (p.pay_option === "full" ? "Full payment" : "Down payment") + ' · ' + (p.method === "maya" ? "Maya (legacy)" : "GCash") + (p.reference_no ? '<br>Ref ' + esc(p.reference_no) : "") + '</small></td>' +
       '<td class="nowrap">' + pckSent(p.created_at) + '</td>' +
       '<td style="text-align:right"><button class="btn sm" onclick="pckView(\'' + p.id + '\')">Check receipt</button></td></tr>';
   }).join("");
@@ -56,20 +64,23 @@ async function pckView(id) {
   var refLine = p.reference_no
     ? '<p style="margin:.4rem 0">Reference number: <b>' + esc(p.reference_no) + '</b></p>' + (dup.length ? '<div class="msg">This reference number was already used on ' + dup.map(function (d) { return esc((d.appointments || {}).code || "another payment") + " (" + esc((d.appointments || {}).customer_name || "") + ")"; }).join(", ") + '. Check carefully before approving.</div>' : "")
     : '<p class="mute" style="margin:.4rem 0">No reference number was given.</p>';
-  var methodLbl = p.method === "maya" ? "Maya" : "GCash";
+  var methodLbl = p.method === "maya" ? "Maya (legacy)" : "GCash";
+  var pastWarn = a.start_at && new Date(a.start_at) < new Date()
+    ? '<div class="msg" style="margin:.45rem 0"><b>Past scheduled time:</b> This booking\'s scheduled time (' + pckWhen(a.start_at) + ') has already passed. Confirm with the customer or reschedule before approving.</div>'
+    : "";
   var verifyBox = '<div style="margin:.85rem 0 .2rem;padding:.75rem .9rem;border:1px solid var(--line);border-radius:12px;background:var(--bg)">' +
     '<small class="mute" style="display:block;margin-bottom:.4rem"><b>Before approving:</b> Match expected <b>' + pckMoney(p.amount) + '</b> via <b>' + methodLbl + '</b>' + (p.reference_no ? ' · Ref <b>' + esc(p.reference_no) + '</b>' : '') + ' against your ' + methodLbl + ' account history.</small>' +
     '<label style="display:flex;align-items:flex-start;gap:.55rem;cursor:pointer;margin:0;font-weight:400;font-size:.86rem;line-height:1.4">' +
       '<input id="pck_vfy" type="checkbox" style="width:auto;margin:.2rem 0 0;flex:0 0 auto;accent-color:var(--deep)" onchange="pckToggleVerify(this)">' +
-      '<span><b>I verify</b> that I carefully checked this receipt, confirmed the amount (<b>' + pckMoney(p.amount) + '</b>), date, and reference number match our ' + methodLbl + ' history with no discrepancies' + (dup.length ? ' <b style="color:var(--red)">(including checking the duplicate reference warning above)</b>' : '') + '.</span>' +
+      '<span><b>I verify</b> that I carefully checked this receipt, confirmed the amount (<b>' + pckMoney(p.amount) + '</b>), date, and 13-digit reference number match our ' + methodLbl + ' history with no discrepancies' + (dup.length ? ' <b style="color:var(--red)">(including checking the duplicate reference warning above)</b>' : '') + '.</span>' +
     '</label></div>';
   modal('<h3>Check payment · ' + esc(a.code) + '</h3>' +
-    '<p class="mute" style="margin-top:0">' + esc(a.customer_name) + ' · ' + pckWhen(a.start_at) + '<br>Expected <b>' + pckMoney(p.amount) + '</b> by ' + methodLbl + ' (' + (p.pay_option === "full" ? "full payment" : "down payment") + ')</p>' + refLine +
+    '<p class="mute" style="margin-top:0">' + esc(a.customer_name) + ' · ' + pckWhen(a.start_at) + '<br>Expected <b>' + pckMoney(p.amount) + '</b> via ' + methodLbl + ' (' + (p.pay_option === "full" ? "full payment" : "down payment") + ')</p>' + pastWarn + refLine +
     (pdf
       ? '<iframe src="' + esc(url) + '" title="Payment receipt (PDF)" style="display:block;width:100%;height:60vh;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>' +
         '<p style="margin:.4rem 0"><a class="btn w sm" href="' + esc(url) + '" target="_blank" rel="noopener">Open the PDF in a new tab</a></p>'
       : '<a href="' + esc(url) + '" target="_blank" rel="noopener"><img src="' + esc(url) + '" alt="Payment receipt" style="display:block;width:100%;max-height:60vh;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff"></a>') +
-    '<small class="mute">' + (pdf ? "This receipt is a PDF." : "Tap the image to open it full size.") + ' Compare the amount and reference number with your GCash / Maya history.</small>' +
+    '<small class="mute">' + (pdf ? "This receipt is a PDF." : "Tap the image to open it full size.") + ' Compare the amount and 13-digit reference number with your GCash history.</small>' +
     verifyBox +
     MF('<button class="btn w" onclick="modal()">Close</button><button class="btn w" onclick="pckReupload(\'' + id + '\')">Ask to re-upload</button><button class="btn w" onclick="pckReject(\'' + id + '\')">Reject &amp; cancel</button><button class="btn" id="pck_ok" disabled onclick="pckApprove(\'' + id + '\')">Approve</button>'));
 }
@@ -87,7 +98,7 @@ async function pckApprove(id) {
     if (window.FN_SYNC) FN_SYNC.emit("appts", { payment: id });
     modal(); toast("Payment approved. The booking is confirmed.");
   } catch (e) { toast(pckErr(e)); }
-  await pckLoad(true); render();
+  await pckSyncHost();
 }
 
 function pckReupload(id) {
@@ -105,7 +116,7 @@ async function pckReuploadGo(id) {
     if (window.FN_SYNC) FN_SYNC.emit("appts", { payment: id });
     modal(); toast("Re-upload requested. The customer has 15 minutes to send a new receipt.");
   } catch (e) { toast(pckErr(e)); }
-  await pckLoad(true); render();
+  await pckSyncHost();
 }
 
 function pckReject(id) {
@@ -123,7 +134,7 @@ async function pckRejectGo(id) {
     if (window.FN_SYNC) FN_SYNC.emit("appts", { payment: id });
     modal(); toast("Payment rejected. The customer has been told.");
   } catch (e) { toast(pckErr(e)); }
-  await pckLoad(true); render();
+  await pckSyncHost();
 }
 
 function pckErr(e) {
@@ -208,7 +219,7 @@ function rsqApprove(id) {
 async function rsqApproveGo(id) {
   try { await FN.reviewReschedule(id, true); if (window.FN_SYNC) FN_SYNC.emit("appts", { reschedule: id }); modal(); toast("Reschedule approved. The booking has been moved."); }
   catch (e) { modal(); toast(rsqErr(e)); }
-  await rsqLoad(true); render();
+  await pckSyncHost();
 }
 
 function rsqDecline(id) {
@@ -222,7 +233,7 @@ async function rsqDeclineGo(id) {
   if (reason.length < 3) return toast("Enter a reason for the customer.");
   try { await FN.reviewReschedule(id, false, reason); if (window.FN_SYNC) FN_SYNC.emit("appts", { reschedule: id }); modal(); toast("Request declined. The customer has been told."); }
   catch (e) { modal(); toast(rsqErr(e)); }
-  await rsqLoad(true); render();
+  await pckSyncHost();
 }
 function rsqErr(e) {
   var m = String((e && e.message) || "");

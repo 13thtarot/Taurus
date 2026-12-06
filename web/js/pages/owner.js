@@ -209,6 +209,15 @@
         catch (e) { fail(e); }
         render();
       }
+      async function oAssign(id, techId, stationId) {
+        try {
+          await FN.assign(id, techId ? +techId : null, stationId ? +stationId : null);
+          if (window.FN_SYNC) FN_SYNC.emit("appts", { id });
+          toast("Assignment updated");
+          await loadAppts();
+        } catch (e) { fail(e); }
+        render();
+      }
       let OSR = null;
       function ownerReschedM(id) {
         const a = DB.appts.find((x) => x.id === id);
@@ -333,7 +342,7 @@
           voided: "Voided",
         };
         const LB_TIP = {
-          pending: "Slot is temporarily held while waiting for the customer's GCash/Maya receipt.",
+          pending: "Slot is temporarily held while waiting for the customer's GCash receipt.",
           expired: "Hold timer ran out before a receipt was uploaded. Slot was released.",
           confirmed: "Booking is confirmed (deposit verified or phone-booked). Waiting for customer to arrive.",
           waiting: "Customer has checked in at the salon and is waiting for their technician.",
@@ -553,7 +562,7 @@
         const todayClosing = (DB.closings || []).find((c) => c.business_day === t0);
         const activeSvcCount = DB.SV.filter((s) => s.on !== false).length;
         const flowSteps = [
-          ["1", "Approvals", pendingAppr ? pendingAppr + " pending" : "All clear", "go('appr')", pendingAppr > 0, "Verify GCash/Maya receipts and reschedule requests."],
+          ["1", "Approvals", pendingAppr ? pendingAppr + " pending" : "All clear", "go('appr')", pendingAppr > 0, "Verify GCash receipts and reschedule requests."],
           ["2", "Today's Floor", todays.length + " active · " + now + " now", "go('appts')", false, "Monitor live bookings, check-ins, and services in progress."],
           ["3", "Daily History", todaysAll.length + " on today's log", `HIST_DAY='${t0}';go('daily')`, false, "Inspect transactions, visits, and EOD closing for any date."],
           ["4", "Reports & EOD", todayClosing ? "EOD closed" : "EOD open", "go('rep')", false, "Audit revenue breakdown, no-show rates, and cash reconciliation."],
@@ -570,7 +579,7 @@
 </div></section>
 <section class="dsec"><div class="card"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">Working technicians today</h3><small class="mute">${workingCount} of ${techs.length} on duty · ${now} client${now === 1 ? "" : "s"} waiting or in service right now</small></div><button class="btn w sm" onclick="go('team')">Manage team →</button></div><div class="tech-grid">${techCards || '<p class="mute">No active technicians configured.</p>'}</div></div></section>
 <section class="dsec"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.6rem"><div><h3 style="margin:0">Appointed today (${todaysAll.length})</h3><small class="mute">${t0} · ${todays.length} active, ${todaysAll.filter((a) => a.status === "completed").length} completed</small></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="HIST_DAY='${t0}';go('daily')">View day's full log</button><button class="btn sm" onclick="pbOpen()">+ New booking</button></div></div>
-${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${tpg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Complete</button>` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm" onclick="oPayM('${a.saleId}',${a.saleBalance})">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`).join("")}</table></div>${tpg.html}` : '<p class="mute" style="margin:0">No appointments scheduled for today yet.</p>'}</div></section>`;
+${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${tpg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Complete</button>` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm" onclick="oPayM('${a.saleId}',${a.saleBalance},'${a.id}')">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`).join("")}</table></div>${tpg.html}` : '<p class="mute" style="margin:0">No appointments scheduled for today yet.</p>'}</div></section>`;
       }
       function shiftHistDay(delta) {
         const d = new Date(HIST_DAY + "T00:00");
@@ -604,10 +613,10 @@ ${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Custom
           ${custPg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th>Total</th><th style="text-align:right">Actions</th></tr>${custPg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${a.standalone ? ' <small class="mute">(walk-in)</small>' : ""}${a.phone ? '<br><small class="mute">' + esc(a.phone) + "</small>" : ""}</td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${pill(a.status)}</td><td class="nowrap">${a.total != null ? php(a.total) : a.price ? '<span class="mute">est. ' + php(a.price) + "</span>" : "-"}</td><td style="text-align:right">${a.standalone ? "" : `<button class="btn sm w" onclick="showH('${a.id}')">Details</button>`}</td></tr>`).join("")}</table></div>${custPg.html}` : '<p class="mute" style="margin:0">No customers or appointments on this day.</p>'}</div>`;
 
         const eodSection = closing
-          ? `<div class="card"><h3 style="margin:0 0 .4rem">End-of-Day Shift Closing Record</h3><div class="rpt-grid"><div class="rpt-box"><small>Cash Counted</small><b>${php(closing.actual_cash)}</b><small>Expected ${php(closing.expected_cash)}</small></div><div class="rpt-box"><small>GCash</small><b>${php(closing.actual_gcash)}</b><small>Expected ${php(closing.expected_gcash)}</small></div><div class="rpt-box"><small>Maya</small><b>${php(closing.actual_maya)}</b><small>Expected ${php(closing.expected_maya)}</small></div><div class="rpt-box"><small>Variance</small><b style="color:${Math.abs(+closing.variance) < 0.01 ? "var(--deep)" : "var(--red)"}">${Math.abs(+closing.variance) < 0.01 ? "₱0 (Balanced)" : (+closing.variance > 0 ? "+" : "") + php(closing.variance)}</b><small>Closed by ${esc(closing.by || "Staff")}</small></div></div>${closing.notes ? `<p class="mute" style="margin:.4rem 0 0"><b>Notes:</b> ${esc(closing.notes)}</p>` : ""}</div>`
-          : "";
+          ? `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.4rem"><h3 style="margin:0">End-of-Day Shift Closing Record</h3><button class="btn w sm noprint" onclick="oOpenEod('${esc(day)}')">Update EOD closing</button></div><div class="rpt-grid"><div class="rpt-box"><small>Cash Counted</small><b>${php(closing.actual_cash)}</b><small>Expected ${php(closing.expected_cash)}</small></div><div class="rpt-box"><small>GCash</small><b>${php(closing.actual_gcash)}</b><small>Expected ${php(closing.expected_gcash)}</small></div><div class="rpt-box"><small>Variance</small><b style="color:${Math.abs(+closing.variance) < 0.01 ? "var(--deep)" : "var(--red)"}">${Math.abs(+closing.variance) < 0.01 ? "₱0 (Balanced)" : (+closing.variance > 0 ? "+" : "") + php(closing.variance)}</b><small>Closed by ${esc(closing.by || "Staff")}</small></div></div>${closing.notes ? `<p class="mute" style="margin:.4rem 0 0"><b>Notes:</b> ${esc(closing.notes)}</p>` : ""}</div>`
+          : `<div class="card noprint"><div class="row" style="justify-content:space-between;align-items:center"><div><b>End-of-Day Closing (${esc(day)})</b><br><small class="mute">No shift closing recorded for this day yet.</small></div><button class="btn sm" onclick="oOpenEod('${esc(day)}')">Close shift now</button></div></div>`;
 
-        return `<div class="card noprint" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem"><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="shiftHistDay(-1)">← Prev day</button><input type="date" style="width:auto" value="${day}" onchange="HIST_DAY=this.value||today();OPAG.hist_tx=1;OPAG.hist_cust=1;render()"><button class="btn w sm" onclick="shiftHistDay(1)">Next day →</button><button class="btn w sm" onclick="HIST_DAY=today();OPAG.hist_tx=1;OPAG.hist_cust=1;render()">Today</button></div><button class="btn sm" onclick="print()">Print Day Record</button></div><p class="mute" style="margin:.5rem 0 0">Showing complete daily history for <b>${esc(dayLabel)}</b>.</p></div>
+        return `<div class="card noprint" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem"><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="shiftHistDay(-1)">← Prev day</button><input type="date" style="width:auto" value="${day}" onchange="HIST_DAY=this.value||today();OPAG.hist_tx=1;OPAG.hist_cust=1;render()"><button class="btn w sm" onclick="shiftHistDay(1)">Next day →</button><button class="btn w sm" onclick="HIST_DAY=today();OPAG.hist_tx=1;OPAG.hist_cust=1;render()">Today</button></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="oOpenEod('${esc(day)}')">End-of-Day Closing</button><button class="btn sm" onclick="print()">Print Day Record</button></div></div><p class="mute" style="margin:.5rem 0 0">Showing complete daily history for <b>${esc(dayLabel)}</b>.</p></div>
         <div class="stats" style="margin-bottom:1rem"><div class="card stat dk"><small>Collected on day</small><b>${php(collected)}</b><small>${paidTx.length} paid receipt${paidTx.length === 1 ? "" : "s"}</small></div><div class="card stat"><small>Customers</small><b>${uniqCust}</b><small>${dayAppts.length} booked · ${dayWalks.length} walk-in</small></div><div class="card stat"><small>Completed</small><b>${dayAll.filter((a) => a.status === "completed").length}</b><small>${dayAppts.filter((a) => a.status === "noshow").length} no-show · ${dayAppts.filter((a) => a.status === "cancelled").length} cancelled</small></div><div class="card stat"><small>Shift closing</small><b style="font-size:1.1rem">${eodBadge}</b><small>${closing ? "Closed by " + esc(closing.by || "Staff") : "Open"}</small></div></div>
         <div class="subtabs noprint">${[["all", "All Day Activity"], ["tx", "Transactions (" + dayTx.length + ")"], ["cust", "Customers (" + dayAll.length + ")"]].map(([k, l]) => `<button type="button" class="subtab ${HIST_TAB === k ? "on" : ""}" onclick="HIST_TAB='${k}';render()">${l}</button>`).join("")}</div>
         ${HIST_TAB === "tx" ? txSection : HIST_TAB === "cust" ? custSection : txSection + custSection + eodSection}`;
@@ -660,7 +669,7 @@ ${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Custom
         const pBtn = (d, lbl) => `<button type="button" class="btn sm ${RG.t === today() && spanDays === d ? "" : "w"}" onclick="setRepPreset(${d})">${lbl}</button>`;
         return `<div class="row noprint" style="justify-content:space-between;margin-bottom:1rem;gap:.6rem;flex-wrap:wrap">
           <div class="row" style="gap:.4rem;flex-wrap:wrap">${pBtn(1, "Today")}${pBtn(7, "Weekly (7d)")}${pBtn(30, "Monthly (30d)")}${pBtn(365, "Yearly (365d)")}<label style="margin:0 0 0 .35rem">From</label><input type="date" style="width:auto" value="${RG.f}" onchange="RG.f=this.value;finReload()"><label style="margin:0">To</label><input type="date" style="width:auto" value="${RG.t}" onchange="RG.t=this.value;finReload()"></div>
-          <div class="row" style="gap:.4rem"><button type="button" class="btn w sm" onclick="salesCsv()">Export CSV</button><button type="button" class="btn w sm" onclick="print()">Print Report</button></div>
+          <div class="row" style="gap:.4rem"><button type="button" class="btn sm" onclick="oOpenEod(RG.t||today())">End-of-Day Closing</button><button type="button" class="btn w sm" onclick="salesCsv()">Export CSV</button><button type="button" class="btn w sm" onclick="print()">Print Report</button></div>
         </div>
 ${finCard()}<div class="g2"><div class="card"><div class="row" style="margin-bottom:.35rem"><b>Gross sales over time</b><b style="color:var(--deep)">${php(totSales)}</b></div>${dashRevChart(D, RG.f, RG.t)}</div><div class="card stat"><small>No-show rate</small><b>${((ns / (L.length || 1)) * 100).toFixed(1)}%</b><small>${ns} of ${L.length} appointments</small></div></div>
 <div class="g2" style="grid-template-columns:1fr 1fr"><div class="card"><div class="row"><b>Busiest hours</b><small class="mute">${D.length} completed visit${D.length === 1 ? "" : "s"}</small></div>${repBusiestSvg(D)}</div><div class="card"><b>Most popular services</b>${top.map((t, i) => `<div class="row" style="border-top:1px solid var(--line);padding:.45rem 0"><span><span class="mute">0${i + 1}</span> ${(DB.SV.find((s) => s.id == t[0]) || { n: "(removed)" }).n}</span><b>${t[1]}</b></div>`).join("") || '<p class="mute">No data in this range.</p>'}</div></div>
@@ -682,15 +691,48 @@ ${eodCard()}`;
         catch (e) { fail(e); }
         render();
       }
+      let OEOD = null;
+      async function oOpenEod(day) {
+        const dStr = day || today();
+        try {
+          const d = await FN.eodExpected(dStr);
+          const e = d.expected || { cash: 0, gcash: 0, total: 0, count: 0 }, c = d.closing;
+          const expTot = (+e.cash || 0) + (+e.gcash || 0);
+          OEOD = { day: dStr, exp: { cash: +e.cash || 0, gcash: +e.gcash || 0, total: expTot, count: e.count || 0 } };
+          const row = (k, lbl) => `<tr><td>${lbl}</td><td style="text-align:right">${oPhp(OEOD.exp[k])}</td><td><input id="oeod_${k}" type="number" min="0" step="0.01" value="${c ? c["actual_" + k] : OEOD.exp[k]}" oninput="oEodCalc()" style="width:120px"></td></tr>`;
+          modal(`<h3>End-of-Day Closing · ${esc(dStr)}</h3><p class="mute" style="margin-top:0">${OEOD.exp.count} paid payment${OEOD.exp.count === 1 ? "" : "s"} recorded.${c ? " Previously closed on " + new Date(c.closed_at).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" }) + " (you can update it below)." : ""}</p>
+          <div class="tbl"><table><tr><th>Method</th><th style="text-align:right">Expected</th><th>Counted / Actual</th></tr>${row("cash", "Cash")}${row("gcash", "GCash")}<tr><td><b>Total</b></td><td style="text-align:right"><b>${oPhp(OEOD.exp.total)}</b></td><td><b id="oeod_at">${oPhp(c ? (+c.actual_cash || 0) + (+c.actual_gcash || 0) : OEOD.exp.total)}</b></td></tr></table></div>
+          <p id="oeod_var" style="margin:.6rem 0;font-weight:600"></p>
+          <label for="oeod_n">Closing notes (optional)</label><input id="oeod_n" maxlength="500" placeholder="e.g. Petty cash, drawer notes, or variance explanation" value="${esc(c ? c.notes : "")}">
+          ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="oSaveEod()">Save EOD closing</button>')}`);
+          oEodCalc();
+        } catch (e) { fail(e); }
+      }
+      function oEodCalc() {
+        if (!OEOD) return;
+        const g = (k) => Math.max(0, +($("#oeod_" + k) && $("#oeod_" + k).value) || 0);
+        const at = g("cash") + g("gcash"), v = at - OEOD.exp.total;
+        if ($("#oeod_at")) $("#oeod_at").textContent = oPhp(at);
+        if ($("#oeod_var")) $("#oeod_var").innerHTML = Math.abs(v) < 0.01 ? '<span style="color:var(--deep)">Balanced (₱0 variance)</span>' : `<span style="color:var(--red)">Variance: ${v > 0 ? "+" : ""}${oPhp(v)} (${v > 0 ? "over" : "short"})</span>`;
+      }
+      async function oSaveEod() {
+        if (!OEOD) return;
+        const g = (k) => Math.max(0, +($("#oeod_" + k) && $("#oeod_" + k).value) || 0);
+        try {
+          await FN.closeShift({ day: OEOD.day, cash: g("cash"), gcash: g("gcash"), maya: 0, card: 0, bank: 0, notes: ($("#oeod_n") && $("#oeod_n").value || "").trim() });
+          if (window.FN_SYNC) FN_SYNC.emit("sales", { day: OEOD.day, eod: true });
+          modal(); toast("End-of-Day closing saved");
+          await loadAppts(true); render();
+        } catch (e) { fail(e); }
+      }
       function eodCard() {
         const list = (DB.closings || []).filter((c) => c.business_day >= RG.f && c.business_day <= RG.t);
         const pg = opage(list, "eod", 10);
         const rows = pg.items.map((c) => {
           const v = +c.variance, vTxt = Math.abs(v) < 0.01 ? '<span style="color:var(--deep)">Balanced</span>' : `<span style="color:var(--red)">${v > 0 ? "+" : ""}${php(v)}</span>`;
-          const dig = +c.actual_gcash + +c.actual_maya;
-          return `<tr><td><b>${esc(c.business_day)}</b></td><td>${php(c.actual_cash)}<br><small class="mute">exp ${php(c.expected_cash)}</small></td><td>${php(dig)}</td><td>${php(c.expected_total)}</td><td><b>${php(c.actual_total)}</b></td><td>${vTxt}</td><td>${esc(c.by || "-")}${c.notes ? '<br><small class="mute">' + esc(c.notes) + "</small>" : ""}</td></tr>`;
+          return `<tr><td><b>${esc(c.business_day)}</b></td><td>${php(c.actual_cash)}<br><small class="mute">exp ${php(c.expected_cash)}</small></td><td>${php(c.actual_gcash)}<br><small class="mute">exp ${php(c.expected_gcash)}</small></td><td>${php(c.expected_total)}</td><td><b>${php(c.actual_total)}</b></td><td>${vTxt}</td><td>${esc(c.by || "-")}${c.notes ? '<br><small class="mute">' + esc(c.notes) + "</small>" : ""}</td></tr>`;
         }).join("");
-        return `<div class="card" style="margin-top:1rem"><b>End-of-Day shift closings</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Cash counted</th><th>GCash / Maya</th><th>Expected</th><th>Counted</th><th>Variance</th><th>Closed by</th></tr>${rows || '<tr><td colspan="7" class="mute">No end-of-day closings recorded in this date range yet.</td></tr>'}</table></div>${pg.html}</div>` + revCard();
+        return `<div class="card" style="margin-top:1rem"><div class="row" style="justify-content:space-between;margin-bottom:.4rem"><b>End-of-Day shift closings</b><button class="btn w sm noprint" onclick="oOpenEod(today())">Close today's shift</button></div><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Cash counted</th><th>GCash</th><th>Expected</th><th>Counted</th><th>Variance</th><th>Closed by</th></tr>${rows || '<tr><td colspan="7" class="mute">No end-of-day closings recorded in this date range yet.</td></tr>'}</table></div>${pg.html}</div>` + revCard();
       }
       const X = (id) => DB.SV.find((s) => s.id === id),
         pm = (v) => {
@@ -831,11 +873,11 @@ ${fld("sv_n", "Service name", "text", v.n)}<label>Group</label><select id="sv_g"
       }
       const payCard = () => {
         const p = DB.pay || {}, inp = (id, l, v, ph, extra = "") => `<div><label for="${id}">${l}</label><input id="${id}" value="${esc(v || "")}" placeholder="${ph}" ${extra}></div>`;
-        return `<div class="card" style="margin-bottom:1rem"><b>Payment details</b><br><small>Customers see these when they pay for a booking, then upload a screenshot of their receipt for your team to check under Payment checks.</small>${p.gcashNumber || p.mayaNumber || p.qrUrl ? "" : '<div class="msg" style="margin:.6rem 0 0">Customers can\'t pay for bookings yet. Add your GCash or Maya number (or a QR code) below.</div>'}
-<div class="pay-grid">${inp("py_gn", "GCash account name", p.gcashName, "e.g. Fairytale Nails Salon", 'maxlength="60"')}${inp("py_gu", "GCash number", p.gcashNumber, "09XXXXXXXXX", 'maxlength="13" inputmode="numeric"')}${inp("py_mn", "Maya account name", p.mayaName, "Leave blank if you don't use Maya", 'maxlength="60"')}${inp("py_mu", "Maya number", p.mayaNumber, "09XXXXXXXXX", 'maxlength="13" inputmode="numeric"')}</div>
+        return `<div class="card" style="margin-bottom:1rem"><b>GCash payment details</b><br><small>Customers see these when they pay for an online booking, then upload a screenshot of their GCash receipt with its 13-digit reference number for your team to verify.</small>${p.gcashNumber || p.qrUrl ? "" : '<div class="msg" style="margin:.6rem 0 0">Customers can\'t pay for bookings yet. Add your GCash number (or QR code) below.</div>'}
+<div class="pay-grid">${inp("py_gn", "GCash account name", p.gcashName, "e.g. Fairytale Nails Salon", 'maxlength="60"')}${inp("py_gu", "GCash number", p.gcashNumber, "09XXXXXXXXX", 'maxlength="13" inputmode="numeric"')}</div>
 ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are checked within 30 minutes during opening hours.", 'maxlength="200"')}
 <p><button class="btn sm" onclick="savePay()">Save payment details</button></p>
-<label>Payment QR codes (optional)</label><small class="mute">Customers pick GCash or Maya first, then see that QR. If you only add one, it is shown for both.</small><div class="pay-grid">${[["gcash", "GCash QR", p.qrUrl], ["maya", "Maya QR", p.mayaQrUrl]].map(([k, l, u]) => `<div><b style="font-size:.9rem">${l}</b><div class="row" style="justify-content:flex-start;align-items:center;gap:1rem;margin-top:.3rem">${u ? `<img src="${esc(u)}" alt="${l}" style="width:110px;height:110px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">` : '<small class="mute">Not uploaded yet.</small>'}<input type="file" accept="image/*" style="width:auto" onchange="qrUp(this,'${k}')"></div></div>`).join("")}</div></div>`;
+<label>GCash QR code (optional)</label><small class="mute">Displayed on the customer payment screen so guests can scan directly with GCash.</small><div class="row" style="justify-content:flex-start;align-items:center;gap:1rem;margin-top:.4rem">${p.qrUrl ? `<img src="${esc(p.qrUrl)}" alt="GCash QR" style="width:110px;height:110px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">` : '<small class="mute">Not uploaded yet.</small>'}<input type="file" accept="image/*" style="width:auto" onchange="qrUp(this,'gcash')"></div></div>`;
       };
       // Salon contact & location (TC-15, TC-21): shown in the customer site's footer, About page and after a receipt is sent.
       const contactCard = () => {
@@ -860,22 +902,21 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         render();
       }
       async function savePay() {
-        const v = (id) => (document.getElementById(id).value || "").trim(), num = (id) => v(id).replace(/\D/g, "");
-        const g = num("py_gu"), m = num("py_mu");
-        if ((g && !/^09\d{9}$/.test(g)) || (m && !/^09\d{9}$/.test(m))) return toast("Mobile numbers must be 11 digits starting with 09.");
-        if (!g && !m) return toast("Enter at least a GCash or a Maya number.");
+        const v = (id) => (document.getElementById(id) ? document.getElementById(id).value : "").trim(), num = (id) => v(id).replace(/\D/g, "");
+        const g = num("py_gu");
+        if (!/^09\d{9}$/.test(g)) return toast("Enter a valid 11-digit GCash number starting with 09.");
         try {
-          await FN.saveSettings({ pay_gcash_name: v("py_gn"), pay_gcash_number: g, pay_maya_name: v("py_mn"), pay_maya_number: m, pay_note: v("py_nt") });
-          Object.assign(DB.pay, { gcashName: v("py_gn"), gcashNumber: g, mayaName: v("py_mn"), mayaNumber: m, note: v("py_nt") });
+          await FN.saveSettings({ pay_gcash_name: v("py_gn"), pay_gcash_number: g, pay_note: v("py_nt") });
+          Object.assign(DB.pay, { gcashName: v("py_gn"), gcashNumber: g, note: v("py_nt") });
           if (window.FN_SYNC) FN_SYNC.emit("catalog");
-          toast("Payment details saved.");
+          toast("GCash payment details saved.");
         } catch (e) { fail(e); }
         render();
       }
-      async function qrUp(el, which) {
+      async function qrUp(el) {
         const file = el.files && el.files[0];
         if (!file) return;
-        try { await FN.savePaymentQr(file, which); await loadCatalogData(); if (window.FN_SYNC) FN_SYNC.emit("catalog"); toast((which === "maya" ? "Maya" : "GCash") + " QR code saved."); }
+        try { await FN.savePaymentQr(file, "gcash"); await loadCatalogData(); if (window.FN_SYNC) FN_SYNC.emit("catalog"); toast("GCash QR code saved."); }
         catch (e) { fail(e); }
         render();
       }
@@ -1123,7 +1164,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       function payCommM(cnt, base, tot) {
         modal(`<h3>Mark commission as paid</h3><p class="mute" style="margin-top:0"><b>${esc(te(CM.t))}</b> · ${esc(CM.f)} to ${esc(CM.e)} (${cnt} service${cnt === 1 ? "" : "s"})<br>Commission total: <b>${php(tot)}</b></p>
-        <label for="cp_m">Payout method</label><select id="cp_m"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option></select>
+        <label for="cp_m">Payout method</label><select id="cp_m"><option value="cash">Cash</option><option value="gcash">GCash</option></select>
         <label for="cp_n">Notes (optional)</label><input id="cp_n" maxlength="300" placeholder="e.g. Reference number or cutoff note">
         ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="payCommGo(${cnt},${base},${tot})">Record payout</button>`)}`);
       }
@@ -1476,10 +1517,68 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const el = $("#o_d_tp"); if (el) el.value = ODISC.type;
         oDiscDraw();
       }
+      let OINV_QT = null;
+      function oInvLoadLoy(custId) {
+        const box = $("#o_invloy"), o5 = $("#o_d_opt5"), o10 = $("#o_d_opt10");
+        if (!OINV) return;
+        OINV.loyReward = 0;
+        if (o5) o5.disabled = true;
+        if (o10) o10.disabled = true;
+        if (!custId || !FN.customerLoyaltyStatus) { if (box) box.innerHTML = ""; return; }
+        if (box) box.innerHTML = '<small class="mute" style="display:block;margin-bottom:.4rem">Checking Loyalty Card eligibility…</small>';
+        (FN.raw || FN).customerLoyaltyStatus(custId).then((loy) => {
+          if (!OINV || OINV.custId !== custId) return;
+          const b = $("#o_invloy"); if (!b || !loy) return;
+          OINV.loyReward = loy.reward_percent || 0;
+          const x5 = $("#o_d_opt5"), x10 = $("#o_d_opt10");
+          if (x5) x5.disabled = OINV.loyReward !== 5;
+          if (x10) x10.disabled = OINV.loyReward !== 10;
+          if (loy.reward_percent) {
+            b.innerHTML = `<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Unlocked!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="oApplyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+          } else {
+            b.innerHTML = `<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits === 1 ? "" : "s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
+          }
+        }).catch(() => {});
+      }
+      function oInvFindCust(q) {
+        clearTimeout(OINV_QT);
+        const res = $("#o_iw_res"); if (!res) return;
+        const s = (q || "").trim();
+        if (s.length < 2) { res.innerHTML = ""; return; }
+        OINV_QT = setTimeout(async () => {
+          try {
+            const L = await (FN.raw || FN).customers(s);
+            const box = $("#o_iw_res"); if (!box || !OINV) return;
+            if (!L || !L.length) { box.innerHTML = '<small class="mute">No matching customer account found — type a guest name below.</small>'; return; }
+            box.innerHTML = `<div class="pb-found">${L.slice(0, 5).map((c) => {
+              const nm = c.full_name || c.username || c.email || "Customer";
+              return `<button type="button" class="pb-cust" onclick="oInvPickCust('${c.id}','${esc(nm).replace(/'/g, "&#39;")}')"><b>${esc(nm)}</b> <small class="mute">${esc(c.phone || c.email || "")}</small></button>`;
+            }).join("")}</div>`;
+          } catch (e) {}
+        }, 220);
+      }
+      function oInvPickCust(id, name) {
+        if (!OINV) return;
+        OINV.custId = id;
+        const iw = $("#o_iw"), iq = $("#o_iw_q"), res = $("#o_iw_res"), pillBox = $("#o_iw_link");
+        if (iw) iw.value = name;
+        if (iq) iq.value = "";
+        if (res) res.innerHTML = "";
+        if (pillBox) pillBox.innerHTML = `<div class="msg ok" style="margin:.35rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>Linked account: <b>${esc(name)}</b> (earns Loyalty stamp)</span><button type="button" class="btn w sm" onclick="oInvClearCust()">Unlink</button></div>`;
+        oInvLoadLoy(id);
+      }
+      function oInvClearCust() {
+        if (!OINV) return;
+        OINV.custId = null; ODISC.type = "none";
+        const sel = $("#o_d_tp"), pillBox = $("#o_iw_link");
+        if (sel) sel.value = "none";
+        if (pillBox) pillBox.innerHTML = "";
+        oInvLoadLoy(null); oDiscDraw();
+      }
       function oInvoice(id) {
         const a = id && DB.appts.find((x) => x.id === id);
         const depPaid = a ? (a.saleDeposit > 0 ? a.saleDeposit : oDepPaid(a)) : 0;
-        OINV = { id: id || null, dep: depPaid, method: "cash", given: "", loyReward: 0 };
+        OINV = { id: id || null, dep: depPaid, method: "cash", given: "", loyReward: 0, autoDone: true, custId: a ? (a.customerId || null) : null };
         OLN = a
           ? (a.rawItems && a.rawItems.length ? a.rawItems : a.items.map((sid) => ({ service_id: sid, name: (DB.SV.find((s) => s.id == sid) || {}).n || "Booked service" })))
               .map((i) => ({ service_id: i.service_id, name: i.name, technician_id: a.staff || "", unit_price: "", locked: true }))
@@ -1487,9 +1586,9 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const initType = a && a.saleDiscType === "loyalty" ? (/10%/.test(a.saleDiscReason || "") ? "loyalty10" : "loyalty5") : "none";
         ODISC = { type: initType };
         modal(`<div class="inv-pos">
-          <div class="inv-head"><h3>${a ? "Bill &amp; Pay · " + esc(a.name) : "Direct Counter Sale (POS)"}</h3><small class="mute">${a ? esc(a.code) + " · " + a.date + " " + m2t(a.start) + " — review services, enter payment, and generate the receipt right here." : "Record walk-in services, enter money given, and generate a Fairytale Nails receipt right away."}</small></div>
+          <div class="inv-head"><h3>${a ? "Bill &amp; Pay · " + esc(a.name) : "Direct Counter Sale (POS)"}</h3><small class="mute">${a ? esc(a.code) + " · " + a.date + " " + m2t(a.start) + " — review services, enter payment, and generate the receipt right here." : "Record walk-in services, optionally link a Loyalty member, enter money given, and generate a Fairytale Nails receipt right away."}</small></div>
           <div id="o_invloy"></div>
-          ${a ? "" : '<label for="o_iw">Customer name</label><input id="o_iw" placeholder="e.g. Maria Santos">'}
+          ${a ? "" : '<label for="o_iw_q">Link registered customer <small class="mute">(optional — for Loyalty Card stamps &amp; 5%/10% discount)</small></label><input id="o_iw_q" type="search" placeholder="Search name, phone or email…" oninput="oInvFindCust(this.value)"><div id="o_iw_res"></div><div id="o_iw_link"></div><label for="o_iw">Customer name</label><input id="o_iw" placeholder="e.g. Maria Santos">'}
           <div class="inv-sec">
             <div class="inv-sec-h"><b>Services &amp; Technicians</b><button type="button" class="btn w sm" onclick="OLN.push({service_id:\'\',technician_id:\'\',unit_price:\'\',locked:false});oInvDraw()">${a ? "+ Add extra / add-on" : "+ Add service"}</button></div>
             <div id="o_invl"></div>
@@ -1502,64 +1601,52 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           </select>
           <div id="o_invd">${a && a.customerId ? '<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>' : '<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) apply to registered customer accounts.</small>'}</div>
           <div class="pb-two" style="margin-top:.4rem">
-            <div><label for="o_inv_pm">Payment method</label><select id="o_inv_pm" onchange="OINV.method=this.value;oInvSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option><option value="maya_counter">Maya (at counter)</option></select></div>
+            <div><label for="o_inv_pm">Payment method</label><select id="o_inv_pm" onchange="OINV.method=this.value;oInvSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
             <div id="o_inv_gwrap"><label for="o_inv_given">Customer money given (₱)</label><input id="o_inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(OINV.given)}" oninput="OINV.given=this.value;oInvSumDraw()"></div>
           </div>
+          ${a ? '<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(OINV)OINV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>' : ""}
           <div id="o_invs"></div>
           ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a ? '<button class="btn w" onclick="oSaveInv(false)">Save bill only</button>' : ""}<button class="btn" onclick="oSaveInv(true)">Pay &amp; Show Receipt</button>`)}
         </div>`);
         oInvDraw(); oDiscDraw();
-        if (a && a.customerId && FN.customerLoyaltyStatus) {
-          (FN.raw || FN).customerLoyaltyStatus(a.customerId).then((loy) => {
-            const box = $("#o_invloy"); if (!box || !loy || !OINV) return;
-            OINV.loyReward = loy.reward_percent || 0;
-            const o5 = $("#o_d_opt5"), o10 = $("#o_d_opt10");
-            if (o5) o5.disabled = OINV.loyReward !== 5;
-            if (o10) o10.disabled = OINV.loyReward !== 10;
-            if (loy.reward_percent) {
-              box.innerHTML = `<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Unlocked!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="oApplyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
-            } else {
-              box.innerHTML = `<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits === 1 ? "" : "s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
-            }
-          }).catch(() => {});
-        }
+        if (a && a.customerId) oInvLoadLoy(a.customerId);
       }
       async function oSaveInv(payNow = true) {
         const lines = OLN.filter((l) => l.service_id).map((l) => ({ service_id: +l.service_id, technician_id: l.technician_id ? +l.technician_id : null, ...(l.unit_price ? { unit_price: +l.unit_price } : {}) }));
         if (!lines.length) return toast(OERR.NO_LINES);
         if (lines.some((l) => !l.technician_id)) return toast(OERR.TECHNICIAN_REQUIRED);
-        const isDirectPos = !OINV.id;
+        const isDirectPos = !OINV.id, shouldAutoDone = isDirectPos || !!OINV.autoDone;
         const m = OINV.method || "cash", hasGiven = m === "cash" && OINV.given !== "", givenVal = hasGiven ? +OINV.given : 0;
         const disc = ODISC.type === "none" ? null
           : ODISC.type === "loyalty5" ? { type: "loyalty", value: 5, reason: "Loyalty Card (5th visit - 5%)" }
           : ODISC.type === "loyalty10" ? { type: "loyalty", value: 10, reason: "Loyalty Card (10th visit - 10%)" } : null;
         try {
-          const r = await FN.createInvoice(OINV.id, OINV.id ? null : ($("#o_iw") || {}).value, lines, disc);
+          const r = await FN.createInvoice(OINV.id, OINV.id ? null : ($("#o_iw") || {}).value, lines, disc, isDirectPos ? OINV.custId : null);
           if (payNow && r && r.status === "open" && +r.balance_due > 0) {
             const due = +r.balance_due;
             if (hasGiven && givenVal < due) {
               await loadAppts(); render();
               toast("Bill saved, but cash given is less than " + oPhp(due) + ". Enter full payment below.");
-              return oPayM(r.id, due);
+              return oPayM(r.id, due, r.appointment_id || OINV.id);
             }
             FN.newPaymentAttempt();
             await FN.recordCounterPayment(r.id, due, m);
             FN.newPaymentAttempt();
             const tend = m === "cash" ? (hasGiven ? givenVal : due) : 0, chg = m === "cash" ? Math.max(0, tend - due) : 0;
             if (m === "cash" && FN.recordSaleCashTender) await (FN.raw || FN).recordSaleCashTender(r.id, tend, chg);
-            if (isDirectPos && r.appointment_id) await (FN.raw || FN).completeAppointment(r.appointment_id).catch(() => {});
+            if (shouldAutoDone && r.appointment_id) await (FN.raw || FN).completeAppointment(r.appointment_id).catch(() => {});
             if (window.FN_SYNC) FN_SYNC.emit("sales", { sid: r.id });
             await loadAppts(); FINK = ""; render();
-            toast(chg > 0 ? `Paid · Change: ${oPhp(chg)}` : "Payment recorded");
+            toast(chg > 0 ? `Paid${shouldAutoDone ? " & completed" : ""} · Change: ${oPhp(chg)}` : shouldAutoDone ? "Paid & appointment completed" : "Payment recorded");
             return await oRcpt(r.id, { method: m, paid: due, tendered: tend, change: chg });
           }
-          if (isDirectPos && r && r.status === "paid" && r.appointment_id) {
+          if (payNow && shouldAutoDone && r && r.status === "paid" && r.appointment_id) {
             await (FN.raw || FN).completeAppointment(r.appointment_id).catch(() => {});
           }
           if (window.FN_SYNC) FN_SYNC.emit("sales", { sid: r && r.id });
           await loadAppts(); FINK = ""; render();
           if (r && r.status === "paid") {
-            toast("Bill fully paid.");
+            toast(payNow && shouldAutoDone ? "Bill settled & appointment completed" : "Bill fully paid.");
             return await oRcpt(r.id);
           }
           modal(); toast("Bill saved");
@@ -1577,27 +1664,30 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           ? `<div class="inv-sum" style="margin:.6rem 0 0;padding:.6rem .85rem"><div class="inv-sum-row tot" style="margin:0;padding:0;border:0"><span>Change due</span><b>${oPhp(diff)}</b></div></div>`
           : `<div class="msg" style="margin:.6rem 0 0">Cash tendered is short by <b>${oPhp(Math.abs(diff))}</b>.</div>`;
       }
-      function oPayM(sid, bal) {
+      function oPayM(sid, bal, apptId) {
         FN.newPaymentAttempt();
         modal(`<h3>Take payment</h3>
         <label for="o_pm">Payment method</label>
-        <select id="o_pm" onchange="oPayCalc()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option><option value="maya_counter">Maya (at counter)</option></select>
+        <select id="o_pm" onchange="oPayCalc()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select>
         <label for="o_pa">Amount to apply (balance ${oPhp(bal)})</label>
         <input id="o_pa" type="number" min="1" step="0.01" value="${bal}" oninput="oPayCalc()">
         <div id="o_pt_wrap"><label for="o_pt">Cash tendered (₱)</label><input id="o_pt" type="number" min="0" step="0.01" value="${bal}" placeholder="e.g. 1000" oninput="oPayCalc()"><div id="o_p_chg"></div></div>
-        ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn w" onclick="oVoidM('${sid}')">Void bill</button><button class="btn" onclick="oSavePay('${sid}')">Record payment</button>`)}`);
+        ${apptId ? '<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input id="o_p_done" type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)"><span>Mark appointment as <b>Completed</b> once balance is settled</span></label>' : ""}
+        ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn w" onclick="oVoidM('${sid}')">Void bill</button><button class="btn" onclick="oSavePay('${sid}',${bal},'${apptId || ""}')">Record payment</button>`)}`);
         oPayCalc();
       }
-      async function oSavePay(sid) {
+      async function oSavePay(sid, bal, apptId) {
         const amt = +$("#o_pa").value, m = $("#o_pm").value, tend = $("#o_pt") && $("#o_pt").value !== "" ? +$("#o_pt").value : 0;
+        const doDone = !!(apptId && $("#o_p_done") && $("#o_p_done").checked && amt >= +bal);
         if (!(amt > 0)) return toast("Enter an amount.");
         if (m === "cash" && $("#o_pt") && $("#o_pt").value !== "" && tend < amt) return toast("Cash tendered is less than the amount to apply.");
         try {
           const cashIn = m === "cash" ? (tend || amt) : 0, chg = m === "cash" && cashIn > amt ? cashIn - amt : 0;
           await FN.recordCounterPayment(sid, amt, m); FN.newPaymentAttempt();
           if (m === "cash" && FN.recordSaleCashTender) await (FN.raw || FN).recordSaleCashTender(sid, cashIn, chg);
+          if (doDone) await (FN.raw || FN).completeAppointment(apptId).catch(() => {});
           if (window.FN_SYNC) FN_SYNC.emit("sales", { sid });
-          toast(chg > 0 ? `Payment recorded · Change: ${oPhp(chg)}` : "Payment recorded");
+          toast(chg > 0 ? `Payment recorded${doDone ? " & completed" : ""} · Change: ${oPhp(chg)}` : doDone ? "Payment recorded & completed" : "Payment recorded");
           await loadAppts(); FINK = ""; render();
           await oRcpt(sid, { method: m, paid: amt, tendered: cashIn, change: chg });
         } catch (e) { fail(e); }
@@ -1683,6 +1773,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           ["archived", `Cancelled / Expired (${nArch})`],
           ["all", `All (${DB.appts.length})`],
         ].map(([k, l]) => `<button type="button" class="subtab ${!F.s && APPT_TAB === k ? "on" : ""}" onclick="APPT_TAB='${k}';F.s='';OPAG.appts=1;render()">${l}</button>`).join("")}</div>`;
+        const actTechs = TE.filter((t) => t.on !== false),
+          actStns = DB.STN || [],
+          oLive = (a) => ["confirmed", "waiting", "service"].includes(a.status),
+          selOpts = (list, cur, blank) => `<option value="">${blank}</option>` + list.map((x) => `<option value="${x.id}" ${String(x.id) === String(cur || "") ? "selected" : ""}>${esc(x.n)}</option>`).join("");
         return `${tabBar}<div class="toolbar"><div class="toolbar-l"><input id="ap_q" type="search" placeholder="Search name, ref code, phone, service…" value="${esc(F.q)}" oninput="liveInp('ap_q',v=>{F.q=v;OPAG.appts=1;})"><select onchange="F.s=this.value;OPAG.appts=1;render()"><option value="">Filter by status…</option><option value="attn" ${F.s === "attn" ? "selected" : ""}>Needs attention (${nAttn})</option>${Object.keys(
           LB,
         )
@@ -1695,7 +1789,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}</div><button class="btn sm" onclick="pbOpen()">+ New booking</button></div>${F.s === "attn" ? '<p class="mute">Bookings whose day has passed but were never finished. You can check them in, bill them directly here, or mark them as no-show.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items
           .map(
             (a) =>
-              `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${a.station || "-"}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — requires 2-step confirmation" onclick="oAskNoshow('${a.id}')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" data-tip="Start the nail service in the chair" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "noshow" && a.date === todayStr ? `<button class="btn sm w" data-tip="Customer arrived? Reopen from No-show and check them in" onclick="oReopenNs('${a.id}')">Reopen</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>${a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm w" data-tip="Edit services or Loyalty discount on this open bill" onclick="oInvoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Take remaining payment (${oPhp(a.saleBalance)})" onclick="oPayM('${a.saleId}',${a.saleBalance})">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" data-tip="Generate invoice, take payment, and print receipt right here" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}${a.status === "completed" && a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
+              `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${oLive(a) ? `<select aria-label="Assign technician" style="width:auto;min-width:118px;padding:.34rem .55rem;font-size:.8rem" onchange="oAssign('${a.id}',this.value,'${a.station || ""}')">${selOpts(actTechs, a.staff, "Unassigned")}</select>` : esc(te(a.staff))}</td><td class="nowrap">${oLive(a) && actStns.length ? `<select aria-label="Assign station" style="width:auto;min-width:88px;padding:.34rem .55rem;font-size:.8rem" onchange="oAssign('${a.id}','${a.staff || ""}',this.value)">${selOpts(actStns, a.station, "—")}</select>` : (a.station ? esc(stnName(a.station, false)) : "-")}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — requires 2-step confirmation" onclick="oAskNoshow('${a.id}')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm w" data-tip="Start the nail service in the chair" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "noshow" && a.date === todayStr ? `<button class="btn sm w" data-tip="Customer arrived? Reopen from No-show and check them in" onclick="oReopenNs('${a.id}')">Reopen</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>${a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm w" data-tip="Edit services or Loyalty discount on this open bill" onclick="oInvoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Take remaining payment (${oPhp(a.saleBalance)})" onclick="oPayM('${a.saleId}',${a.saleBalance},'${a.id}')">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" data-tip="Generate invoice, take payment, and print receipt right here" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}${a.status === "completed" && a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
           )
           .join(
             "",
@@ -1710,7 +1804,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const pg = opage(L, "tx", 15);
         return `<div class="toolbar"><div class="toolbar-l">
           <input id="tx_q" type="search" placeholder="Search receipt, customer, staff…" value="${esc(TX_Q)}" oninput="liveInp('tx_q',v=>{TX_Q=v;OPAG.tx=1;})">
-          <select onchange="TX_M=this.value;OPAG.tx=1;render()"><option value="">All methods</option><option value="cash" ${TX_M === "cash" ? "selected" : ""}>Cash</option><option value="gcash" ${TX_M === "gcash" ? "selected" : ""}>GCash</option><option value="maya" ${TX_M === "maya" ? "selected" : ""}>Maya</option></select>
+          <select onchange="TX_M=this.value;OPAG.tx=1;render()"><option value="">All methods</option><option value="cash" ${TX_M === "cash" ? "selected" : ""}>Cash</option><option value="gcash" ${TX_M === "gcash" ? "selected" : ""}>GCash</option></select>
           <select onchange="TX_S=this.value;OPAG.tx=1;render()"><option value="">All statuses</option><option value="completed" ${TX_S === "completed" ? "selected" : ""}>Completed</option><option value="voided" ${TX_S === "voided" ? "selected" : ""}>Voided</option></select>
           ${TX_Q || TX_M || TX_S ? '<button type="button" class="btn w sm" onclick="TX_Q=\'\';TX_M=\'\';TX_S=\'\';OPAG.tx=1;render()">Clear</button>' : ""}
           <small class="mute">${L.length} transaction${L.length === 1 ? "" : "s"}</small>
@@ -2230,8 +2324,9 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         if (FIN.error) return `<div class="card" style="margin-bottom:1rem"><div class="msg">${esc(FIN.error)}</div></div>`;
         const net = +FIN.deposits_received + +FIN.balance_payments,
           box = (l, v, n) => `<div class="card stat"><small>${l}</small><b>${php(v)}</b>${n ? `<small>${n}</small>` : ""}</div>`;
-        const meth = Object.entries(FIN.by_method || {}).map(([m, v]) => `<div class="row"><span>${esc(m)}</span><b>${php(v)}</b></div>`).join("") || '<small>No payments in this range.</small>';
-        return `<div class="stats" style="margin-bottom:1rem">${box("Total cash & e-wallet collected", net, "deposits + balances (incl. upcoming & forfeited)")}${box("Completed sales revenue", FIN.sales_total, FIN.completed_sales + " completed paid sales, incl. VAT")}${box("Deposits received", FIN.deposits_received, "online GCash / Maya deposits")}${box("Balance payments", FIN.balance_payments, "counter checkout collections")}${box("Outstanding balances", FIN.outstanding_balance, "unpaid open invoices")}${box("Forfeited deposits", FIN.forfeited_deposits, "cancelled / no-show")}${box("VAT included", FIN.tax_collected, "12% VAT inside completed sales")}</div><div class="card" style="margin-bottom:1rem"><b>Payments by method</b>${meth}</div>`;
+        const methLbl = (m) => ({ cash: "Cash", gcash: "GCash (online)", gcash_counter: "GCash (counter)", maya: "Maya (legacy)", maya_counter: "Maya (legacy)" })[String(m || "").toLowerCase()] || String(m || "—");
+        const meth = Object.entries(FIN.by_method || {}).map(([m, v]) => `<div class="row"><span>${esc(methLbl(m))}</span><b>${php(v)}</b></div>`).join("") || '<small>No payments in this range.</small>';
+        return `<div class="stats" style="margin-bottom:1rem">${box("Total cash & GCash collected", net, "deposits + balances (incl. upcoming & forfeited)")}${box("Completed sales revenue", FIN.sales_total, FIN.completed_sales + " completed paid sales, incl. VAT")}${box("Deposits received", FIN.deposits_received, "online GCash deposits")}${box("Balance payments", FIN.balance_payments, "counter checkout collections")}${box("Outstanding balances", FIN.outstanding_balance, "unpaid open invoices")}${box("Forfeited deposits", FIN.forfeited_deposits, "cancelled / no-show")}${box("VAT included", FIN.tax_collected, "12% VAT inside completed sales")}</div><div class="card" style="margin-bottom:1rem"><b>Payments by method</b>${meth}</div>`;
       }
       FNready.then(boot);
     

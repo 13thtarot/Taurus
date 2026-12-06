@@ -78,6 +78,17 @@ check("Owner Appointments bills directly in-portal (no redirect to Staff)", !/Bi
 check("2-step No-Show confirmation enforced on Staff & Owner", staffPageTxt.includes("askNoshow2(") && ownerPageTxt.includes("oAskNoshowFinal("));
 check("'I verify' checkbox gate required before approving payment receipts", paychecksTxt.includes('id="pck_vfy"') && paychecksTxt.includes('id="pck_ok" disabled'));
 check("Reference number strictly limited to 13 digits", customerPageTxt.includes('maxlength="13"') && customerPageTxt.includes('replace(/\\D/g, "").slice(0, 13)'));
+check("Zero Maya payment options in Customer, Staff & Owner UI",
+  !/value="maya|Pay with Maya|GCash or Maya|GCash \/ Maya/i.test(customerPageTxt + "\n" + staffPageTxt + "\n" + ownerPageTxt + "\n" + paychecksTxt));
+check("Owner Appointments supports direct Tech & Station assignment", ownerPageTxt.includes("oAssign("));
+check("Customer Portal includes Official Receipt modal & fixed paid status lookup",
+  customerPageTxt.includes("viewOfficialReceipt(") && customerPageTxt.includes('latestPay(r, "paid")'));
+check("1-click auto-complete on full payment in Staff & Owner checkout",
+  staffPageTxt.includes("INV.autoDone") && staffPageTxt.includes('id="p_done"') &&
+  ownerPageTxt.includes("OINV.autoDone") && ownerPageTxt.includes('id="o_p_done"'));
+check("Optional Customer Account lookup in Staff & Owner Direct Counter Sale",
+  staffPageTxt.includes("invFindCust(") && ownerPageTxt.includes("oInvFindCust("));
+check("Owner Portal includes End-of-Day Shift Closing modal", ownerPageTxt.includes("oOpenEod(") && ownerPageTxt.includes("oSaveEod("));
 
 console.log("\n4. SQL migrations check");
 const migs = fs.readdirSync(path.join(ROOT, "supabase", "migrations")).sort();
@@ -90,6 +101,7 @@ for (const m of [
   "20260101000031_reviews_loyalty_payouts.sql",
   "20260101000032_appointment_reminders.sql",
   "20260101000033_logic_integrity_fixes.sql",
+  "20260101000034_gcash_only_and_flow_fixes.sql",
 ]) {
   check(`Migration present: ${m}`, migs.includes(m));
 }
