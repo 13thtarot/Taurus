@@ -527,9 +527,10 @@ ${reviewsSection()}
         const off = (($(".top") || {}).offsetHeight || 0) + (($(".svnav") || {}).offsetHeight || 0) + 12;
         window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - off, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       }
-      // Highlights the jump button of the type currently on screen.
+      // Highlights the jump button of the type currently on screen (Services & Prices page only).
       function svSpy() {
-        const B = [...document.querySelectorAll(".jchip")];
+        if (P !== "services") return;
+        const B = [...document.querySelectorAll(".svnav .jchip[data-g]")];
         if (!B.length) return;
         document.documentElement.style.setProperty("--hdr", (($(".top") || {}).offsetHeight || 0) + "px"); // jump bar sits right under the header
         const line = (($(".top") || {}).offsetHeight || 0) + (($(".svnav") || {}).offsetHeight || 0) + 40;
@@ -539,7 +540,7 @@ ${reviewsSection()}
         const on = B.find((b) => b.dataset.g === cur), bar = on && on.parentElement;
         if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: on.offsetLeft - bar.clientWidth / 2 + on.offsetWidth / 2, behavior: "auto" });
       }
-      addEventListener("scroll", () => requestAnimationFrame(svSpy), { passive: true });
+      addEventListener("scroll", () => { if (P === "services") requestAnimationFrame(svSpy); }, { passive: true });
       function svJump(g) { SVT = famOf(g); go("services"); setTimeout(() => { const el = document.getElementById("g-" + g.replace(/\W+/g, "-")); el && el.scrollIntoView({ block: "start" }); }, 60); }
       function bookWith(id) {
         const s = DB.SV.find((x) => x.id === id);
@@ -1126,13 +1127,28 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         ].concat(U ? [["mine", "My Appointments"]] : []);
         const animCls = MOD_ANIM || (LAST_MOD && LAST_MOD !== P) ? "mod-in" : "";
         MOD_ANIM = false; LAST_MOD = P;
-        $("#app").innerHTML =
-          `${topbar}<header class="top noprint">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">${ic("bell")}<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">${ic("menu")}</button></header><main${animCls ? ` class="${animCls}"` : ""}>${(PG()[P] || home)()}</main>`;
+        const app = $("#app"),
+          shellKey = [P, U ? U.id : "", U ? U.name : "", U ? U.avatar : "", unreadN(), ct.address || "", ct.phone || ""].join("|"),
+          pageHtml = (PG()[P] || home)(),
+          existingMain = app && app._shell === shellKey ? app.querySelector(":scope > main") : null;
+        if (existingMain) {
+          const prevH = existingMain.offsetHeight;
+          existingMain.style.minHeight = prevH + "px";
+          existingMain.classList.remove("mod-in");
+          existingMain.innerHTML = pageHtml;
+          if (animCls) { void existingMain.offsetWidth; existingMain.classList.add("mod-in"); }
+          if (y && Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+          existingMain.style.minHeight = "";
+        } else {
+          app.innerHTML =
+            `${topbar}<header class="top noprint${y > 8 ? " scrolled" : ""}">${logo}<nav>${L.map(([k, l]) => `<a class="${P === k ? "on" : ""}" href="#/${ROUTES[k]}" onclick="event.preventDefault();go('${k}')">${l}</a>`).join("")}${U ? "" : `<a class="mo" href="#/login" onclick="event.preventDefault();go('login')">Log in</a><a class="mo" href="#/signup" onclick="event.preventDefault();go('signup')">Sign up</a>`}</nav>${U ? `<button class="bell" onclick="openNotes()" title="Updates" aria-label="Updates${unreadN() ? ", " + unreadN() + " new" : ""}">${ic("bell")}<span class="nbadge" id="bellN" ${unreadN() ? "" : "hidden"}>${unreadN() || ""}</span></button>` : ""}${U ? profileBtn() : `<span class="guestb"> <button class="btn w sm" onclick="go('login')">Log in</button> <button class="btn sm" onclick="go('signup')">Sign up</button></span>`}<button class="mnav" aria-label="Menu" aria-expanded="false" onclick="const h=this.closest('header');h.classList.toggle('open');this.setAttribute('aria-expanded',h.classList.contains('open'))">${ic("menu")}</button></header><main${animCls ? ` class="${animCls}"` : ""}>${pageHtml}</main>`;
+          app._shell = shellKey;
+        }
         // The footer lives outside #app and is only rewritten when its content changes, so the map does not reload on every click.
         const fh = `${locationHtml()}<div class="foot-in">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon · <a href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy</a> · <a href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a></small></div>`, ft = document.getElementById("foot");
         if (ft && ft._h !== fh) { ft.innerHTML = fh; ft._h = fh; }
         if (ft) ft.classList.toggle("onhome", P === "home"); // the map + directions strip shows on the landing page only
-        if (y) window.scrollTo(0, y); // same-page updates keep your place; go() scrolls to top on page changes
+        if (y && Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y); // same-page updates keep your place without jitter
         syncUrl();
         if (P === "services") requestAnimationFrame(svSpy);
       }

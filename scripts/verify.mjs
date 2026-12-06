@@ -89,6 +89,10 @@ check("1-click auto-complete on full payment in Staff & Owner checkout",
 check("Optional Customer Account lookup in Staff & Owner Direct Counter Sale",
   staffPageTxt.includes("invFindCust(") && ownerPageTxt.includes("oInvFindCust("));
 check("Owner Portal includes End-of-Day Shift Closing modal", ownerPageTxt.includes("oOpenEod(") && ownerPageTxt.includes("oSaveEod("));
+check("Customer scroll-spy scoped strictly to Services page (no false green booking chips)",
+  customerPageTxt.includes('if (P !== "services") return;') && customerPageTxt.includes('.svnav .jchip[data-g]'));
+check("Customer render preserves header shell & scroll position on same-page clicks",
+  customerPageTxt.includes('existingMain.innerHTML = pageHtml'));
 
 console.log("\n4. SQL migrations check");
 const migs = fs.readdirSync(path.join(ROOT, "supabase", "migrations")).sort();
