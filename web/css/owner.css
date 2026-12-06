@@ -185,7 +185,7 @@ aside .me small { display: block; font-size: 0.73rem; }
 }
 
 /* Top Bar & Workspace */
-.shell > section { min-width: 0; display: flex; flex-direction: column; }
+.shell > section { width: 100%; min-width: 0; display: flex; flex-direction: column; }
 .bar {
   position: sticky;
   top: 0;
@@ -194,13 +194,40 @@ aside .me small { display: block; font-size: 0.73rem; }
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
-  padding: 0.9rem 1.6rem;
+  padding: 0.9rem 1.8rem;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
 .bar-user { text-align: right; white-space: nowrap; font-size: 0.84rem; }
-.pad { padding: 1.4rem 1.6rem 2.4rem; max-width: 1320px; width: 100%; }
+.pad { padding: 1.4rem 1.8rem 2.4rem; width: 100%; max-width: none; }
+.set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.set-grid > .card { margin-bottom: 0; }
+.hrs-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; margin-top: 0.45rem; }
+.pay-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 1rem; margin-top: 0.6rem; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
+.toolbar-l { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; flex: 1; min-width: 240px; }
+.toolbar-l input[type="search"], .toolbar-l input:not([type]) { max-width: 320px; flex: 1 1 200px; }
+.toolbar-l select { width: auto; min-width: 165px; }
+.tech-tog {
+  margin-top: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.55rem;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.tech-tog:hover { border-color: var(--deep); background: var(--sage); color: var(--deep); }
+.tech-card.break { border-color: #e6cfa0; background: #fdf8eb; }
+.tech-card.break .tech-av { background: var(--gold-soft); color: #8c6626; }
+.tech-st.break { color: #8c6626; } .tech-st.break i { background: #d97706; }
 
 /* Cards, Grids & Process Flow Strip */
 .card {
@@ -487,6 +514,100 @@ input, select, textarea {
 
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2c3827; color: #fff; border-radius: 99px; padding: 0.6rem 1.25rem; font-size: 0.86rem; z-index: 40; box-shadow: var(--shadow-lg); }
 
+/* Customers Transaction Log: Clickable Name, Summary Footer & Slide-Over Profile Drawer */
+.cust-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--deep);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+}
+.cust-link:hover { text-decoration: underline; color: var(--deep-hover); }
+.cust-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+.cust-sum-box {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  box-shadow: var(--shadow);
+  position: relative;
+  overflow: hidden;
+}
+.cust-sum-box::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: var(--sage);
+}
+.cust-sum-box.warn::before { background: #e6b8b5; }
+.cust-sum-box.gold::before { background: var(--gold); }
+.cust-sum-box.dk {
+  background: linear-gradient(135deg, #526844 0%, #6b835b 100%);
+  border: 0;
+  color: #fff;
+}
+.cust-sum-box.dk::before { background: var(--gold); }
+.cust-sum-box small { display: block; color: var(--mute); font-size: 0.74rem; }
+.cust-sum-box b { display: block; font-size: 1.28rem; line-height: 1.25; margin: 0.12rem 0; color: var(--ink); }
+.cust-sum-box.dk small { color: #e5eee0; }
+.cust-sum-box.dk b { color: #fff; }
+.mb:has(.drawer) {
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+}
+.mc:has(.drawer) {
+  width: min(680px, 100vw);
+  max-width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 18px 0 0 18px;
+  padding: 1.35rem 1.5rem 2rem;
+  display: flex;
+  flex-direction: column;
+  animation: drawerIn 0.18s ease-out;
+}
+@keyframes drawerIn {
+  from { transform: translateX(36px); opacity: 0.7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.9rem;
+}
+.drawer-id { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
+.drawer-id h3 { margin: 0 0 0.15rem; font-size: 1.35rem; }
+.drawer-tbl { flex: 1; overflow: auto; }
+.drawer-tbl table { min-width: 560px; }
+@media (max-width: 1180px) {
+  .cust-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .cust-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mc:has(.drawer) { border-radius: 0; width: 100vw; padding: 1.1rem; }
+}
+@media (max-width: 480px) {
+  .cust-summary { grid-template-columns: 1fr; }
+}
+
 /* Floating Hover Tooltips (Desktop Only) */
 #ftip {
   position: fixed; z-index: 9999; pointer-events: none; max-width: 280px;
@@ -522,14 +643,15 @@ button[data-tip], a[data-tip], .clk[data-tip] { cursor: pointer; }
   .bar { position: static; padding: 0.85rem 1rem; }
   .pad { padding: 1rem 1rem 2rem; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dash-grid, .g2 { grid-template-columns: 1fr; }
+  .dash-grid, .g2, .set-grid { grid-template-columns: 1fr; }
+  .hrs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   td, th { padding: 0.56rem 0.55rem; }
   .tbl td.svc-col { min-width: 135px; }
 }
 @media (max-width: 640px) {
   input, select, textarea { font-size: 16px; }
   .flow-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sv2, .pb-two, .pb-techs { grid-template-columns: 1fr; }
+  .sv2, .pb-two, .pb-techs, .pay-grid, .hrs-grid { grid-template-columns: 1fr; }
   .tech-grid { grid-template-columns: 1fr; }
   .dhead { flex-direction: column; align-items: flex-start; }
   .bar { flex-wrap: wrap; gap: 0.4rem; }
