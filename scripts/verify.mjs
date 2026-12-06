@@ -71,11 +71,13 @@ check("Zero PayMongo references in web/", paymongoHits.length === 0, paymongoHit
 check("Zero 'refunded' UI labels in web/js/", refundHits.length === 0, refundHits.join(", "));
 const staffPageTxt = fs.readFileSync(path.join(WEB, "js", "pages", "staff.js"), "utf8");
 const ownerPageTxt = fs.readFileSync(path.join(WEB, "js", "pages", "owner.js"), "utf8");
+const customerPageTxt = fs.readFileSync(path.join(WEB, "js", "pages", "customer.js"), "utf8");
 const paychecksTxt = fs.readFileSync(path.join(WEB, "js", "pages", "paychecks.js"), "utf8");
 check("Zero Senior Citizen / PWD discount options in Staff & Owner POS", !/Senior Citizen|PWD/i.test(staffPageTxt) && !/Senior Citizen|PWD/i.test(ownerPageTxt));
 check("Owner Appointments bills directly in-portal (no redirect to Staff)", !/Bill at Front Desk/i.test(ownerPageTxt) && ownerPageTxt.includes("oInvoice("));
 check("2-step No-Show confirmation enforced on Staff & Owner", staffPageTxt.includes("askNoshow2(") && ownerPageTxt.includes("oAskNoshowFinal("));
 check("'I verify' checkbox gate required before approving payment receipts", paychecksTxt.includes('id="pck_vfy"') && paychecksTxt.includes('id="pck_ok" disabled'));
+check("Reference number strictly limited to 13 digits", customerPageTxt.includes('maxlength="13"') && customerPageTxt.includes('replace(/\\D/g, "").slice(0, 13)'));
 
 console.log("\n4. SQL migrations check");
 const migs = fs.readdirSync(path.join(ROOT, "supabase", "migrations")).sort();

@@ -1356,7 +1356,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           ${PUB_REV.length > 6 ? `<p style="text-align:center;margin:1.5rem 0 0"><button type="button" class="btn w sm" onclick="REV_ALL=!REV_ALL;render()">${REV_ALL ? "Show fewer reviews" : "Read all " + PUB_REV.length + " reviews"}</button></p>` : ""}
         </div></section>`;
       }
-      const STAR_LBL = { 1: "1 / 5 — Needs improvement", 2: "2 / 5 — Fair", 3: "3 / 5 — Good", 4: "4 / 5 — Very good", 5: "5 / 5 — Loved every detail!" };
+      const STAR_LBL = { 1: "1 out of 5 stars — Needs improvement", 2: "2 out of 5 stars — Fair experience", 3: "3 out of 5 stars — Good visit", 4: "4 out of 5 stars — Very good!", 5: "5 out of 5 stars — Loved every detail!" };
       const RATE_TAGS = ["Gentle & Careful", "Clean Studio", "Stunning Nail Art", "Friendly Artist", "On Time"];
       let RATE_ST = { id: null, stars: 5, comment: "", tags: [] };
       function openRate(id, presetStars) {
@@ -1372,20 +1372,40 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       }
       function drawRate(a) {
         a = a || DB.appts.find((x) => x.id === RATE_ST.id);
-        const tName = a && a.staff ? te(a.staff) : "your nail technician";
-        const btns = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="rate-star-btn" onclick="RATE_ST.stars=${n};drawRate()" aria-label="${n} out of 5 stars">${starSvg(n <= RATE_ST.stars, 32)}</button>`).join("");
+        const hasTech = !!(a && a.staff), tName = hasTech ? te(a.staff) : "our salon team";
+        const btns = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="rate-star-btn" onclick="RATE_ST.stars=${n};drawRate()" aria-label="${n} out of 5 stars">${starSvg(n <= RATE_ST.stars, 36)}</button>`).join("");
         const tagBtns = RATE_TAGS.map((t) => {
           const on = RATE_ST.tags.includes(t);
           return `<button type="button" class="rate-tag ${on ? "on" : ""}" onclick="toggleRateTag('${t}')">${on ? "✓ " : "+ "}${t}</button>`;
         }).join("");
-        modal(`<div class="dlg">
-          <div class="rate-head"><span class="tech-opt-av">${esc(initialsOf(tName))}</span><div><h3>How was your visit with ${esc(tName)}?</h3><small class="mute">${a ? esc(a.svc) + " · " + bfl(a.date) : ""}</small></div></div>
-          <div class="rate-stars-box"><div class="star-row">${btns}</div><p class="rate-star-lbl">${STAR_LBL[RATE_ST.stars] || ""}</p></div>
-          <small class="mute" style="font-weight:500">What stood out? (optional — tap to add)</small>
-          <div class="rate-tags">${tagBtns}</div>
-          <label for="rt_c">Share your experience</label>
-          <textarea id="rt_c" rows="3" maxlength="500" placeholder="How was your experience with ${esc(tName)} and how did your nails turn out?" oninput="RATE_ST.comment=this.value">${esc(RATE_ST.comment)}</textarea>
-          ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveRate()">Submit feedback</button>')}
+        modal(`<div class="rate-modal">
+          <div class="rate-hero">
+            <div class="rate-hero-l">
+              <span class="rate-hero-av">${esc(initialsOf(hasTech ? tName : "FN"))}</span>
+              <div style="min-width:0">
+                <span class="rate-hero-kicker">Rate Your Visit</span>
+                <h3>${hasTech ? "Service with " + esc(tName) : "Your Fairytale Nails Visit"}</h3>
+                <span class="rate-hero-sub">${a ? esc(a.svc) + " · " + bfl(a.date) : ""}</span>
+              </div>
+            </div>
+            <button type="button" class="nt-x" aria-label="Close" onclick="modal()">×</button>
+          </div>
+          <div class="rate-body">
+            <div class="rate-open-stars">
+              <div class="star-row">${btns}</div>
+              <p class="rate-star-lbl">${STAR_LBL[RATE_ST.stars] || ""}</p>
+            </div>
+            <hr class="rate-sep">
+            <span class="rate-sec-lbl">Highlights <span>(tap any)</span></span>
+            <div class="rate-tags">${tagBtns}</div>
+            <div class="rate-field-h">
+              <label for="rt_c">Written feedback <span>(optional)</span></label>
+              <span class="rate-cnt" id="rt_cnt">${(RATE_ST.comment || "").length} / 500</span>
+            </div>
+            <textarea id="rt_c" class="rate-ta" rows="3" maxlength="500" placeholder="Tell us about your nails, studio atmosphere, or ${esc(tName)}'s care..." oninput="RATE_ST.comment=this.value;const c=$('#rt_cnt');if(c)c.textContent=this.value.length+' / 500'">${esc(RATE_ST.comment)}</textarea>
+            <small class="rate-trust">Verified studio reviews help other guests choose their nail artist.</small>
+            ${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveRate()">Submit feedback</button>')}
+          </div>
         </div>`);
       }
       async function saveRate() {
@@ -1662,51 +1682,50 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         render();
         if (PAY.file && /^image\/(jpeg|png|webp)$/.test(PAY.file.type)) readRef(PAY.file); // PDFs and HEIC: typed by hand
       }
-      /* ---------- reference number: read from the receipt image on this device, always editable ---------- */
-      const refClean = (v) => String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-      const sendReady = () => !!(PAY && PAY.file && refClean(PAY.ref).length >= 6);
+      /* ---------- reference number: 13-digit numeric only, OCR-assisted & always editable ---------- */
+      const refClean = (v) => String(v || "").replace(/\D/g, "").slice(0, 13);
+      const sendReady = () => !!(PAY && PAY.file && refClean(PAY.ref).length === 13);
       function refHint() {
         if (!PAY) return "";
-        if (PAY.ocr === "reading") return "Reading the reference number from your receipt…";
-        if (PAY.ocr === "found" && !PAY.refTyped) return "Filled in from your receipt. Check that it matches, and fix it if needed.";
-        if (PAY.ocr === "none" && !refClean(PAY.ref)) return "We couldn't read it from the receipt. Please type it in.";
-        return "Required. You'll find it on your GCash or Maya receipt (Ref No.).";
+        const n = refClean(PAY.ref).length;
+        if (PAY.ocr === "reading") return "Reading the 13-digit reference number from your receipt…";
+        if (PAY.ocr === "found" && !PAY.refTyped && n === 13) return "✓ 13 / 13 digits filled from your receipt. Check that it matches, and fix it if needed.";
+        if (PAY.ocr === "none" && !n) return "We couldn't read it from the receipt. Please type the 13-digit reference number.";
+        if (n > 0 && n < 13) return `${n} / 13 digits — enter all 13 numbers from your receipt (Ref No.).`;
+        if (n === 13) return "✓ 13 / 13 digits entered. Double-check it matches your receipt.";
+        return "Required. Enter the 13-digit numeric reference number from your receipt (Ref No.).";
       }
       // Updates the hint and the Send button without redrawing, so typing isn't interrupted.
       function refState() {
         const st = $("#prefst"), b = $("#psend"), r = $("#pready");
         if (st) st.textContent = refHint();
         if (b) b.disabled = !!PAY.busy || !sendReady();
-        if (r) r.textContent = sendReady() ? "" : "Upload your receipt and check the reference number to turn on Send receipt.";
+        if (r) r.textContent = sendReady() ? "" : "Upload your receipt and enter the 13-digit reference number to turn on Send receipt.";
       }
-      // GCash: "Ref No. 9015 123 456789" (13 digits). Maya: "Reference ID" / "Ref no." with digits or letters, often in
-      // groups ("6F2A 1B3C 4D5E"), sometimes on the line below the label. OCR often misreads "No." (Na., N0) and O/0, I/1.
+      // GCash / Maya numeric Ref No.: extract exact 13 digits (repairing common OCR digit look-alikes O/0, I/1, S/5, B/8, Z/2).
       const MONTHS = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[.,]?$/i;
       function findRef(text) {
         const s = String(text || "").replace(/[|]/g, "1").replace(/[\u2014\u2013]/g, "-");
         const fixDigits = (t) => t.replace(/[Oo]/g, "0").replace(/[Il]/g, "1").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2");
-        // 1. After a "Ref No." / "Reference ID" / "Ref #" label: take the groups that follow, stop at the date or other words.
+        // 1. After a "Ref No." / "Reference ID" / "Ref #" label: gather digits and check for 13-digit match.
         const re = /\bref(?:erence)?\.?\s*(?:n[o0a]\.?|num(?:ber)?\.?|id|#|code)?\s*[:#.]?\s*([\s\S]{0,60})/gi;
         let m;
         while ((m = re.exec(s))) {
           const toks = m[1].replace(/[:#]/g, " ").split(/\s+/).filter(Boolean), keep = [];
           for (const t0 of toks) {
             const t = t0.replace(/[^A-Za-z0-9]/g, "");
-            if (!t || MONTHS.test(t0) || (/^[A-Za-z]+$/.test(t) && t.length > 3)) break; // a word like "Dec", "Date", "Amount"
-            if (keep.join("").length >= 8 && MONTHS.test(t.replace(/\d+$/, ""))) break; // the date run together: "Dec2,"
+            if (!t || MONTHS.test(t0) || (/^[A-Za-z]+$/.test(t) && t.length > 3)) break;
+            if (keep.join("").length >= 8 && MONTHS.test(t.replace(/\d+$/, ""))) break;
             keep.push(t);
             if (keep.join("").length >= 24) break;
           }
-          let c = keep.join("");
-          if (c && !/[A-Za-z]/.test(c.replace(/[OolISBZ]/g, ""))) c = fixDigits(c); // only digits and look-alikes: repair them
-          c = refClean(c);
-          const gc = c.match(/^(\d{13})[A-Z]/); if (gc) c = gc[1]; // GCash numbers are 13 digits: drop what OCR glued on
-          if (c.length >= 6 && /\d/.test(c)) return c.slice(0, 30);
+          const c = fixDigits(keep.join("")).replace(/\D/g, "");
+          if (c.length >= 13) return c.slice(0, 13);
         }
-        // 2. No label found: the 13-digit GCash pattern, then any long run of digits that isn't a phone number or an amount.
+        // 2. No label found: exact 13-digit GCash pattern ("9015 123 456789"), then any 13-digit run not starting with a phone prefix.
         const g = s.match(/\b\d{4}\s?\d{3}\s?\d{6}\b/);
-        if (g) return g[0].replace(/\s/g, "");
-        const runs = (s.match(/\b\d[\d ]{8,20}\d\b/g) || []).map((x) => x.replace(/\s/g, "")).filter((x) => x.length >= 10 && x.length <= 16 && !/^(09|639|\+?63)/.test(x));
+        if (g) return g[0].replace(/\D/g, "").slice(0, 13);
+        const runs = (s.match(/\b\d[\d ]{11,17}\d\b/g) || []).map((x) => x.replace(/\D/g, "")).filter((x) => x.length === 13 && !/^(09|639)/.test(x));
         return runs[0] || "";
       }
       let OCR_LIB = null;
@@ -1786,7 +1805,7 @@ ${a.rej ? `<div class="msg" style="margin:.7rem 0"><b>New receipt requested:</b>
 ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k, l]) => `<button type="button" class="paymb ${m === k ? "on" : ""}" aria-pressed="${m === k}" onclick="PAY.method='${k}';render()"><span class="plogo ${k}">${k === "maya" ? "maya" : "GCash"}</span><small>Pay with ${l}</small></button>`).join("")}</div>
 <h3 class="payh">3. Send ${php(amt)} by ${ml}</h3><div class="card payto">${qr ? `<figure class="payqrw"><img class="payqr" src="${esc(qr)}" alt="${own ? ml : "Salon"} payment QR code"><figcaption><span class="plogo sm ${own ? m : ""}">${own ? (m === "maya" ? "maya" : "GCash") : "QR"}</span> ${own ? "Scan with " + ml : "Scan with your " + ml + " app"}</figcaption></figure>` : ""}<div>${num ? `<div class="payacct"><span class="plogo sm ${m}">${m === "maya" ? "maya" : "GCash"}</span>${nm ? `<br><small>Account name: ${esc(nm)}</small>` : ""}<br><span class="paynum">${esc(fmtPhone(num))}</span> <button class="btn sm w" type="button" onclick="copyNum('${esc(num)}',this)">Copy number</button></div>` : '<p class="mute" style="margin:0">Scan the QR code with your ' + ml + " app.</p>"}${pay.note ? `<p class="mute" style="margin:.6rem 0 0">${esc(pay.note)}</p>` : ""}<p class="mute" style="margin:.6rem 0 0">Please put your booking number <b>${esc(a.code)}</b> in the message, if your app allows it.</p></div></div>` : `<h3 class="payh">2. Send ${php(amt)}</h3><div class="msg">The salon hasn't added its GCash or Maya details yet, so please don't send money yet. Contact the salon to arrange your payment.${contactHtml("stack")}</div>`}
 <h3 class="payh">${hasPay ? 4 : 3}. Upload your receipt</h3><div class="card"><b style="font-size:.9rem">Screenshot, photo or PDF of your ${ml} receipt</b>${dropZone({ id: "pf", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf", onchange: "pickRcpt(this)", file: PAY.file, title: "Drop your receipt here or <u>browse</u>", hint: "Required. JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and reference number are clearly visible." })}${rcptPrev()}
-<label for="pref">Reference number</label><input id="pref" maxlength="30" autocomplete="off" spellcheck="false" placeholder="e.g. 9015123456789" value="${esc(PAY.ref || "")}" oninput="PAY.ref=this.value;PAY.refTyped=true;refState()"><small class="fhint" id="prefst">${refHint()}</small>${PAY.err ? `<div class="msg">${esc(PAY.err)}</div>` : ""}<p style="margin-bottom:0"><button class="btn" id="psend" ${PAY.busy || !sendReady() ? "disabled" : ""} onclick="sendReceipt()">${PAY.busy ? "Sending..." : "Send receipt"}</button> <button class="btn w" onclick="${done()}">Pay later</button></p>${PAY.busy ? "" : `<small class="mute" id="pready">${sendReady() ? "" : "Upload your receipt and check the reference number to turn on Send receipt."}</small>`}</div>`, 720);
+<label for="pref">Reference number (13 digits)</label><input id="pref" type="text" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autocomplete="off" spellcheck="false" placeholder="e.g. 9015123456789" value="${esc(refClean(PAY.ref || ""))}" oninput="const d=refClean(this.value);if(this.value!==d)this.value=d;PAY.ref=d;PAY.refTyped=true;refState()"><small class="fhint" id="prefst">${refHint()}</small>${PAY.err ? `<div class="msg">${esc(PAY.err)}</div>` : ""}<p style="margin-bottom:0"><button class="btn" id="psend" ${PAY.busy || !sendReady() ? "disabled" : ""} onclick="sendReceipt()">${PAY.busy ? "Sending..." : "Send receipt"}</button> <button class="btn w" onclick="${done()}">Pay later</button></p>${PAY.busy ? "" : `<small class="mute" id="pready">${sendReady() ? "" : "Upload your receipt and enter the 13-digit reference number to turn on Send receipt."}</small>`}</div>`, 720);
       }
       // "m:ss" until a server-set expiry time (the clock survives a refresh because it comes from the database).
       const timeLeft = (iso) => {
@@ -1819,7 +1838,7 @@ ${hasPay ? `<h3 class="payh">2. Pay with</h3><div class="paym">${methods.map(([k
         if (!PAY || PAY.busy) return;
         if (!PAY.file) { PAY.err = "Choose a screenshot or photo of your receipt first."; return render(); }
         const ref = refClean(PAY.ref);
-        if (ref.length < 6) { PAY.err = "Enter the reference number from your receipt."; return render(); }
+        if (ref.length !== 13) { PAY.err = "Reference number must be exactly 13 digits (numbers only)."; return render(); }
         const method = PAY.method || "gcash";
         PAY.busy = true; PAY.err = ""; render();
         try {
