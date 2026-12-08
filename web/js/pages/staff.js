@@ -855,7 +855,6 @@ function render(){
   const logo='<span class="logo" onclick="go(\'dash\')"><span class="lg">f</span><span><i>fairytale</i><small>NAILS SALON</small></span></span>',
   nm=esc(ST.name),init=esc((ST.name||"S").trim().split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase()),
   pg=(PG[P]||dash)(),
-  ownerHref=/\.html$/i.test(location.pathname)?"owner-ui-enhanced.html":"/owner",
   titleRow=NAV.find(x=>x[0]===P)||NAV[0],
   animCls=MOD_ANIM||(LAST_MOD&&LAST_MOD!==P)?" mod-in":"";
   MOD_ANIM=false;LAST_MOD=P;
@@ -865,7 +864,7 @@ function render(){
     if(g)lastGrp=g;
     return `${hdr}<div class="nv ${P===k?"on":""}" onclick="go('${k}')">${l}${navCount(k)}</div>`;
   }).join("");
-  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><div class="portal-badge"><span class="pb-ic">●</span><div><b>STAFF PORTAL</b><small>Front Desk &amp; Floor</small></div></div>${navHtml}${ST.isOwner?`<a class="nv nv-switch" href="${ownerHref}">← Switch to Owner Portal</a>`:""}<div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Staff Settings">${init}</span><span><b title="${nm}" style="cursor:pointer" onclick="go('set')">${nm}</b><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><div class="bar-title"><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><span class="bar-portal">● STAFF PORTAL</span></div><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad${animCls}">${pg}</div></section></div>`;
+  $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><div class="portal-badge"><span class="pb-ic">●</span><div><b>STAFF PORTAL</b><small>Front Desk &amp; Floor</small></div></div>${navHtml}<div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Staff Settings">${init}</span><span><b title="${nm}" style="cursor:pointer" onclick="go('set')">${nm}</b><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><div class="bar-title"><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><span class="bar-portal">● STAFF PORTAL</span></div><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nm}</b></span></div><div class="pad${animCls}">${pg}</div></section></div>`;
 }
 function applyPendingLink(){
   if(!PENDING_LINK||!ST)return;

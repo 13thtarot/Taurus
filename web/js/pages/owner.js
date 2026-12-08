@@ -980,9 +980,69 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         render();
       }
       const DW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const TECH_SPECS = [
+        ["Basic Manicure & Pedicure", /basic|classic|regular|pedicure|manicure/i],
+        ["Gel Manicure", /\bgel\b.*mani|\bgel\b(?!.*pedi)/i],
+        ["Gel Pedicure", /\bgel\b.*pedi/i],
+        ["Nail Extensions / BIAB", /extension|biab|polygel|enhancement/i],
+        ["Nail Art & 3D Design", /\bart\b|design|3d|floral|chrome|ombre/i],
+        ["Spa & Relaxation", /spa|relax|massage|paraffin/i],
+        ["Nail Removal", /removal/i],
+        ["Kids Manicure & Pedicure", /kids/i],
+      ];
+      function parseTechSpecs(spStr) {
+        const raw = String(spStr || "").trim();
+        if (!raw) return [];
+        const parts = raw.split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean);
+        const picked = new Set();
+        // Exact label matches first
+        parts.forEach((p) => {
+          const exact = TECH_SPECS.find(([lbl]) => lbl.toLowerCase() === p.toLowerCase());
+          if (exact) picked.add(exact[0]);
+        });
+        // Fallback keyword matching for legacy free-text specialties (e.g. "Gel & extensions", "Basics & removal")
+        if (!picked.size) {
+          TECH_SPECS.forEach(([lbl, rx]) => { if (rx.test(raw)) picked.add(lbl); });
+        }
+        return [...picked];
+      }
+      function spTagsHtml(spStr) {
+        const list = String(spStr || "").split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean);
+        return list.length
+          ? list.map((s) => `<span class="sp-tag">${esc(s)}</span>`).join("")
+          : '<span class="mute" style="font-size:.8rem">Select specialties…</span>';
+      }
+      function spGridHtml(name, selected) {
+        const set = new Set(selected || []);
+        return `<div class="sp-grid">${TECH_SPECS.map(([lbl]) => `<label class="sp-opt"><input type="checkbox" name="${name}" value="${esc(lbl)}" ${set.has(lbl) ? "checked" : ""} onchange="spCount('${name}')"><span>${esc(lbl)}</span></label>`).join("")}</div><small class="mute" id="${name}_cnt">${set.size} ${set.size === 1 ? "specialty" : "specialties"} selected</small>`;
+      }
+      function spCount(name) {
+        const n = document.querySelectorAll(`input[name="${name}"]:checked`).length;
+        const el = $("#" + name + "_cnt");
+        if (el) el.textContent = `${n} ${n === 1 ? "specialty" : "specialties"} selected`;
+      }
+      function spPicked(name) {
+        return [...document.querySelectorAll(`input[name="${name}"]:checked`)].map((i) => i.value);
+      }
+      function editTechSp(id) {
+        const t = TE.find((x) => x.id === id);
+        if (!t) return;
+        const cur = parseTechSpecs(t.sp);
+        modal(`<h3>Specialties · ${esc(t.n)}</h3>
+        <p class="mute" style="margin-top:0">Select one or more specialties for <b>${esc(t.n)}</b>. Customers see these during booking, and they power the automatic technician recommendations.</p>
+        ${spGridHtml("esp", cur)}
+        <div id="sp_err"></div>
+        ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveTechSp(${id})">Save specialties</button>`)}`);
+      }
+      async function saveTechSp(id) {
+        const list = spPicked("esp");
+        if (!list.length) return ($("#sp_err").innerHTML = '<div class="msg" style="margin-top:.6rem">Please select at least 1 specialty.</div>');
+        modal();
+        await techSet(id, "sp", list.join(", "));
+      }
       function oteam() {
         return `<div class="row"><h3 style="margin:0">Receptionist-manager accounts</h3><button class="btn sm" onclick="acc('')">+ Add staff account</button></div><div class="card" style="margin:.6rem 0 1.4rem"><div class="tbl"><table><tr><th>Name</th><th>Email</th><th>Status</th><th style="text-align:right">Actions</th></tr>${DB.staff.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.user)}</td><td>${s.on ? "Active" : "Inactive"}</td><td style="text-align:right"><button class="btn sm w" onclick="acc('${s.id}')">Edit name</button> <button class="btn sm w" onclick="askStaffActive('${s.id}',${s.on ? "false" : "true"})">${s.on ? "Deactivate" : "Activate"}</button> <button class="btn sm w" onclick="askStaffDelete('${s.id}')">Delete</button></td></tr>`).join("") || '<tr><td colspan="4">No staff accounts yet.</td></tr>'}</table></div></div>
-<div class="row"><h3 style="margin:0">Nail technicians</h3><button class="btn sm" onclick="addTech()">+ Add technician</button></div><p class="mute">Technicians are records only. They do not have logins; receptionists assign them to appointments. Click <b>History</b> to view any technician's workload and past visits.</p><div class="card"><div class="tbl"><table><tr><th>Name</th><th>Specialty</th><th>Rating</th><th>Weekly day off</th><th>Commission %</th><th>Status</th><th style="text-align:right">Actions</th></tr>${TE.map((t) => `<tr style="${t.on === false ? "opacity:.55" : ""}"><td><input value="${esc(t.n)}" onchange="techSet(${t.id},'n',this.value)"></td><td><input value="${esc(t.sp)}" onchange="techSet(${t.id},'sp',this.value)"></td><td class="nowrap" style="color:#b8861e;font-weight:600">${techRating(t.id)}</td><td><select onchange="techSet(${t.id},'off',this.value)"><option value="" ${t.off == null ? "selected" : ""}>None</option>${DW.map((d, i) => `<option value="${i}" ${t.off === i ? "selected" : ""}>${d}</option>`).join("")}</select></td><td><input type="number" min="0" max="100" step="1" style="width:90px" value="${Math.round((t.rate ?? 0.3) * 100)}" onchange="techSet(${t.id},'rate',this.value)"></td><td><button class="btn sm w" onclick="askTechActive(${t.id})">${t.on === false ? "Activate" : "Deactivate"}</button></td><td style="text-align:right;white-space:nowrap"><button class="btn sm w" onclick="showTechHist(${t.id})">History</button> <button class="btn sm w" onclick="askTechDelete(${t.id})">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="empty">No technicians yet.</td></tr>'}</table></div><small>Commission is saved on each sale at the time it is made, so changing a rate never alters past reports.</small></div>`;
+<div class="row"><h3 style="margin:0">Nail technicians</h3><button class="btn sm" onclick="addTech()">+ Add technician</button></div><p class="mute">Technicians are records only. They do not have logins; receptionists assign them to appointments. Click any technician's <b>Specialties</b> to choose multiple skills, or <b>History</b> to view past visits.</p><div class="card"><div class="tbl"><table><tr><th>Name</th><th>Specialty</th><th>Rating</th><th>Weekly day off</th><th>Commission %</th><th>Status</th><th style="text-align:right">Actions</th></tr>${TE.map((t) => `<tr style="${t.on === false ? "opacity:.55" : ""}"><td><input value="${esc(t.n)}" onchange="techSet(${t.id},'n',this.value)"></td><td><button type="button" class="sp-btn" onclick="editTechSp(${t.id})" title="Click to choose specialties"><span class="sp-tags">${spTagsHtml(t.sp)}</span><span class="sp-edit-ic">Edit</span></button></td><td class="nowrap" style="color:#b8861e;font-weight:600">${techRating(t.id)}</td><td><select onchange="techSet(${t.id},'off',this.value)"><option value="" ${t.off == null ? "selected" : ""}>None</option>${DW.map((d, i) => `<option value="${i}" ${t.off === i ? "selected" : ""}>${d}</option>`).join("")}</select></td><td><input type="number" min="0" max="100" step="1" style="width:90px" value="${Math.round((t.rate ?? 0.3) * 100)}" onchange="techSet(${t.id},'rate',this.value)"></td><td><button class="btn sm w" onclick="askTechActive(${t.id})">${t.on === false ? "Activate" : "Deactivate"}</button></td><td style="text-align:right;white-space:nowrap"><button class="btn sm w" onclick="showTechHist(${t.id})">History</button> <button class="btn sm w" onclick="askTechDelete(${t.id})">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="empty">No technicians yet.</td></tr>'}</table></div><small>Commission is saved on each sale at the time it is made, so changing a rate never alters past reports.</small></div>`;
       }
       function showTechHist(id) {
         const t = TE.find((x) => x.id === id);
@@ -1037,17 +1097,19 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         } catch (e) { Object.assign(t, old); fail(e); }
         render();
       }
-      // TC 8 / 9: a form first, with name and specialty required.
+      // TC 8 / 9: a form first, with name and at least 1 specialty required.
       function addTech() {
-        modal(`<h3>Add technician</h3><label for="nt_n">Name</label><input id="nt_n" maxlength="60" placeholder="e.g. Ana"><small class="fhint" id="nt_n_h"></small><label for="nt_s">Specialty</label><input id="nt_s" maxlength="60" placeholder="e.g. Nail art, Gel & extensions, Pedicure & spa"><small class="fhint" id="nt_s_h">Customers see this, and it is used to recommend technicians.</small><div class="two-col" style="display:grid;grid-template-columns:1fr 1fr;gap:0 .8rem"><div><label for="nt_o">Weekly day off</label><select id="nt_o"><option value="">None</option>${DW.map((d, i) => `<option value="${i}">${d}</option>`).join("")}</select></div><div><label for="nt_r">Commission %</label><input id="nt_r" type="number" min="0" max="100" step="1" value="30"></div></div><div id="ae"></div>${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveTech()">Add technician</button>')}`);
+        modal(`<h3>Add technician</h3><label for="nt_n">Name</label><input id="nt_n" maxlength="60" placeholder="e.g. Ana"><small class="fhint" id="nt_n_h"></small><label>Specialties <small class="mute">(pick 1 or more)</small></label>${spGridHtml("nt_sp", [])}<small class="fhint" id="nt_s_h" style="display:block;margin-top:.25rem">Customers see these, and they are used to recommend technicians.</small><div class="two-col" style="display:grid;grid-template-columns:1fr 1fr;gap:0 .8rem"><div><label for="nt_o">Weekly day off</label><select id="nt_o"><option value="">None</option>${DW.map((d, i) => `<option value="${i}">${d}</option>`).join("")}</select></div><div><label for="nt_r">Commission %</label><input id="nt_r" type="number" min="0" max="100" step="1" value="30"></div></div><div id="ae"></div>${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="saveTech()">Add technician</button>')}`);
         $("#nt_n").focus();
       }
       async function saveTech() {
-        const n = $("#nt_n").value.trim().replace(/\s+/g, " "), sp = $("#nt_s").value.trim().replace(/\s+/g, " "), r = +$("#nt_r").value;
-        const bad = (id, m) => { $("#" + id + "_h").textContent = m; $("#" + id + "_h").style.color = "var(--red)"; $("#" + id).focus(); };
+        const n = $("#nt_n").value.trim().replace(/\s+/g, " "), spList = spPicked("nt_sp"), sp = spList.join(", "), r = +$("#nt_r").value;
+        const bad = (id, m) => { $("#" + id + "_h").textContent = m; $("#" + id + "_h").style.color = "var(--red)"; const el = $("#" + id); if (el) el.focus(); };
         $("#nt_n_h").textContent = "";
+        $("#nt_s_h").textContent = "Customers see these, and they are used to recommend technicians.";
+        $("#nt_s_h").style.color = "";
         if (n.length < 2) return bad("nt_n", "Enter the technician's name (at least 2 letters).");
-        if (sp.length < 3) return bad("nt_s", "Enter the specialty, e.g. Nail art. It is required.");
+        if (!spList.length) return bad("nt_s", "Please check at least 1 specialty.");
         if (!(r >= 0 && r <= 100)) return ($("#ae").innerHTML = '<div class="msg">Commission must be between 0 and 100.</div>');
         try {
           await FN.insertTechnician({ name: n, specialty: sp, day_off: $("#nt_o").value === "" ? null : +$("#nt_o").value, commission_rate: r / 100 });
@@ -2140,7 +2202,6 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           nmEsc = esc(nm),
           init = esc(String(nm || "O").trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase()),
           pg = (PG()[P] || PG().dash)();
-        const staffHref = /\.html$/i.test(location.pathname) ? "staff-ui-enhanced.html" : "/staff";
         let lastGrp = "";
         const navHtml = NAVS[V].map(([k, l, g]) => {
           const hdr = g && g !== lastGrp ? `<span class="nav-grp">${g}</span>` : "";
@@ -2152,7 +2213,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         const animCls = MOD_ANIM || (LAST_MOD && LAST_MOD !== P) ? " mod-in" : "";
         MOD_ANIM = false; LAST_MOD = P;
         $("#app").innerHTML =
-          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><div class="portal-badge"><span class="pb-ic">✦</span><div><b>${o ? "OWNER" : "STAFF"} PORTAL</b><small>${o ? "Management &amp; Analytics" : "Front Desk &amp; Floor"}</small></div></div>${navHtml}<a class="nv nv-switch" href="${staffHref}">Switch to Staff Portal →</a><div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Owner Settings">${meAv}</span><span><b title="${nmEsc}" style="cursor:pointer" onclick="go('set')">${nmEsc}</b><small>${o ? "Salon Owner" : "Receptionist-manager"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><div class="bar-title"><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><span class="bar-portal">✦ ${o ? "OWNER" : "STAFF"} PORTAL</span></div><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nmEsc}</b></span></div><div class="pad${animCls}">${pg}</div></section></div>`;
+          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><div class="portal-badge"><span class="pb-ic">✦</span><div><b>${o ? "OWNER" : "STAFF"} PORTAL</b><small>${o ? "Management &amp; Analytics" : "Front Desk &amp; Floor"}</small></div></div>${navHtml}<div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Owner Settings">${meAv}</span><span><b title="${nmEsc}" style="cursor:pointer" onclick="go('set')">${nmEsc}</b><small>${o ? "Salon Owner" : "Receptionist-manager"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><div class="bar-title"><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><span class="bar-portal">✦ ${o ? "OWNER" : "STAFF"} PORTAL</span></div><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nmEsc}</b></span></div><div class="pad${animCls}">${pg}</div></section></div>`;
       }
 
       /* ================= Supabase data layer ================= */

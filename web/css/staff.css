@@ -189,17 +189,6 @@ aside .nv.on {
   border-left-color: #2b7078;
   box-shadow: 0 2px 8px rgba(33, 87, 94, 0.09);
 }
-aside .nv-switch {
-  margin-top: 0.7rem;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid #dcc289;
-  border-left: 3px solid var(--gold);
-  border-radius: 10px;
-  background: #fbf5e4;
-  color: #6c4f1d;
-  font-weight: 600;
-}
-aside .nv-switch:hover { background: #f5e9ca; color: #523b12; }
 aside .me {
   margin-top: auto;
   display: flex;
