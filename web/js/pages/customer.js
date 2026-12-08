@@ -1590,11 +1590,13 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       }
       const err = (m) => ($("#ae").innerHTML = `<div class="msg">${esc(m)}</div>`);
       async function doGoogleLogin() {
+        const end = window.Loader ? Loader.begin("Connecting to Google…") : () => {};
+        const fallback = setTimeout(() => { if (window.Loader && Loader.reset) Loader.reset(); else end(); }, 8000);
         try {
-          if (window.Loader) Loader.begin("Connecting to Google…");
           await (FN.raw || FN).signInWithGoogle();
         } catch (e) {
-          if (window.Loader) Loader.end();
+          clearTimeout(fallback);
+          if (window.Loader && Loader.reset) Loader.reset(); else end();
           err(e.message);
         }
       }

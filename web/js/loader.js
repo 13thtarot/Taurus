@@ -236,10 +236,22 @@
     scheduleHide();
   }
 
+  function reset() {
+    pending = 0; initial = false; stickyUntil = 0;
+    clearTimeout(hideTimer); clearTimeout(slowTimer);
+    el.classList.remove("on", "quiet");
+    document.body && document.body.removeAttribute("aria-busy");
+  }
+
+  // Clear any stuck loading overlay when returning via browser Back/Forward cache (e.g. after Google OAuth).
+  window.addEventListener("pageshow", function (ev) {
+    if (ev.persisted) reset();
+  });
+
   // Safety net: never leave a user staring at a spinner if something hangs.
   setInterval(function () {
-    if (el.classList.contains("on") && Date.now() - shownAt > 60000) { pending = 0; initial = false; scheduleHide(); }
+    if (el.classList.contains("on") && Date.now() - shownAt > 60000) { reset(); }
   }, 5000);
 
-  window.Loader = { wrap: wrap, run: run, begin: begin, endInitial: endInitial, setLabel: function (t) { msg.textContent = t; } };
+  window.Loader = { wrap: wrap, run: run, begin: begin, endInitial: endInitial, reset: reset, setLabel: function (t) { msg.textContent = t; } };
 })();
