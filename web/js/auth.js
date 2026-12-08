@@ -36,6 +36,60 @@ export async function signIn(identifier, password) {
   return data.user;
 }
 
+/** Starts Google OAuth sign-in / sign-up via Supabase Auth (uses Google nickname & username automatically). */
+export async function signInWithGoogle() {
+  const redirectTo = location.origin + location.pathname;
+  const { data, error } = await sb.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo,
+      queryParams: { prompt: "select_account" },
+    },
+  });
+  if (error) {
+    const m = (error.message || "").toLowerCase();
+    if (m.includes("provider is not enabled") || m.includes("unsupported provider")) {
+      throw new Error("Google sign-in is not enabled yet. Enable Google in Supabase Auth → Providers.");
+    }
+    throw new Error(error.message || "Could not start Google sign-in. Please try again.");
+  }
+  return data;
+}
+
+/**
+ * After Google OAuth sign-in, automatically populate missing full_name (Google nickname/name),
+ * username (derived from Google email/name), and avatar_url from Google user_metadata.
+ */
+export async function syncOAuthProfile() {
+  const u = await currentUser();
+  if (!u) return null;
+  const meta = u.user_metadata || {};
+  const isOAuth = (u.app_metadata && u.app_metadata.provider && u.app_metadata.provider !== "email")
+    || (Array.isArray(u.identities) && u.identities.some((i) => i.provider && i.provider !== "email"));
+  if (!isOAuth) return null;
+  const gName = String(meta.full_name || meta.name || meta.given_name || "").trim().replace(/\s+/g, " ").slice(0, 60);
+  const gEmail = String(u.email || meta.email || "").trim().toLowerCase();
+  const baseUser = (gEmail.split("@")[0] || gName || "guest").toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 24) || "guest";
+  const gAvatar = String(meta.avatar_url || meta.picture || "").trim();
+  // Ensure profile + customer role exist via RPC if migration 0036 is installed
+  try { await sb.rpc("ensure_oauth_profile", { p_full_name: gName, p_username: baseUser, p_avatar: gAvatar }); } catch (e) { /* fallback below */ }
+  let prof = null;
+  try { prof = must(await sb.from("profiles").select("*").eq("id", u.id).single()); } catch (e) { return null; }
+  const patch = {};
+  if (!prof.full_name && gName) patch.full_name = gName;
+  if (!prof.username && baseUser) patch.username = baseUser;
+  if (!prof.email && gEmail) patch.email = gEmail;
+  if ("avatar_url" in prof && !prof.avatar_url && gAvatar) patch.avatar_url = gAvatar;
+  if (!Object.keys(patch).length) return prof;
+  const r = await sb.from("profiles").update(patch).eq("id", u.id).select().single();
+  if (r.error && (r.error.code === "23505" || /duplicate key/i.test(r.error.message)) && patch.username) {
+    patch.username = baseUser.slice(0, 18) + "_" + Math.random().toString(36).slice(2, 6);
+    const r2 = await sb.from("profiles").update(patch).eq("id", u.id).select().single();
+    return r2.error ? prof : r2.data;
+  }
+  return r.error ? prof : r.data;
+}
+
 export async function signOut() {
   try { localStorage.removeItem("ft-owner-auth"); localStorage.removeItem("ft-staff-auth"); } catch (e) { /* ignore */ }
   return sb.auth.signOut();
@@ -152,7 +206,7 @@ export async function sendPasswordReset(identifier) {
 export async function recoveryFromUrl() {
   const h = new URLSearchParams(location.hash.replace(/^#/, ""));
   const clean = () => history.replaceState(null, "", location.pathname + location.search);
-  if (h.get("error_code") || (h.get("error") && h.get("error_description"))) { clean(); return "expired"; }
+  if (h.get("type") === "recovery" && (h.get("error_code") || (h.get("error") && h.get("error_description")))) { clean(); return "expired"; }
   if (h.get("type") !== "recovery" || !h.get("access_token")) return null;
   const { error } = await sb.auth.setSession({ access_token: h.get("access_token"), refresh_token: h.get("refresh_token") || "" });
   clean();

@@ -108,6 +108,10 @@ check("Customer render preserves header shell & scroll position on same-page cli
 check("Unified single login page redirects Owner & Staff straight to their portals",
   customerPageTxt.includes("myHomePortal()") && customerPageTxt.includes('portalUrl(dest)') &&
   staffPageTxt.includes('portalUrl("login")') && ownerPageTxt.includes('portalUrl("login")'));
+check("Google OAuth login & auto-profile sync wired in Login & Sign-up",
+  customerPageTxt.includes("doGoogleLogin()") && customerPageTxt.includes("Continue with Google") &&
+  fs.readFileSync(path.join(WEB, "js", "auth.js"), "utf8").includes("signInWithGoogle") &&
+  fs.readFileSync(path.join(WEB, "js", "auth.js"), "utf8").includes("syncOAuthProfile"));
 
 console.log("\n4. SQL migrations check");
 const migs = fs.readdirSync(path.join(ROOT, "supabase", "migrations")).sort();
@@ -122,6 +126,7 @@ for (const m of [
   "20260101000033_logic_integrity_fixes.sql",
   "20260101000034_gcash_only_and_flow_fixes.sql",
   "20260101000035_phone_loyalty_and_counter_gcash_ref.sql",
+  "20260101000036_google_oauth_profile_sync.sql",
 ]) {
   check(`Migration present: ${m}`, migs.includes(m));
 }
