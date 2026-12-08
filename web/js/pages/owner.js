@@ -2170,17 +2170,53 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
       }
       function ogal() {
         if (GALERR) return `<div class="card"><h3>The gallery isn't set up yet</h3><p class="mute">Run <b>database_gallery.sql</b> once in the Supabase SQL Editor, then reload this page.</p><small>${esc(GALERR)}</small></div>`;
-        const cards = GAL.map((g, i) => `<div class="card gcard" style="${g.active ? "" : "opacity:.55"}"><div class="gimg"><img src="${esc(g.url)}" alt="" style="object-position:center ${g.focus}"></div>
-<input value="${esc(g.title)}" maxlength="60" aria-label="Photo title" onchange="galSet(${g.id},{title:this.value.trim()||'Untitled'})">
-<div class="row"><select aria-label="Which part of the photo stays visible" onchange="galSet(${g.id},{focus:this.value})">${["top", "center", "bottom"].map((f) => `<option value="${f}" ${g.focus === f ? "selected" : ""}>Focus: ${f}</option>`).join("")}</select><label class="btn w sm" style="cursor:pointer">Replace<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="galReplace(${g.id},this)"></label></div>
-<div class="row"><button class="btn w sm" ${i ? "" : "disabled"} onclick="galMove(${g.id},-1)" aria-label="Move earlier">${ic("chevron-left")}</button><button class="btn w sm" ${i < GAL.length - 1 ? "" : "disabled"} onclick="galMove(${g.id},1)" aria-label="Move later">${ic("chevron-right")}</button><button class="btn w sm" onclick="galSet(${g.id},{active:${!g.active}})">${g.active ? "Hide" : "Show"}</button><button class="btn w sm" onclick="galDel(${g.id})">Delete</button></div></div>`).join("");
-        return `<div class="row"><h3 style="margin:0">Gallery photos</h3><button class="btn sm" onclick="galAddM()">+ Add photo</button></div><p class="mute">These photos appear on the customer site's Gallery page, in this order. Any photo size works: it is resized and cropped to fit, and <b>Focus</b> picks which part stays visible. Hidden photos are kept but not shown to customers.</p><div class="ggrid">${cards || '<p class="mute">No photos yet. Add your first one.</p>'}</div>`;
+        const visCnt = GAL.filter((g) => g.active).length;
+        const cards = GAL.map((g, i) => `<div class="gcard${g.active ? "" : " is-hidden"}">
+          <div class="gimg">
+            <img src="${esc(g.url)}" alt="${esc(g.title)}" style="object-position:center ${g.focus}">
+            <div class="gimg-top">
+              <span class="gbadge-idx">#${i + 1}</span>
+              <span class="gbadge-st ${g.active ? "on" : "off"}">${g.active ? "Visible" : "Hidden"}</span>
+            </div>
+            <button type="button" class="gimg-chg" onclick="galImgM(${g.id})">${ic("image")} Change image</button>
+          </div>
+          <div class="gbody">
+            <input class="gtitle" value="${esc(g.title)}" maxlength="60" aria-label="Photo title" placeholder="Photo title" onchange="galSet(${g.id},{title:this.value.trim()||'Untitled'})">
+            <div class="gfoot">
+              <select class="gfocus" aria-label="Which part of the photo stays visible" onchange="galSet(${g.id},{focus:this.value})">${["top", "center", "bottom"].map((f) => `<option value="${f}" ${g.focus === f ? "selected" : ""}>Focus: ${f}</option>`).join("")}</select>
+              <div class="gacts">
+                <button type="button" class="btn w sm" ${i ? "" : "disabled"} onclick="galMove(${g.id},-1)" title="Move left" aria-label="Move earlier">${ic("chevron-left")}</button>
+                <button type="button" class="btn w sm" ${i < GAL.length - 1 ? "" : "disabled"} onclick="galMove(${g.id},1)" title="Move right" aria-label="Move later">${ic("chevron-right")}</button>
+                <button type="button" class="btn w sm" onclick="galSet(${g.id},{active:${!g.active}})">${g.active ? "Hide" : "Show"}</button>
+              </div>
+            </div>
+          </div>
+        </div>`).join("");
+        return `<div class="gal-head"><div class="gal-head-l"><h3>Gallery photos <span class="gal-meta"><span class="pill completed">${visCnt} visible</span>${GAL.length - visCnt ? `<span class="pill pending">${GAL.length - visCnt} hidden</span>` : ""}</span></h3><p>These photos appear on the customer Gallery page in order. Click <b>Change image</b> on any card to swap or remove a picture, or adjust <b>Focus</b> to choose the crop area.</p></div><button class="btn" onclick="galAddM()">+ Add photo</button></div><div class="ggrid">${cards || '<div class="card"><p class="mute" style="margin:0">No photos yet. Click <b>+ Add photo</b> to upload your first nail photo.</p></div>'}</div>`;
+      }
+      function galImgM(id) {
+        const g = GAL.find((x) => x.id === id);
+        if (!g) return;
+        modal(`<h3>Change image · ${esc(g.title)}</h3>
+        <div class="gal-prev"><img src="${esc(g.url)}" alt="${esc(g.title)}" style="object-position:center ${g.focus}"></div>
+        <div class="gal-choices">
+          <label class="gal-choice">
+            <b>Change picture</b>
+            <small>Upload a new JPG, PNG or WebP</small>
+            <input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="galReplace(${g.id},this)">
+          </label>
+          <button type="button" class="gal-choice danger" onclick="galDel(${g.id})">
+            <b>Remove picture</b>
+            <small>Delete this photo from gallery</small>
+          </button>
+        </div>
+        ${MF('<button class="btn w" onclick="modal()">Cancel</button>')}`);
       }
       const galDo = async (fn, msg) => { try { await fn(); if (msg) toast(msg); await loadGal(); } catch (e) { fail(e); } render(); };
       const galSet = (id, patch) => galDo(() => FN.updateGalleryItem(id, patch)),
         galMove = (id, d) => galDo(() => FN.moveGalleryItem(id, d)),
-        galReplace = (id, inp) => { const f = inp.files[0]; if (f) galDo(() => FN.replaceGalleryPhoto(id, f), "Photo replaced"); },
-        galDel = (id) => modal(`<h3>Delete this photo?</h3><p class="mute">It will disappear from the customer gallery. (Use Hide if you only want to pause it.)</p>${MF(`<button class="btn w" onclick="modal()">Keep</button><button class="btn" onclick="modal();galDo(()=>FN.deleteGalleryItem(${id}),'Photo deleted')">Delete</button>`)}`),
+        galReplace = (id, inp) => { const f = inp.files[0]; if (f) { modal(); galDo(() => FN.replaceGalleryPhoto(id, f), "Picture updated"); } },
+        galDel = (id) => modal(`<h3>Remove this picture?</h3><p class="mute">It will be permanently removed from the customer gallery. (Use <b>Hide</b> on the card if you only want to pause it.)</p>${MF(`<button class="btn" onclick="modal()">Keep picture</button><button class="btn danger" onclick="modal();galDo(()=>FN.deleteGalleryItem(${id}),'Picture removed')">Remove picture</button>`)}`),
         // Show the chosen file name in the drop box (the modal is not re-rendered, so update it in place).
         galPicked = (el) => { const z = el.closest(".dz"), f = el.files && el.files[0]; if (!z || !f) return; z.classList.add("has"); z.querySelector(".dz-t").innerHTML = `<b>${esc(f.name)}</b><small>Click or drop another file to replace it</small>`; z.querySelector(".dz-ic").innerHTML = ic("image"); },
         galAddM = () => modal(`<h3>Add a photo</h3>${fld("gt", "Title (shown on the photo)")}<label for="gf">Photo</label>${dropZone({ id: "gf", accept: "image/jpeg,image/png,image/webp", onchange: "galPicked(this)", title: "Drop a photo here or <u>browse</u>", hint: "JPG, PNG or WebP" })}<label>Focus</label><select id="gx"><option value="center">center</option><option value="top">top</option><option value="bottom">bottom</option></select><div id="ge"></div>${MF('<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="galAdd()">Add photo</button>')}`);
