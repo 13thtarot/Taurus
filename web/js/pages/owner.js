@@ -309,12 +309,12 @@
           }
         }
       }
-      function oToggleTech(id) {
+      function oSetTechStatus(id, val) {
         const t = TE.find((x) => x.id === id);
         if (!t || !window.FN_SYNC) return;
-        const t0 = today(), w = new Date(t0 + "T00:00").getDay();
-        const next = FN_SYNC.cycleTechStatus(t0, id, t.off === w);
-        toast(`${t.n}: ${next === "on" ? "On duty" : next === "break" ? "On break" : "Off duty"}`);
+        const st = ["on", "break", "off"].includes(val) ? val : "on";
+        FN_SYNC.setTechStatus(today(), id, st);
+        toast(`${t.n}: ${st === "on" ? "On Duty" : st === "break" ? "On Break" : "Off Duty"}`);
         render();
       }
       function opage(list, key, per = 15) {
@@ -324,8 +324,8 @@
         if (cur < 1) cur = 1;
         OPAG[key] = cur;
         const start = (cur - 1) * per, items = list.slice(start, start + per);
-        const html = total > per
-          ? `<div class="pager"><span><b>${start + 1}–${Math.min(start + per, total)}</b> of <b>${total}</b></span><span class="pg-btns"><button type="button" class="pg-btn" aria-label="Previous page" data-tip="Newer / Previous page" ${cur <= 1 ? "disabled" : ""} onclick="OPAG['${key}']=${cur - 1};render()">‹</button><button type="button" class="pg-btn" aria-label="Next page" data-tip="Older / Next page" ${cur >= pages ? "disabled" : ""} onclick="OPAG['${key}']=${cur + 1};render()">›</button></span></div>`
+        const html = total > 0
+          ? `<div class="pager"><span>Showing <b>${start + 1}–${Math.min(start + per, total)}</b> of <b>${total}</b> · Page <b>${cur}</b> of <b>${pages}</b></span><span class="pg-btns"><button type="button" class="pg-btn" aria-label="Previous page" data-tip="Previous page" ${cur <= 1 ? "disabled" : ""} onclick="OPAG['${key}']=${cur - 1};render()">‹</button><button type="button" class="pg-btn" aria-label="Next page" data-tip="Next page" ${cur >= pages ? "disabled" : ""} onclick="OPAG['${key}']=${cur + 1};render()">›</button></span></div>`
           : "";
         return { items, html };
       }
@@ -561,7 +561,7 @@
           const init = (t.n || "?").split(" ").map((x) => x[0]).join("").slice(0, 2).toUpperCase();
           const stCls = isOff ? "off" : isBreak ? "break" : inSvc ? "busy" : "on";
           const stTxt = isOff ? "Off duty today" : isBreak ? "On break" : inSvc ? "In service · " + esc(inSvc.name) : "Working · Available";
-          const nextLbl = isOff ? "Set On Duty" : isBreak ? "Set Off Duty" : "Set Break";
+          const curSt = isOff ? "off" : isBreak ? "break" : "on";
           const tTip = isOff
             ? `${t.n} is off duty today (${DN[w]}).`
             : isBreak
@@ -569,7 +569,7 @@
               : inSvc
                 ? `${t.n} (${t.sp || "Nail Tech"}) is currently serving ${inSvc.name} (${inSvc.svc}). ${myToday.length} total booking(s) today.`
                 : `${t.n} (${t.sp || "Nail Tech"}) is on duty and available. ${myToday.length} booking(s) assigned today.`;
-          return `<div class="tech-card ${stCls}" style="cursor:pointer" onclick="showTechHist(${t.id})" data-tip="${esc(tTip + "\nClick card for history, or click the button to toggle shift status.")}"><span class="tech-av">${esc(init)}</span><div class="tech-meta"><b>${esc(t.n)}</b><small>${esc(t.sp || "Nail Technician")} · ${myToday.length} appt${myToday.length === 1 ? "" : "s"} today</small><span class="tech-st ${stCls}"><i></i>${stTxt}</span><div><button type="button" class="tech-tog" onclick="event.stopPropagation();oToggleTech(${t.id})">${nextLbl}</button></div></div></div>`;
+          return `<div class="tech-card ${stCls}" style="cursor:pointer" onclick="showTechHist(${t.id})" data-tip="${esc(tTip + "\nClick card for history, or use the dropdown to set shift status.")}"><span class="tech-av">${esc(init)}</span><div class="tech-meta"><b>${esc(t.n)}</b><small>${esc(t.sp || "Nail Technician")} · ${myToday.length} appt${myToday.length === 1 ? "" : "s"} today</small><span class="tech-st ${stCls}"><i></i>${stTxt}</span><div><select class="tech-tog" aria-label="Shift status for ${esc(t.n)}" style="width:auto;padding:.24rem .55rem;font-size:.76rem" onclick="event.stopPropagation()" onchange="event.stopPropagation();oSetTechStatus(${t.id},this.value)"><option value="on" ${curSt === "on" ? "selected" : ""}>On Duty</option><option value="break" ${curSt === "break" ? "selected" : ""}>On Break</option><option value="off" ${curSt === "off" ? "selected" : ""}>Off Duty</option></select></div></div></div>`;
         }).join("");
         const uniqClients = new Set(DB.appts.filter((a) => a.status !== "expired").map((a) => (a.name || "").trim().toLowerCase() + "|" + (a.phone || ""))).size;
         const canCnt = DB.appts.filter((a) => inR(a, f, t0) && a.status === "cancelled").length;
@@ -665,11 +665,11 @@ ${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Custom
         const x0 = 34, x1 = 564, w = x1 - x0, colW = w / Math.max(hrs.length, 1), bw = Math.min(34, Math.max(16, Math.floor(colW * 0.58)));
         const bars = vals.map((v, i) => {
           const cx = x0 + i * colW + colW / 2, x = cx - bw / 2, bh = Math.round((v / mx) * 100), y = 128 - bh;
-          const lbl = hrs[i] > 12 ? (hrs[i] - 12) + "p" : hrs[i] === 12 ? "12p" : hrs[i] + "a";
+          const lbl = hrs[i] > 12 ? (hrs[i] - 12) + "pm" : hrs[i] === 12 ? "12pm" : hrs[i] === 0 ? "12am" : hrs[i] + "am";
           const tip = `${m2t(hrs[i] * 60)} — ${v} completed visit${v === 1 ? "" : "s"}`;
-          return `<rect x="${x.toFixed(1)}" y="${y}" width="${bw}" height="${Math.max(bh, v ? 4 : 0)}" rx="5" fill="var(--deep)" data-tip="${esc(tip)}" style="cursor:pointer"></rect>${v ? `<text x="${cx.toFixed(1)}" y="${y - 5}" text-anchor="middle" font-size="10" fill="var(--ink)" font-weight="600">${v}</text>` : ""}<text x="${cx.toFixed(1)}" y="146" text-anchor="middle" font-size="10" fill="var(--mute)">${lbl}</text>`;
+          return `<rect x="${x.toFixed(1)}" y="${y}" width="${bw}" height="${Math.max(bh, v ? 4 : 0)}" rx="5" fill="var(--deep)" data-tip="${esc(tip)}" style="cursor:pointer"></rect>${v ? `<text x="${cx.toFixed(1)}" y="${y - 5}" text-anchor="middle" font-size="10" fill="var(--ink)" font-weight="600">${v}</text>` : ""}<text x="${cx.toFixed(1)}" y="148" text-anchor="middle" font-size="10" fill="var(--mute)">${lbl}</text>`;
         }).join("");
-        return `<svg viewBox="0 0 580 156" style="width:100%;height:auto;display:block;margin-top:.4rem" role="img" aria-label="Busiest hours chart"><line x1="${x0}" y1="28" x2="${x1}" y2="28" stroke="var(--line)" stroke-dasharray="3 3"/><line x1="${x0}" y1="78" x2="${x1}" y2="78" stroke="var(--line)" stroke-dasharray="3 3"/><line x1="${x0}" y1="128" x2="${x1}" y2="128" stroke="var(--line)"/><text x="${x0 - 8}" y="32" text-anchor="end" font-size="10" fill="var(--mute)">${mx}</text><text x="${x0 - 8}" y="82" text-anchor="end" font-size="10" fill="var(--mute)">${mid}</text><text x="${x0 - 8}" y="132" text-anchor="end" font-size="10" fill="var(--mute)">0</text>${bars}</svg>`;
+        return `<svg viewBox="0 0 580 166" style="width:100%;height:auto;display:block;margin-top:.4rem" role="img" aria-label="Busiest hours chart"><line x1="${x0}" y1="28" x2="${x1}" y2="28" stroke="var(--line)" stroke-dasharray="3 3"/><line x1="${x0}" y1="78" x2="${x1}" y2="78" stroke="var(--line)" stroke-dasharray="3 3"/><line x1="${x0}" y1="128" x2="${x1}" y2="128" stroke="var(--line)"/><text x="${x0 - 8}" y="32" text-anchor="end" font-size="10" fill="var(--mute)">${mx}</text><text x="${x0 - 8}" y="82" text-anchor="end" font-size="10" fill="var(--mute)">${mid}</text><text x="${x0 - 8}" y="132" text-anchor="end" font-size="10" fill="var(--mute)">0</text>${bars}</svg>`;
       }
       function orep() {
         RG = RG || { f: dAgo(29), t: today() };
@@ -1058,8 +1058,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         await techSet(id, "sp", list.join(", "));
       }
       function oteam() {
-        return `<div class="row"><h3 style="margin:0">Receptionist-manager accounts</h3><button class="btn sm" onclick="acc('')">+ Add staff account</button></div><div class="card" style="margin:.6rem 0 1.4rem"><div class="tbl"><table><tr><th>Name</th><th>Email</th><th>Status</th><th style="text-align:right">Actions</th></tr>${DB.staff.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.user)}</td><td>${s.on ? "Active" : "Inactive"}</td><td style="text-align:right"><button class="btn sm w" onclick="acc('${s.id}')">Edit name</button> <button class="btn sm w" onclick="askStaffActive('${s.id}',${s.on ? "false" : "true"})">${s.on ? "Deactivate" : "Activate"}</button> <button class="btn sm w" onclick="askStaffDelete('${s.id}')">Delete</button></td></tr>`).join("") || '<tr><td colspan="4">No staff accounts yet.</td></tr>'}</table></div></div>
-<div class="row"><h3 style="margin:0">Nail technicians</h3><button class="btn sm" onclick="addTech()">+ Add technician</button></div><p class="mute">Technicians are records only. They do not have logins; receptionists assign them to appointments. Click any technician's <b>Specialties</b> to choose multiple skills, or <b>History</b> to view past visits.</p><div class="card"><div class="tbl"><table><tr><th>Name</th><th>Specialty</th><th>Rating</th><th>Weekly day off</th><th>Commission %</th><th>Status</th><th style="text-align:right">Actions</th></tr>${TE.map((t) => `<tr style="${t.on === false ? "opacity:.55" : ""}"><td><input value="${esc(t.n)}" onchange="techSet(${t.id},'n',this.value)"></td><td><button type="button" class="sp-btn" onclick="editTechSp(${t.id})" title="Click to choose specialties"><span class="sp-tags">${spTagsHtml(t.sp)}</span><span class="sp-edit-ic">Edit</span></button></td><td class="nowrap" style="color:#b8861e;font-weight:600">${techRating(t.id)}</td><td><select onchange="techSet(${t.id},'off',this.value)"><option value="" ${t.off == null ? "selected" : ""}>None</option>${DW.map((d, i) => `<option value="${i}" ${t.off === i ? "selected" : ""}>${d}</option>`).join("")}</select></td><td><input type="number" min="0" max="100" step="1" style="width:90px" value="${Math.round((t.rate ?? 0.3) * 100)}" onchange="techSet(${t.id},'rate',this.value)"></td><td><button class="btn sm w" onclick="askTechActive(${t.id})">${t.on === false ? "Activate" : "Deactivate"}</button></td><td style="text-align:right;white-space:nowrap"><button class="btn sm w" onclick="showTechHist(${t.id})">History</button> <button class="btn sm w" onclick="askTechDelete(${t.id})">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="empty">No technicians yet.</td></tr>'}</table></div><small>Commission is saved on each sale at the time it is made, so changing a rate never alters past reports.</small></div>`;
+        const spg = opage(DB.staff, "team_staff", 10);
+        const tpg = opage(TE, "team_techs", 10);
+        return `<div class="row"><h3 style="margin:0">Receptionist-manager accounts</h3><button class="btn sm" onclick="acc('')">+ Add staff account</button></div><div class="card" style="margin:.6rem 0 1.4rem"><div class="tbl"><table><tr><th>Name</th><th>Email</th><th>Status</th><th style="text-align:right">Actions</th></tr>${spg.items.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.user)}</td><td>${s.on ? "Active" : "Inactive"}</td><td style="text-align:right"><button class="btn sm w" onclick="acc('${s.id}')">Edit name</button> <button class="btn sm w" onclick="askStaffActive('${s.id}',${s.on ? "false" : "true"})">${s.on ? "Deactivate" : "Activate"}</button> <button class="btn sm w" onclick="askStaffDelete('${s.id}')">Delete</button></td></tr>`).join("") || '<tr><td colspan="4">No staff accounts yet.</td></tr>'}</table></div>${spg.html}</div>
+<div class="row"><h3 style="margin:0">Nail technicians</h3><button class="btn sm" onclick="addTech()">+ Add technician</button></div><p class="mute">Technicians are records only. They do not have logins; receptionists assign them to appointments. Click any technician's <b>Specialties</b> to choose multiple skills, or <b>History</b> to view past visits.</p><div class="card"><div class="tbl"><table><tr><th>Name</th><th>Specialty</th><th>Rating</th><th>Weekly day off</th><th>Commission %</th><th>Status</th><th style="text-align:right">Actions</th></tr>${tpg.items.map((t) => `<tr style="${t.on === false ? "opacity:.55" : ""}"><td><input value="${esc(t.n)}" onchange="techSet(${t.id},'n',this.value)"></td><td><button type="button" class="sp-btn" onclick="editTechSp(${t.id})" title="Click to choose specialties"><span class="sp-tags">${spTagsHtml(t.sp)}</span><span class="sp-edit-ic">Edit</span></button></td><td class="nowrap" style="color:#b8861e;font-weight:600">${techRating(t.id)}</td><td><select onchange="techSet(${t.id},'off',this.value)"><option value="" ${t.off == null ? "selected" : ""}>None</option>${DW.map((d, i) => `<option value="${i}" ${t.off === i ? "selected" : ""}>${d}</option>`).join("")}</select></td><td><input type="number" min="0" max="100" step="1" style="width:90px" value="${Math.round((t.rate ?? 0.3) * 100)}" onchange="techSet(${t.id},'rate',this.value)"></td><td><button class="btn sm w" onclick="askTechActive(${t.id})">${t.on === false ? "Activate" : "Deactivate"}</button></td><td style="text-align:right;white-space:nowrap"><button class="btn sm w" onclick="showTechHist(${t.id})">History</button> <button class="btn sm w" onclick="askTechDelete(${t.id})">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="empty">No technicians yet.</td></tr>'}</table></div>${tpg.html}<small>Commission is saved on each sale at the time it is made, so changing a rate never alters past reports.</small></div>`;
       }
       function showTechHist(id) {
         const t = TE.find((x) => x.id === id);
@@ -1264,9 +1266,10 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           const totBase = summaries.reduce((s, x) => s + x.base, 0);
           const totComm = summaries.reduce((s, x) => s + x.comm, 0);
           const unpaidCnt = summaries.filter((x) => x.comm > 0 && !x.settled).length;
+          const sumPg = opage(summaries, "comm_all", 10);
           return `<div class="cm-bar noprint">
             <div class="cm-bar-row">
-              <div class="cm-bar-grp"><select aria-label="Filter by technician" style="width:auto" onchange="CM.t=+this.value;OPAG.payouts=1;render()">${techOpts}</select>${dateFilterHtml}</div>
+              <div class="cm-bar-grp"><select aria-label="Filter by technician" style="width:auto" onchange="CM.t=+this.value;OPAG.payouts=1;OPAG.comm_lines=1;render()">${techOpts}</select>${dateFilterHtml}</div>
               <div class="cm-bar-grp"><button class="btn w sm" onclick="csv()">Export CSV</button><button class="btn w sm" onclick="print()">Print Report</button></div>
             </div>
             <div class="cm-bar-row">
@@ -1275,31 +1278,32 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
             </div>
           </div>
 <div class="stats" style="margin-bottom:1rem"><div class="card stat"><small>Completed Services</small><b>${totSvc}</b><small>${esc(fmtD(CM.f))} – ${esc(fmtD(CM.e))}</small></div><div class="card stat"><small>Total Sales (Before VAT)</small><b>${php(totBase)}</b><small>Walk-ins included · voided excluded</small></div><div class="card stat"><small>Total Commissions</small><b>${php(totComm)}</b><small>${unpaidCnt ? unpaidCnt + " technician" + (unpaidCnt === 1 ? "" : "s") + " pending payout" : "All earned commissions settled"}</small></div></div>
-<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;margin-bottom:.4rem"><div><b>All Technicians · Commission Summary</b><br><small class="mute">Click any technician row to inspect their itemized services and commission breakdown.</small></div></div><div class="tbl"><table><tr><th>Technician</th><th>Rate</th><th>Services</th><th>Sales (before VAT)</th><th>Commission</th><th>Status</th><th style="text-align:right">Actions</th></tr>${summaries.map(({ t, count, base, comm, settled }) => {
+<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;margin-bottom:.4rem"><div><b>All Technicians · Commission Summary</b><br><small class="mute">Click any technician row to inspect their itemized services and commission breakdown.</small></div></div><div class="tbl"><table><tr><th>Technician</th><th>Rate</th><th>Services</th><th>Sales (before VAT)</th><th>Commission</th><th>Status</th><th style="text-align:right">Actions</th></tr>${sumPg.items.map(({ t, count, base, comm, settled }) => {
             const ini = esc(String(t.n || "T").trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase());
             const stPill = settled ? `<span class="pill completed" data-tip="Paid via ${esc(oPayLbl(settled.method))} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>`
               : comm > 0 ? '<span class="pill pending">Unpaid</span>'
               : '<span class="mute">No sales</span>';
-            return `<tr class="clk-row" onclick="CM.t=${t.id};OPAG.payouts=1;render()" style="${t.on === false ? "opacity:.6" : ""}">
+            return `<tr class="clk-row" onclick="CM.t=${t.id};OPAG.payouts=1;OPAG.comm_lines=1;render()" style="${t.on === false ? "opacity:.6" : ""}">
               <td class="nowrap"><div style="display:flex;align-items:center;gap:.55rem"><span class="tech-av" style="width:32px;height:32px;font-size:.76rem;flex:0 0 32px">${ini}</span><div><b>${esc(t.n)}</b> <span style="color:#b8861e;font-weight:600;font-size:.78rem">${techRating(t.id)}</span><br><small class="mute">${esc(t.sp || "Nail Technician")}</small></div></div></td>
               <td class="nowrap">${Math.round((t.rate ?? 0.3) * 100)}%</td>
               <td class="nowrap">${count}</td>
               <td class="nowrap">${php(base)}</td>
               <td class="nowrap"><b>${php(comm)}</b></td>
               <td class="nowrap">${stPill}</td>
-              <td style="text-align:right;white-space:nowrap" onclick="event.stopPropagation()"><button class="btn sm w" onclick="CM.t=${t.id};OPAG.payouts=1;render()">View details</button>${comm > 0 ? ` <button class="btn sm" onclick="payCommM(${t.id},${count},${base.toFixed(2)},${comm.toFixed(2)})">${settled ? "Update payout" : "Mark as Paid"}</button>` : ""}</td>
+              <td style="text-align:right;white-space:nowrap" onclick="event.stopPropagation()"><button class="btn sm w" onclick="CM.t=${t.id};OPAG.payouts=1;OPAG.comm_lines=1;render()">View details</button>${comm > 0 ? ` <button class="btn sm" onclick="payCommM(${t.id},${count},${base.toFixed(2)},${comm.toFixed(2)})">${settled ? "Update payout" : "Mark as Paid"}</button>` : ""}</td>
             </tr>`;
-          }).join("") || '<tr><td colspan="7" class="empty">No technicians yet.</td></tr>'}<tr><th colspan="2">Total (${summaries.length} technicians)</th><th>${totSvc}</th><th>${php(totBase)}</th><th>${php(totComm)}</th><th colspan="2"></th></tr></table></div></div>
+          }).join("") || '<tr><td colspan="7" class="empty">No technicians yet.</td></tr>'}<tr><th colspan="2">Total (${summaries.length} technicians)</th><th>${totSvc}</th><th>${php(totBase)}</th><th>${php(totComm)}</th><th colspan="2"></th></tr></table></div>${sumPg.html}</div>
 ${payoutRows(DB.payouts || [])}`;
         }
         const L = cmRows(CM.t),
+          lPg = opage(L, "comm_lines", 15),
           baseTot = L.reduce((t, r) => t + r.base, 0),
           tot = L.reduce((t, r) => t + r.c, 0),
           settled = (DB.payouts || []).find((p) => p.technician_id === CM.t && p.period_from === CM.f && p.period_to === CM.e),
           techPayouts = (DB.payouts || []).filter((p) => p.technician_id === CM.t);
         return `<div class="cm-bar noprint">
           <div class="cm-bar-row">
-            <div class="cm-bar-grp"><button class="btn w sm" onclick="CM.t=0;OPAG.payouts=1;render()">← All technicians</button><select aria-label="Filter by technician" style="width:auto" onchange="CM.t=+this.value;OPAG.payouts=1;render()">${techOpts}</select>${dateFilterHtml}</div>
+            <div class="cm-bar-grp"><button class="btn w sm" onclick="CM.t=0;OPAG.payouts=1;render()">← All technicians</button><select aria-label="Filter by technician" style="width:auto" onchange="CM.t=+this.value;OPAG.payouts=1;OPAG.comm_lines=1;render()">${techOpts}</select>${dateFilterHtml}</div>
             <div class="cm-bar-grp">${tot > 0 ? `<button class="btn sm" onclick="payCommM(${CM.t},${L.length},${baseTot.toFixed(2)},${tot.toFixed(2)})">${settled ? "Update payout" : "Mark as Paid"}</button>` : ""}<button class="btn w sm" onclick="csv()">Export CSV</button><button class="btn w sm" onclick="print()">Print Report</button></div>
           </div>
           <div class="cm-bar-row">
@@ -1307,7 +1311,7 @@ ${payoutRows(DB.payouts || [])}`;
             ${periodSummary}
           </div>
         </div>
-<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><div><b>Commission report: ${esc(te(CM.t))}</b> <span style="color:#b8861e;font-weight:600;margin-left:.3rem">${techRating(CM.t)}</span><br><small>${esc(fmtD(CM.f))} to ${esc(fmtD(CM.e))} · Each technician's commission rate (saved when the sale was made), on the price before VAT. Includes walk-in sales; voided bills are excluded.</small></div>${settled ? `<span class="pill completed" data-tip="Paid via ${esc(oPayLbl(settled.method))} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>` : ""}</div><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount (before VAT)</th><th>Commission</th></tr>${L.map((r) => `<tr><td>${esc(fmtD(r.date))}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5" class="mute">No completed service lines in this range.</td></tr>'}<tr><th colspan="3">Total (${L.length} service${L.length === 1 ? "" : "s"})</th><th>${php(baseTot)}</th><th>${php(tot)}</th></tr></table></div></div>
+<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><div><b>Commission report: ${esc(te(CM.t))}</b> <span style="color:#b8861e;font-weight:600;margin-left:.3rem">${techRating(CM.t)}</span><br><small>${esc(fmtD(CM.f))} to ${esc(fmtD(CM.e))} · Each technician's commission rate (saved when the sale was made), on the price before VAT. Includes walk-in sales; voided bills are excluded.</small></div>${settled ? `<span class="pill completed" data-tip="Paid via ${esc(oPayLbl(settled.method))} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>` : ""}</div><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount (before VAT)</th><th>Commission</th></tr>${lPg.items.map((r) => `<tr><td>${esc(fmtD(r.date))}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5" class="mute">No completed service lines in this range.</td></tr>'}<tr><th colspan="3">Total (${L.length} service${L.length === 1 ? "" : "s"})</th><th>${php(baseTot)}</th><th>${php(tot)}</th></tr></table></div>${lPg.html}</div>
 ${payoutRows(techPayouts)}`;
       }
       function payCommM(techId, cnt, base, tot) {

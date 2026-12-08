@@ -104,7 +104,7 @@ function paginate(list,key,per=10){
   const total=list.length,pages=Math.max(1,Math.ceil(total/per));
   let cur=PG_NO[key]||1;if(cur>pages)cur=pages;if(cur<1)cur=1;PG_NO[key]=cur;
   const start=(cur-1)*per,items=list.slice(start,start+per);
-  const html=total>per?`<div class="pager"><span><b>${start+1}–${Math.min(start+per,total)}</b> of <b>${total}</b></span><span class="pg-btns"><button type="button" class="pg-btn" aria-label="Previous page" data-tip="Previous page" ${cur<=1?"disabled":""} onclick="PG_NO['${key}']=${cur-1};render()">‹</button><button type="button" class="pg-btn" aria-label="Next page" data-tip="Next page" ${cur>=pages?"disabled":""} onclick="PG_NO['${key}']=${cur+1};render()">›</button></span></div>`:"";
+  const html=total>0?`<div class="pager"><span>Showing <b>${start+1}–${Math.min(start+per,total)}</b> of <b>${total}</b> · Page <b>${cur}</b> of <b>${pages}</b></span><span class="pg-btns"><button type="button" class="pg-btn" aria-label="Previous page" data-tip="Previous page" ${cur<=1?"disabled":""} onclick="PG_NO['${key}']=${cur-1};render()">‹</button><button type="button" class="pg-btn" aria-label="Next page" data-tip="Next page" ${cur>=pages?"disabled":""} onclick="PG_NO['${key}']=${cur+1};render()">›</button></span></div>`:"";
   return {items,html};
 }
 const sale=a=>Array.isArray(a.sales)?a.sales[0]:a.sales,
@@ -137,12 +137,12 @@ function liveStaffInp(id,setter){
   const nx=document.getElementById(id);
   if(nx){nx.focus();if(pos!=null)try{nx.setSelectionRange(pos,pos)}catch(e){}}
 }
-function stToggleTech(id){
+function stSetTechStatus(id,val){
   const t=DB.TE.find(x=>x.id===id);
   if(!t||!window.FN_SYNC)return;
-  const dow=new Date(DAY+"T00:00:00+08:00").getDay();
-  const next=FN_SYNC.cycleTechStatus(DAY,id,t.off===dow);
-  toast(`${t.n}: ${next==="on"?"On duty":next==="break"?"On break":"Off duty"}`);
+  const st=["on","break","off"].includes(val)?val:"on";
+  FN_SYNC.setTechStatus(DAY,id,st);
+  toast(`${t.n}: ${st==="on"?"On Duty":st==="break"?"On Break":"Off Duty"}`);
   render();
 }
 function goStage(screen,filt){
@@ -198,12 +198,12 @@ function dashChart(list){
   const x0=36,x1=564,w=x1-x0,colW=w/Math.max(hrs.length,1),bw=Math.min(34,Math.max(16,Math.floor(colW*0.56)));
   const bars=vals.map((v,i)=>{
     const cx=x0+i*colW+colW/2,x=cx-bw/2,bh=Math.round((v/mx)*102),y=130-bh,
-      lbl=hrs[i]>12?(hrs[i]-12)+"p":hrs[i]===12?"12p":hrs[i]+"a",
+      lbl=hrs[i]>12?(hrs[i]-12)+"pm":hrs[i]===12?"12pm":hrs[i]===0?"12am":hrs[i]+"am",
       hrNames=list.filter(item=>+parts(item.start_at).hour===hrs[i]).map(item=>item.customer_name).slice(0,4).join(", "),
       tip=`${srFmtMin(hrs[i]*60)} — ${v} booking${v===1?"":"s"}${hrNames?"\n"+hrNames:""}`;
-    return `<rect x="${x.toFixed(1)}" y="${y}" width="${bw}" height="${Math.max(bh,v?4:0)}" rx="5" fill="var(--deep)" data-tip="${esc(tip)}" style="cursor:pointer"></rect>${v?`<text x="${cx.toFixed(1)}" y="${y-5}" text-anchor="middle" font-size="10" fill="var(--ink)" font-weight="600">${v}</text>`:""}<text x="${cx.toFixed(1)}" y="148" text-anchor="middle" font-size="10" fill="var(--mute)">${lbl}</text>`;
+    return `<rect x="${x.toFixed(1)}" y="${y}" width="${bw}" height="${Math.max(bh,v?4:0)}" rx="5" fill="var(--deep)" data-tip="${esc(tip)}" style="cursor:pointer"></rect>${v?`<text x="${cx.toFixed(1)}" y="${y-5}" text-anchor="middle" font-size="10" fill="var(--ink)" font-weight="600">${v}</text>`:""}<text x="${cx.toFixed(1)}" y="150" text-anchor="middle" font-size="10" fill="var(--mute)">${lbl}</text>`;
   }).join("");
-  return `<svg viewBox="0 0 580 158" style="width:100%;height:auto;display:block" role="img" aria-label="Hourly bookings chart">
+  return `<svg viewBox="0 0 580 168" style="width:100%;height:auto;display:block" role="img" aria-label="Hourly bookings chart">
     <line x1="${x0}" y1="28" x2="${x1}" y2="28" stroke="var(--line)" stroke-dasharray="3 3"/>
     <line x1="${x0}" y1="79" x2="${x1}" y2="79" stroke="var(--line)" stroke-dasharray="3 3"/>
     <line x1="${x0}" y1="130" x2="${x1}" y2="130" stroke="var(--line)"/>
@@ -239,9 +239,9 @@ function dash(){
       init=(t.n||"?").split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase(),
       cls=isOff?"off":isBreak?"break":inSvc?"busy":"on",
       stTxt=isOff?"Off duty today":isBreak?"On break":inSvc?"In service · "+esc(inSvc.customer_name):"Working · Available",
-      nextLbl=isOff?"Set On Duty":isBreak?"Set Off Duty":"Set Break";
+      curSt=isOff?"off":isBreak?"break":"on";
     const tip=isOff?`${t.n} is off duty today.`:isBreak?`${t.n} (${t.sp||"Nail Tech"}) is currently on break.`:inSvc?`${t.n} (${t.sp||"Nail Tech"}) is currently serving ${inSvc.customer_name}. ${mine.length} booking(s) assigned today.`:`${t.n} (${t.sp||"Nail Tech"}) is on duty and available. ${mine.length} booking(s) assigned today.`;
-    return `<div class="tech-card ${cls}" data-tip="${esc(tip)}"><span class="tech-av">${esc(init)}</span><div class="tech-meta"><b>${esc(t.n)}</b><small>${esc(t.sp||"Nail Technician")} · ${mine.length} appt${mine.length===1?"":"s"}</small><span class="tech-st ${cls}"><i></i>${stTxt}</span><div><button type="button" class="tech-tog" onclick="stToggleTech(${t.id})">${nextLbl}</button></div></div></div>`;
+    return `<div class="tech-card ${cls}" data-tip="${esc(tip)}"><span class="tech-av">${esc(init)}</span><div class="tech-meta"><b>${esc(t.n)}</b><small>${esc(t.sp||"Nail Technician")} · ${mine.length} appt${mine.length===1?"":"s"}</small><span class="tech-st ${cls}"><i></i>${stTxt}</span><div><select class="tech-tog" aria-label="Shift status for ${esc(t.n)}" style="width:auto;padding:.24rem .55rem;font-size:.76rem" onchange="stSetTechStatus(${t.id},this.value)"><option value="on" ${curSt==="on"?"selected":""}>On Duty</option><option value="break" ${curSt==="break"?"selected":""}>On Break</option><option value="off" ${curSt==="off"?"selected":""}>Off Duty</option></select></div></div></div>`;
   }).join("");
   const totLive=Math.max(liveList.length,1),
   bars=[["Confirmed",n("confirmed"),LB_TIP.confirmed],["Waiting",n("waiting"),LB_TIP.waiting],["In service",n("service"),LB_TIP.service],["Completed",n("completed"),LB_TIP.completed]].map(([l,c,tp])=>`<div class="hbar-row" data-tip="${esc(`${l}: ${c} booking(s) — ${tp}`)}"><div class="hbar-top"><span>${l}</span><b>${c}</b></div><div class="hbar-track"><div class="hbar-fill" style="width:${Math.round((c/totLive)*100)}%"></div></div></div>`).join("");
