@@ -2210,10 +2210,17 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         }).join("");
         const titleRow = NAVS[V].find((x) => x[0] === P) || NAVS[V][0];
         const meAv = o && OWNR() && OWNR().avatar ? `<img src="${esc(OWNR().avatar)}" alt="${nmEsc}">` : init;
+        const meRole = o ? "Salon Owner" : "Receptionist-manager";
+        const meEmail = o && OWNR() && OWNR().email ? OWNR().email : "";
+        const profMenu = `<div class="prof"><button type="button" class="prof-b" aria-haspopup="true" onclick="event.stopPropagation();this.parentNode.classList.toggle('open')"><span class="av">${meAv}</span><span class="prof-n">${nmEsc}</span>${ic("chevron-down")}</button><div class="prof-m" role="menu"><div class="prof-h"><b>${nmEsc}</b><small>${meRole}${meEmail ? " · " + esc(meEmail) : ""}</small></div><a role="menuitem" onclick="go('set')">Owner Settings</a><a role="menuitem" class="prof-out" onclick="doSignOut()">Sign out</a></div></div>`;
         const animCls = MOD_ANIM || (LAST_MOD && LAST_MOD !== P) ? " mod-in" : "";
         MOD_ANIM = false; LAST_MOD = P;
         $("#app").innerHTML =
-          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><div class="portal-badge"><span class="pb-ic">✦</span><div><b>${o ? "OWNER" : "STAFF"} PORTAL</b><small>${o ? "Management &amp; Analytics" : "Front Desk &amp; Floor"}</small></div></div>${navHtml}<div class="me"><span class="av" style="cursor:pointer" onclick="go('set')" title="Owner Settings">${meAv}</span><span><b title="${nmEsc}" style="cursor:pointer" onclick="go('set')">${nmEsc}</b><small>${o ? "Salon Owner" : "Receptionist-manager"}</small><a class="pr" style="cursor:pointer;font-size:.75rem" onclick="doSignOut()">Sign out</a></span></div></aside><section><div class="bar noprint"><div><div class="bar-title"><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><span class="bar-portal">✦ ${o ? "OWNER" : "STAFF"} PORTAL</span></div><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div><span class="bar-user"><small>Signed in as</small> <b>${nmEsc}</b></span></div><div class="pad${animCls}">${pg}</div></section></div>`;
+          `<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><div class="portal-badge"><span class="pb-ic">✦</span><div><b>${o ? "OWNER" : "STAFF"} PORTAL</b><small>${o ? "Management &amp; Analytics" : "Front Desk &amp; Floor"}</small></div></div>${navHtml}</aside><section><div class="bar noprint"><div><div class="bar-title"><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><span class="bar-portal">✦ ${o ? "OWNER" : "STAFF"} PORTAL</span></div><small>${new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</small></div>${profMenu}</div><div class="pad${animCls}">${pg}</div></section></div>`;
+      }
+      if (!window.__ownerProfBound) {
+        window.__ownerProfBound = true;
+        document.addEventListener("click", () => document.querySelectorAll(".prof.open").forEach((x) => x.classList.remove("open")));
       }
 
       /* ================= Supabase data layer ================= */
