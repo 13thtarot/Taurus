@@ -194,9 +194,6 @@
         if (a && ["waiting", "service"].includes(status) && a.date > tdy()) {
           return toast("Cannot check in or start a future-date appointment before its scheduled day.");
         }
-        if (status === "service" && a && (DB.STN || []).length && !a.station) {
-          return toast("Select a station first before starting the service.");
-        }
         if (status === "service" && !force) {
           const why = oSalonClosedReason();
           if (why) {

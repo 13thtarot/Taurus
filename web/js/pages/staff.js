@@ -530,9 +530,6 @@ function setSt(id,s,force){
   if(a&&["waiting","service"].includes(s)&&dOf(a.start_at)>today()){
     return toast("Cannot check in or start a future-date appointment before its scheduled day.");
   }
-  if(s==="service"&&a&&DB.STN.length&&!a.station_id){
-    return toast("Select a station first before starting the service.");
-  }
   if(s==="service"&&!force){
     const why=salonClosedReason();
     if(why){

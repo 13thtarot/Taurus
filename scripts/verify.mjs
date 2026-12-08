@@ -91,9 +91,10 @@ check("Zero '+ Direct Counter Sale (POS)' button in Owner Transactions & Staff B
 const phonebookPageTxt = fs.readFileSync(path.join(WEB, "js", "pages", "phonebook.js"), "utf8");
 check("Scheduled appointments support Walk-in (no account) with downpayment / full payment",
   phonebookPageTxt.includes("Walk-in (no account)") && phonebookPageTxt.includes("4. Payment") && phonebookPageTxt.includes("pbPayOptFor("));
-check("Unified Active Queue view present in Owner & Staff portals (no Station columns)",
+check("Unified Active Queue view present in Owner & Staff portals (no Station columns or gate)",
   ownerPageTxt.includes('["queue", "Active Queue"') && staffPageTxt.includes('["queue","Active Queue"') &&
-  !ownerPageTxt.includes("<th>Station</th>") && !staffPageTxt.includes("<th>Station</th>"));
+  !ownerPageTxt.includes("<th>Station</th>") && !staffPageTxt.includes("<th>Station</th>") &&
+  !ownerPageTxt.includes("Select a station first") && !staffPageTxt.includes("Select a station first"));
 check("Walk-ins start immediately In-Service via Start Service (TC-01)",
   phonebookPageTxt.includes("Start Service") && phonebookPageTxt.includes("starts In Service immediately"));
 check("Counter GCash checkout enforces 13-digit Reference Number & prints on Receipt",
