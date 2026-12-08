@@ -498,6 +498,32 @@ aside .me small { display: block; font-size: 0.73rem; }
 /* Tables, Status Pills & Gmail-Style Pagination */
 .tbl { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .tbl table { width: 100%; border-collapse: collapse; min-width: 620px; }
+.tbl tr.clk-row { cursor: pointer; transition: background 0.14s ease; }
+.tbl tr.clk-row:hover { background: rgba(235, 241, 229, 0.72); }
+
+/* Clear labeled Date Range filter pill & Commissions toolbar */
+.cm-bar {
+  display: flex; flex-direction: column; gap: 0.7rem;
+  padding: 0.9rem 1.05rem; margin-bottom: 1rem;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+}
+.cm-bar-row { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: wrap; }
+.cm-bar-grp { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+.date-range {
+  display: inline-flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;
+  padding: 0.28rem 0.65rem; border-radius: 11px;
+  background: var(--bg); border: 1px solid var(--line);
+}
+.date-range .dr-lbl {
+  font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mute);
+}
+.date-range input[type="date"] {
+  width: auto; padding: 0.3rem 0.5rem; font-size: 0.83rem;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+}
+.date-range .dr-sep { color: var(--mute); font-size: 0.82rem; font-weight: 500; }
+.cm-period-txt { font-size: 0.79rem; color: var(--mute); }
+.cm-period-txt b { color: var(--ink); font-weight: 600; }
 th {
   background: var(--bg);
   color: var(--mute);

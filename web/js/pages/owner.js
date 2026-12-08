@@ -321,7 +321,7 @@
         F = { q: "", s: "", k: "time", c: "", cs: "az" },
         PD = 30,
         RG = null,
-        CM = { t: 1, f: "", e: "" };
+        CM = { t: 0, f: "", e: "" };
       V = "owner";
       P = "dash";
       {
@@ -1195,64 +1195,133 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
         a.lines && a.lines.length
           ? a.lines
           : [{ n: a.svc, p: a.sub ?? a.price, tech: a.staff }];
-      function cmRows() {
+      function cmRows(tid = CM.t) {
         CM.f = CM.f || dAgo(29);
         CM.e = CM.e || today();
         return [...DB.appts, ...(DB.walkSales || [])]
           .filter((a) => a.status === "completed" && inR(a, CM.f, CM.e))
           .flatMap((a) =>
             linesOf(a)
-              .filter((l) => l.tech === CM.t)
+              .filter((l) => !tid || l.tech === tid)
               .map((l) => ({
+                techId: l.tech,
                 date: a.date,
                 code: a.rno || a.code,
                 svc: l.n,
-                base: l.p,
-                c: l.p * (l.rate ?? 0.1),
+                base: +l.p || 0,
+                c: (+l.p || 0) * (l.rate ?? 0.3),
                 k: key(a),
               })),
           )
           .sort((a, b) => a.k.localeCompare(b.k));
       }
       function ocomm() {
-        const L = cmRows(),
+        CM.f = CM.f || dAgo(29);
+        CM.e = CM.e || today();
+        const fmtD = (iso) => {
+          if (!iso) return "";
+          const dt = new Date(iso + "T00:00:00");
+          return isNaN(dt) ? iso : dt.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+        };
+        const cmPreset = (days, lbl) => {
+          const f = dAgo(days - 1), e = today(), on = CM.f === f && CM.e === e;
+          return `<button type="button" class="btn sm ${on ? "" : "w"}" onclick="CM.f='${f}';CM.e='${e}';render()">${lbl}</button>`;
+        };
+        const techOpts = `<option value="0" ${!CM.t ? "selected" : ""}>All technicians</option>` + TE.map((t) => `<option value="${t.id}" ${CM.t === t.id ? "selected" : ""}>${esc(t.n)}</option>`).join("");
+        const dateFilterHtml = `<div class="date-range"><span class="dr-lbl">From</span><input type="date" aria-label="Start date" value="${CM.f}" max="${CM.e || today()}" onchange="CM.f=this.value;if(CM.e&&CM.f>CM.e)CM.e=CM.f;render()"><span class="dr-sep">→</span><span class="dr-lbl">To</span><input type="date" aria-label="End date" value="${CM.e}" min="${CM.f || ""}" onchange="CM.e=this.value;if(CM.f&&CM.e<CM.f)CM.f=CM.e;render()"></div>`;
+        const periodSummary = `<span class="cm-period-txt">Showing period: <b>${esc(fmtD(CM.f))}</b> to <b>${esc(fmtD(CM.e))}</b></span>`;
+        const payoutRows = (list) => {
+          const pg = opage(list, "payouts", 10);
+          return `<div class="card"><b>Settled commission payouts${CM.t ? " · " + esc(te(CM.t)) : ""}</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Paid on</th><th>Technician</th><th>Cutoff period</th><th>Services</th><th>Commission paid</th><th>Method</th><th>Notes</th></tr>${pg.items.map((p) => `<tr><td class="nowrap">${new Date(p.paid_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}</td><td class="nowrap"><b>${esc(te(p.technician_id))}</b></td><td class="nowrap">${esc(fmtD(p.period_from))} – ${esc(fmtD(p.period_to))}</td><td>${p.service_count}</td><td class="nowrap"><b>${php(p.commission_total)}</b></td><td class="nowrap">${esc(oPayLbl(p.method))}</td><td class="svc-col">${esc(p.notes || "—")}</td></tr>`).join("") || '<tr><td colspan="7" class="mute">No commission payouts recorded yet.</td></tr>'}</table></div>${pg.html}</div>`;
+        };
+        if (!CM.t) {
+          const allLines = cmRows(0);
+          const summaries = TE.map((t) => {
+            const rows = allLines.filter((r) => r.techId === t.id);
+            const base = rows.reduce((s, r) => s + r.base, 0);
+            const comm = rows.reduce((s, r) => s + r.c, 0);
+            const settled = (DB.payouts || []).find((p) => p.technician_id === t.id && p.period_from === CM.f && p.period_to === CM.e);
+            return { t, count: rows.length, base, comm, settled };
+          }).sort((a, b) => b.comm - a.comm || b.count - a.count || a.t.n.localeCompare(b.t.n));
+          const totSvc = summaries.reduce((s, x) => s + x.count, 0);
+          const totBase = summaries.reduce((s, x) => s + x.base, 0);
+          const totComm = summaries.reduce((s, x) => s + x.comm, 0);
+          const unpaidCnt = summaries.filter((x) => x.comm > 0 && !x.settled).length;
+          return `<div class="cm-bar noprint">
+            <div class="cm-bar-row">
+              <div class="cm-bar-grp"><select aria-label="Filter by technician" style="width:auto" onchange="CM.t=+this.value;OPAG.payouts=1;render()">${techOpts}</select>${dateFilterHtml}</div>
+              <div class="cm-bar-grp"><button class="btn w sm" onclick="csv()">Export CSV</button><button class="btn w sm" onclick="print()">Print Report</button></div>
+            </div>
+            <div class="cm-bar-row">
+              <div class="cm-bar-grp">${cmPreset(1, "Today")}${cmPreset(7, "Last 7 days")}${cmPreset(15, "Last 15 days")}${cmPreset(30, "Last 30 days")}</div>
+              ${periodSummary}
+            </div>
+          </div>
+<div class="stats" style="margin-bottom:1rem"><div class="card stat"><small>Completed Services</small><b>${totSvc}</b><small>${esc(fmtD(CM.f))} – ${esc(fmtD(CM.e))}</small></div><div class="card stat"><small>Total Sales (Before VAT)</small><b>${php(totBase)}</b><small>Walk-ins included · voided excluded</small></div><div class="card stat"><small>Total Commissions</small><b>${php(totComm)}</b><small>${unpaidCnt ? unpaidCnt + " technician" + (unpaidCnt === 1 ? "" : "s") + " pending payout" : "All earned commissions settled"}</small></div></div>
+<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;margin-bottom:.4rem"><div><b>All Technicians · Commission Summary</b><br><small class="mute">Click any technician row to inspect their itemized services and commission breakdown.</small></div></div><div class="tbl"><table><tr><th>Technician</th><th>Rate</th><th>Services</th><th>Sales (before VAT)</th><th>Commission</th><th>Status</th><th style="text-align:right">Actions</th></tr>${summaries.map(({ t, count, base, comm, settled }) => {
+            const ini = esc(String(t.n || "T").trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase());
+            const stPill = settled ? `<span class="pill completed" data-tip="Paid via ${esc(oPayLbl(settled.method))} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>`
+              : comm > 0 ? '<span class="pill pending">Unpaid</span>'
+              : '<span class="mute">No sales</span>';
+            return `<tr class="clk-row" onclick="CM.t=${t.id};OPAG.payouts=1;render()" style="${t.on === false ? "opacity:.6" : ""}">
+              <td class="nowrap"><div style="display:flex;align-items:center;gap:.55rem"><span class="tech-av" style="width:32px;height:32px;font-size:.76rem;flex:0 0 32px">${ini}</span><div><b>${esc(t.n)}</b> <span style="color:#b8861e;font-weight:600;font-size:.78rem">${techRating(t.id)}</span><br><small class="mute">${esc(t.sp || "Nail Technician")}</small></div></div></td>
+              <td class="nowrap">${Math.round((t.rate ?? 0.3) * 100)}%</td>
+              <td class="nowrap">${count}</td>
+              <td class="nowrap">${php(base)}</td>
+              <td class="nowrap"><b>${php(comm)}</b></td>
+              <td class="nowrap">${stPill}</td>
+              <td style="text-align:right;white-space:nowrap" onclick="event.stopPropagation()"><button class="btn sm w" onclick="CM.t=${t.id};OPAG.payouts=1;render()">View details</button>${comm > 0 ? ` <button class="btn sm" onclick="payCommM(${t.id},${count},${base.toFixed(2)},${comm.toFixed(2)})">${settled ? "Update payout" : "Mark as Paid"}</button>` : ""}</td>
+            </tr>`;
+          }).join("") || '<tr><td colspan="7" class="empty">No technicians yet.</td></tr>'}<tr><th colspan="2">Total (${summaries.length} technicians)</th><th>${totSvc}</th><th>${php(totBase)}</th><th>${php(totComm)}</th><th colspan="2"></th></tr></table></div></div>
+${payoutRows(DB.payouts || [])}`;
+        }
+        const L = cmRows(CM.t),
           baseTot = L.reduce((t, r) => t + r.base, 0),
           tot = L.reduce((t, r) => t + r.c, 0),
           settled = (DB.payouts || []).find((p) => p.technician_id === CM.t && p.period_from === CM.f && p.period_to === CM.e),
-          pg = opage(DB.payouts || [], "payouts", 10);
-        return `<div class="row noprint" style="justify-content:flex-start;margin-bottom:1rem;flex-wrap:wrap;gap:.45rem"><select style="width:auto" onchange="CM.t=+this.value;render()">${TE.map((t) => `<option value="${t.id}" ${CM.t === t.id ? "selected" : ""}>${esc(t.n)}</option>`).join("")}</select><input type="date" style="width:auto" value="${CM.f}" onchange="CM.f=this.value;render()"><input type="date" style="width:auto" value="${CM.e}" onchange="CM.e=this.value;render()">${tot > 0 ? `<button class="btn" onclick="payCommM(${L.length},${baseTot.toFixed(2)},${tot.toFixed(2)})">${settled ? "Update payout" : "Mark as Paid"}</button>` : ""}<button class="btn w" onclick="csv()">Export CSV</button><button class="btn w" onclick="print()">Print Report</button></div>
-<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><div><b>Commission report: ${esc(te(CM.t))}</b> <span style="color:#b8861e;font-weight:600;margin-left:.3rem">${techRating(CM.t)}</span><br><small>${CM.f} to ${CM.e} · Each technician's commission rate (saved when the sale was made), on the price before VAT. Includes walk-in sales; voided bills are excluded.</small></div>${settled ? `<span class="pill completed" data-tip="Paid via ${esc(settled.method)} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>` : ""}</div><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount (before VAT)</th><th>Commission</th></tr>${L.map((r) => `<tr><td>${r.date}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5">No completed service lines in this range.</td></tr>'}<tr><th colspan="4">Total commission</th><th>${php(tot)}</th></tr></table></div></div>
-<div class="card"><b>Settled commission payouts</b><div class="tbl" style="margin-top:.5rem"><table><tr><th>Paid on</th><th>Technician</th><th>Cutoff period</th><th>Services</th><th>Commission paid</th><th>Method</th><th>Notes</th></tr>${pg.items.map((p) => `<tr><td class="nowrap">${new Date(p.paid_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}</td><td class="nowrap"><b>${esc(te(p.technician_id))}</b></td><td class="nowrap">${esc(p.period_from)} to ${esc(p.period_to)}</td><td>${p.service_count}</td><td class="nowrap"><b>${php(p.commission_total)}</b></td><td class="nowrap">${esc(p.method)}</td><td class="svc-col">${esc(p.notes || "—")}</td></tr>`).join("") || '<tr><td colspan="7" class="mute">No commission payouts recorded yet.</td></tr>'}</table></div>${pg.html}</div>`;
+          techPayouts = (DB.payouts || []).filter((p) => p.technician_id === CM.t);
+        return `<div class="cm-bar noprint">
+          <div class="cm-bar-row">
+            <div class="cm-bar-grp"><button class="btn w sm" onclick="CM.t=0;OPAG.payouts=1;render()">← All technicians</button><select aria-label="Filter by technician" style="width:auto" onchange="CM.t=+this.value;OPAG.payouts=1;render()">${techOpts}</select>${dateFilterHtml}</div>
+            <div class="cm-bar-grp">${tot > 0 ? `<button class="btn sm" onclick="payCommM(${CM.t},${L.length},${baseTot.toFixed(2)},${tot.toFixed(2)})">${settled ? "Update payout" : "Mark as Paid"}</button>` : ""}<button class="btn w sm" onclick="csv()">Export CSV</button><button class="btn w sm" onclick="print()">Print Report</button></div>
+          </div>
+          <div class="cm-bar-row">
+            <div class="cm-bar-grp">${cmPreset(1, "Today")}${cmPreset(7, "Last 7 days")}${cmPreset(15, "Last 15 days")}${cmPreset(30, "Last 30 days")}</div>
+            ${periodSummary}
+          </div>
+        </div>
+<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><div><b>Commission report: ${esc(te(CM.t))}</b> <span style="color:#b8861e;font-weight:600;margin-left:.3rem">${techRating(CM.t)}</span><br><small>${esc(fmtD(CM.f))} to ${esc(fmtD(CM.e))} · Each technician's commission rate (saved when the sale was made), on the price before VAT. Includes walk-in sales; voided bills are excluded.</small></div>${settled ? `<span class="pill completed" data-tip="Paid via ${esc(oPayLbl(settled.method))} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>` : ""}</div><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount (before VAT)</th><th>Commission</th></tr>${L.map((r) => `<tr><td>${esc(fmtD(r.date))}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5" class="mute">No completed service lines in this range.</td></tr>'}<tr><th colspan="3">Total (${L.length} service${L.length === 1 ? "" : "s"})</th><th>${php(baseTot)}</th><th>${php(tot)}</th></tr></table></div></div>
+${payoutRows(techPayouts)}`;
       }
-      function payCommM(cnt, base, tot) {
-        modal(`<h3>Mark commission as paid</h3><p class="mute" style="margin-top:0"><b>${esc(te(CM.t))}</b> · ${esc(CM.f)} to ${esc(CM.e)} (${cnt} service${cnt === 1 ? "" : "s"})<br>Commission total: <b>${php(tot)}</b></p>
+      function payCommM(techId, cnt, base, tot) {
+        modal(`<h3>Mark commission as paid</h3><p class="mute" style="margin-top:0"><b>${esc(te(techId))}</b> · ${esc(CM.f)} to ${esc(CM.e)} (${cnt} service${cnt === 1 ? "" : "s"})<br>Commission total: <b>${php(tot)}</b></p>
         <label for="cp_m">Payout method</label><select id="cp_m"><option value="cash">Cash</option><option value="gcash">GCash</option></select>
         <label for="cp_n">Notes (optional)</label><input id="cp_n" maxlength="300" placeholder="e.g. Reference number or cutoff note">
-        ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="payCommGo(${cnt},${base},${tot})">Record payout</button>`)}`);
+        ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="payCommGo(${techId},${cnt},${base},${tot})">Record payout</button>`)}`);
       }
-      async function payCommGo(cnt, base, tot) {
+      async function payCommGo(techId, cnt, base, tot) {
         try {
-          await FN.recordCommissionPayout({ techId: CM.t, from: CM.f, to: CM.e, count: cnt, base, total: tot, method: $("#cp_m").value, notes: ($("#cp_n").value || "").trim() });
+          await FN.recordCommissionPayout({ techId, from: CM.f, to: CM.e, count: cnt, base, total: tot, method: $("#cp_m").value, notes: ($("#cp_n").value || "").trim() });
           modal(); toast("Commission payout recorded"); await loadAppts(true); render();
         } catch (e) { fail(e); }
       }
       function csv() {
-        const t =
-          "Date,Receipt,Service,Amount before VAT,Commission\n" +
-          cmRows()
-            .map(
-              (r) =>
-                `${r.date},${r.code},"${r.svc}",${r.base},${r.c.toFixed(2)}`,
-            )
-            .join("\n");
-        if (
-          dl(
-            `commission-${te(CM.t).replace(/\W+/g, "-")}-${CM.f}-to-${CM.e}.csv`,
-            t,
-            "text/csv",
-          )
-        )
-          return toast("CSV downloaded");
+        let t = "", fname = "";
+        if (!CM.t) {
+          const all = cmRows(0);
+          t = "Technician,Rate %,Services,Sales before VAT,Commission\n" + TE.map((tech) => {
+            const rows = all.filter((r) => r.techId === tech.id);
+            const base = rows.reduce((s, r) => s + r.base, 0);
+            const comm = rows.reduce((s, r) => s + r.c, 0);
+            return `"${tech.n}",${Math.round((tech.rate ?? 0.3) * 100)},${rows.length},${base.toFixed(2)},${comm.toFixed(2)}`;
+          }).join("\n");
+          fname = `commissions-all-technicians-${CM.f}-to-${CM.e}.csv`;
+        } else {
+          t = "Date,Receipt,Service,Amount before VAT,Commission\n" +
+            cmRows(CM.t).map((r) => `${r.date},${r.code},"${r.svc}",${r.base},${r.c.toFixed(2)}`).join("\n");
+          fname = `commission-${te(CM.t).replace(/\W+/g, "-")}-${CM.f}-to-${CM.e}.csv`;
+        }
+        if (dl(fname, t, "text/csv")) return toast("CSV downloaded");
         modal(
           `<h3>Export CSV</h3><p class="mute">The download was blocked. Copy this text into a .csv file instead.</p><textarea id="cv" style="width:100%;height:200px;font:12px monospace" readonly>${esc(t)}</textarea>${MF(`<button class="btn w" onclick="modal()">Close</button><button class="btn" onclick="$('#cv').select();try{document.execCommand('copy')}catch(e){}">Copy</button>`)}`,
         );
