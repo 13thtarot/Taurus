@@ -78,7 +78,7 @@ label, .auth label { font-weight: 500; font-size: 0.85rem; margin: 0.65rem 0 0.2
   border: 1px solid transparent; border-radius: 10px; padding: 0.52rem 1rem;
   background: var(--deep); color: #fff; box-shadow: none;
   font-family: var(--font-b); font-weight: 500; font-size: 0.86rem; letter-spacing: 0; text-transform: none;
-  cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  text-decoration: none; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
 }
 .btn:hover:not(:disabled) { background: var(--deep-hover); }
 .btn:active:not(:disabled) { transform: scale(0.98); }
@@ -90,6 +90,8 @@ label, .auth label { font-weight: 500; font-size: 0.85rem; margin: 0.65rem 0 0.2
 .btn.o:hover:not(:disabled) { background: var(--sage); }
 .btn.lt { background: var(--deep); color: #fff; }
 .btn.lt:hover:not(:disabled) { background: var(--deep-hover); }
+.btn.danger { background: var(--red); color: #fff; border-color: var(--red); }
+.btn.danger:hover:not(:disabled) { background: #a3322c; border-color: #a3322c; }
 
 /* ============================== form controls ============================== */
 input, select, textarea { width: 100%; font: inherit; padding: 0.58rem 0.78rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); box-sizing: border-box; }

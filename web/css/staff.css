@@ -110,14 +110,54 @@ aside {
   height: 100vh;
   height: 100dvh;
   overflow-y: auto;
-  background: linear-gradient(180deg, #f3f6ee 0%, #ede7da 100%);
-  border-right: 1px solid var(--line);
+  background: linear-gradient(180deg, #ecf5f5 0%, #e4eeee 100%);
+  border-right: 1px solid #d4e2e3;
   padding: 1.15rem 0.9rem;
   display: flex;
   flex-direction: column;
   gap: 0.18rem;
 }
 aside > small { font-size: 0.66rem; letter-spacing: 0.14em; color: var(--mute); margin: 0.85rem 0 0.15rem 0.45rem; }
+.portal-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.8rem 0 0.35rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #21575e 0%, #2f7780 100%);
+  border: 1.5px solid #82bfc6;
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(33, 87, 94, 0.2);
+}
+.portal-badge .pb-ic {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(211, 240, 243, 0.55);
+  color: #bff2f7;
+  font-size: 0.78rem;
+  line-height: 1;
+}
+.portal-badge b {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  color: #fff;
+}
+.portal-badge small {
+  display: block;
+  margin-top: 0.12rem;
+  font-size: 0.71rem;
+  letter-spacing: 0.02em;
+  color: #d3f0f3;
+}
 .nav-grp {
   display: block;
   margin: 0.8rem 0 0.2rem 0.45rem;
@@ -141,23 +181,25 @@ aside .nv {
   text-decoration: none;
   transition: background 0.14s ease, color 0.14s ease;
 }
-aside .nv:hover { background: rgba(85, 107, 71, 0.09); color: var(--ink); }
+aside .nv:hover { background: rgba(43, 112, 120, 0.09); color: var(--ink); }
 aside .nv.on {
   background: var(--card);
-  color: var(--deep);
+  color: #1f545a;
   font-weight: 600;
-  border-left-color: var(--gold);
-  box-shadow: 0 2px 8px rgba(60, 74, 52, 0.07);
+  border-left-color: #2b7078;
+  box-shadow: 0 2px 8px rgba(33, 87, 94, 0.09);
 }
 aside .nv-switch {
-  margin-top: 0.65rem;
-  padding-top: 0.65rem;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  color: var(--head);
-  font-weight: 500;
+  margin-top: 0.7rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #dcc289;
+  border-left: 3px solid var(--gold);
+  border-radius: 10px;
+  background: #fbf5e4;
+  color: #6c4f1d;
+  font-weight: 600;
 }
-aside .nv-switch:hover { background: rgba(198, 166, 108, 0.14); border-radius: 10px; }
+aside .nv-switch:hover { background: #f5e9ca; color: #523b12; }
 aside .me {
   margin-top: auto;
   display: flex;
@@ -190,7 +232,25 @@ aside .me small { display: block; font-size: 0.73rem; }
   padding: 0.9rem 1.8rem;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
+  border-top: 3px solid #2b7078;
   border-bottom: 1px solid var(--line);
+}
+.bar-title { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+.bar-portal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.78rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #e5f5f7 0%, #d4edf0 100%);
+  border: 1px solid #96cbd2;
+  color: #1b5056;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(43, 112, 120, 0.15);
 }
 .bar-user { text-align: right; white-space: nowrap; font-size: 0.84rem; }
 .pad { padding: 1.4rem 1.8rem 2.4rem; width: 100%; max-width: none; }
@@ -721,8 +781,9 @@ button[data-tip], a[data-tip] { cursor: pointer; }
 @media (max-width: 960px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   aside { position: sticky; top: 0; height: auto; max-height: 100dvh; z-index: 12; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.75rem 1rem; }
-  aside > small, aside .nav-grp, aside .nv, aside .me { display: none; }
+  aside > small, aside .portal-badge, aside .nav-grp, aside .nv, aside .me { display: none; }
   aside .mnav { display: inline-flex; align-items: center; gap: 0.35rem; position: absolute; right: 1rem; top: 0.72rem; padding: 0.42rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 0.86rem; cursor: pointer; }
+  aside.open .portal-badge { display: flex; }
   aside.open .nav-grp { display: block; }
   aside.open .nv { display: flex; }
   aside.open .me { display: flex; margin-top: 0.65rem; }
