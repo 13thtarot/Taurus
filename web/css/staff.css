@@ -257,6 +257,7 @@ aside .me small { display: block; font-size: 0.73rem; }
   background: #e3f3f5; color: #1f545a; border: 1px solid #a9d4d9;
   font-weight: 700; font-size: 0.76rem;
 }
+.prof-b .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .prof-m {
   display: none; position: absolute; right: 0; top: calc(100% + 0.4rem);
   min-width: 220px; background: var(--card); border: 1px solid var(--line);
@@ -300,6 +301,40 @@ aside .me small { display: block; font-size: 0.73rem; }
   padding: 0.5rem 0.85rem; margin-bottom: 0.75rem; border-radius: 10px;
   background: var(--sage); border: 1px solid #d2e0c6; color: var(--deep); font-size: 0.83rem;
 }
+.subtabs { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
+.subtab {
+  padding: 0.36rem 0.85rem; border-radius: 99px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); font: inherit; font-size: 0.82rem; font-weight: 500;
+  cursor: pointer; transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.subtab:hover { background: var(--beige); border-color: #d6cebc; }
+.subtab.on { background: var(--deep); color: #fff; border-color: var(--deep); font-weight: 600; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
+.toolbar-l { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; flex: 1; min-width: 240px; }
+.toolbar-l input[type="search"], .toolbar-l input:not([type]) { max-width: 300px; flex: 1 1 190px; }
+.toolbar-l select { width: auto; min-width: 150px; }
+.date-range {
+  display: inline-flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;
+  padding: 0.25rem 0.6rem; border-radius: 11px;
+  background: var(--bg); border: 1px solid var(--line);
+}
+.date-range .dr-lbl {
+  font-size: 0.71rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mute);
+}
+.date-range input[type="date"] {
+  width: auto; padding: 0.28rem 0.48rem; font-size: 0.82rem;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+}
+.btn.danger { background: var(--red); color: #fff; border-color: var(--red); }
+.btn.danger:hover:not(:disabled) { background: #a3322c; border-color: #a3322c; }
+.st-av-row { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.85rem; }
+.st-av-big {
+  width: 62px; height: 62px; flex: 0 0 62px; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center;
+  background: #e3f3f5; color: #1f545a; border: 2px solid #a9d4d9;
+  font-weight: 700; font-size: 1.25rem;
+}
+.st-av-big img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* Cards, Grids & Process Flow Strip */
 .card {

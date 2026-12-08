@@ -14,7 +14,7 @@ stHint=a=>{
   const s=a.status,sl=sale(a);
   if(s==="held")return "Awaiting receipt approval";
   if(s==="confirmed")return "Waiting to arrive · click Check in";
-  if(s==="waiting")return "At salon · click Start for chair";
+  if(s==="waiting")return (a.is_walkin||!a.station_id)?"Waiting · pick a station to start service":"At salon · click Start for chair";
   if(s==="service")return sl&&sl.status==="paid"?"Bill paid · click Complete":"In chair · click Bill when done";
   if(s==="completed")return "Finished & paid";
   if(s==="expired")return "Hold expired (no receipt)";
@@ -119,7 +119,21 @@ async function loadDay(q){
   const [a,w,s,os]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(DAY),api(q).openActiveAppointments().catch(()=>[])]);
   DB.appts=a;DB.walk=w;DB.sales=s;DB.openSvc=os||[];
 }
-let ST_FILT="",BILL_FILT="";
+let ST_FILT="",BILL_FILT="",APPT_TAB="active",APPT_Q="",BILL_Q="";
+const fmtDayLong=iso=>{const dt=new Date(iso+"T00:00:00");return isNaN(dt)?iso:dt.toLocaleDateString("en-PH",{weekday:"short",month:"short",day:"numeric",year:"numeric"})};
+function shiftDay(delta){
+  const dt=new Date(DAY+"T00:00:00");
+  dt.setDate(dt.getDate()+delta);
+  const y=dt.getFullYear(),m=String(dt.getMonth()+1).padStart(2,"0"),d=String(dt.getDate()).padStart(2,"0");
+  setDay(`${y}-${m}-${d}`);
+}
+function liveStaffInp(id,setter){
+  const el=document.getElementById(id),pos=el&&typeof el.selectionStart==="number"?el.selectionStart:null;
+  setter(el?el.value:"");
+  render();
+  const nx=document.getElementById(id);
+  if(nx){nx.focus();if(pos!=null)try{nx.setSelectionRange(pos,pos)}catch(e){}}
+}
 function stToggleTech(id){
   const t=DB.TE.find(x=>x.id===id);
   if(!t||!window.FN_SYNC)return;
@@ -136,7 +150,7 @@ function goStage(screen,filt){
 async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=(c.raw.techs||[]).filter(t=>t.active!==false).map(t=>({id:t.id,n:t.name,sp:t.specialty||"",off:t.day_off}));DB.hours=c.hours||{o:600,c:1110,ls:720,le:780};DB.openDays=c.openDays||[1,2,3,4,5,6];DB.off=c.off||[];DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
 async function afterLogin(){
   const [p,roles]=await Promise.all([FN.myProfile(),FN.myRoles().catch(()=>[])]);
-  ST={name:p.full_name||p.username||p.email,full_name:p.full_name||"",username:p.username||"",email:p.email||"",phone:p.phone||"",isOwner:roles.includes("owner")};
+  ST={name:p.full_name||p.username||p.email,full_name:p.full_name||"",username:p.username||"",email:p.email||"",phone:p.phone||"",avatar:p.avatar_path&&FN.avatarUrl?FN.avatarUrl(p.avatar_path):"",isOwner:roles.includes("owner")};
   await Promise.all([loadCat(),loadDay(),countsLoad()]);
   if(unwatch)unwatch();
   unwatch=FN.watchStaffBoard(async(table)=>{ // background refresh: fetch first, then redraw; no loading screen
@@ -244,8 +258,8 @@ function dash(){
 function acts(a){
   const b=(l,s,tp)=> `<button class="btn sm" data-tip="${esc(tp)}" onclick="setSt('${a.id}','${s}')">${l}</button>`,
     det=`<button class="btn w sm" data-tip="View contact info, notes, nail reference photos, history, reschedule or cancel" onclick="apptInfo('${a.id}')">Details</button>`;
-  if(a.status==="confirmed")return b("Check in","waiting","Mark customer as arrived and waiting at the salon")+det;
-  if(a.status==="waiting")return b("Start","service","Move customer into the chair (In service)")+det;
+  if(a.status==="confirmed")return b("Check in","waiting","Mark customer as arrived and waiting at the salon")+`<button class="btn w sm" data-tip="Customer did not show up — requires 2-step confirmation" onclick="askNoshow1('${a.id}')">No-show</button>`+det;
+  if(a.status==="waiting")return (!a.is_walkin&&a.station_id?b("Start","service","Move customer into the chair (In service)"):"")+det;
   if(a.status==="noshow"&&dOf(a.start_at)===today())return `<button class="btn w sm" data-tip="Customer arrived? Reopen from No-show and check them in (keeps paid deposit)" onclick="reopenNs('${a.id}')">Reopen</button>`+det;
   if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed" data-tip="Bill is fully paid — ready to mark completed.">Paid</span><button class="btn sm" data-tip="Finish and close this appointment" onclick="askDone('${a.id}')">Complete</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w sm" data-tip="Edit services or discounts on this open invoice" onclick="invoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Record remaining counter payment (${php(s.balance_due)})" onclick="payM('${s.id}',${+s.balance_due},'${a.id}')">Pay ${php(s.balance_due)}</button>`:`<button class="btn sm" data-tip="Generate invoice and take payment" onclick="invoice('${a.id}')">Bill</button>`)+det}
   return det;
@@ -280,21 +294,44 @@ function scheduleGrid(){
 }
 function appts(){
   if(AV.on)return allView();
-  const activeDay=DB.appts.filter(a=>!["cancelled","expired","noshow"].includes(a.status));
-  const baseList=SHOW_ARCH?DB.appts:activeDay;
-  const list=ST_FILT?baseList.filter(a=>a.status===ST_FILT):baseList,pg=paginate(list,"appts",10);
+  const isAct=a=>["held","confirmed","waiting","service"].includes(a.status),
+    isArch=a=>["cancelled","expired","noshow","voided"].includes(a.status);
+  const nAct=DB.appts.filter(isAct).length,nDone=DB.appts.filter(a=>a.status==="completed").length,nArch=DB.appts.filter(isArch).length;
+  let baseList=[...DB.appts];
+  if(!ST_FILT){
+    if(APPT_TAB==="active")baseList=baseList.filter(isAct);
+    else if(APPT_TAB==="completed")baseList=baseList.filter(a=>a.status==="completed");
+    else if(APPT_TAB==="archived")baseList=baseList.filter(isArch);
+  }
+  const q=(APPT_Q||"").trim().toLowerCase();
+  let list=ST_FILT?baseList.filter(a=>a.status===ST_FILT):baseList;
+  if(q)list=list.filter(a=>[a.customer_name,a.code,a.customer_phone,svcs(a),who(a.technician_id)].join(" ").toLowerCase().includes(q));
+  const pg=paginate(list,"appts",10);
   const rows=pg.items.map(a=>{const refs=(a.appointment_references||[]).length,note=a.notes&&a.notes.trim();
     return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${refs||note?`<br><small class="mute">${refs?refs+" ref photo"+(refs>1?"s":""):""}${refs&&note?" · ":""}${note?"Has note":""}</small>`:""}</td>
   <td class="nowrap">${live(a)?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:esc(who(a.technician_id))}</td>
-  <td class="nowrap">${live(a)&&DB.STN.length?`<select onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,"—")}</select>`:"—"}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
+  <td class="nowrap">${live(a)&&DB.STN.length?`<select style="${a.status==="waiting"&&!a.station_id?"border-color:var(--deep);background:var(--sage);color:var(--deep);font-weight:600":""}" onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,a.status==="waiting"?"Pick station…":"—")}</select>`:"—"}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
+  const tabBar=`<div class="subtabs">${[["active",`Active (${nAct})`],["completed",`Completed (${nDone})`],["archived",`Cancelled / Expired (${nArch})`],["all",`All (${DB.appts.length})`]].map(([k,l])=>`<button type="button" class="subtab ${!ST_FILT&&APPT_TAB===k?"on":""}" onclick="APPT_TAB='${k}';ST_FILT='';PG_NO.appts=1;render()">${l}</button>`).join("")}</div>`;
   const fBar=ST_FILT?`<div class="filter-banner"><span>Showing stage: <b>${esc(LB[ST_FILT]||ST_FILT)}</b> (${list.length})</span><button type="button" class="btn w sm" onclick="ST_FILT='';PG_NO.appts=1;render()">Show all</button></div>`:"";
-  return `<div class="card"><div class="row" style="margin-bottom:.75rem"><div class="row" style="gap:.4rem"><b>Day</b><input type="date" style="width:auto" value="${DAY}" onchange="setDay(this.value)"><button class="btn w sm" onclick="setDay(today())">Today</button><button class="btn sm ${AV.grid?"w":""}" onclick="AV.grid=false;render()">List</button><button class="btn sm ${AV.grid?"":"w"}" onclick="AV.grid=true;render()">Schedule grid</button><button class="btn w sm" onclick="SHOW_ARCH=!SHOW_ARCH;PG_NO.appts=1;render()">${SHOW_ARCH?"Hide expired/cancelled":"Show expired/cancelled ("+(DB.appts.length-activeDay.length)+")"}</button><button class="btn w sm" onclick="openAll()">All appointments</button></div><button class="btn sm" onclick="pbOpen()">+ New booking</button></div>${fBar}
-  ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${ST_FILT?`No ${esc(LB[ST_FILT]||ST_FILT).toLowerCase()} appointments on this day. <a class="pr" style="cursor:pointer" onclick="ST_FILT='';render()">Show all</a>`:DB.appts.length&&!SHOW_ARCH?"No active appointments on this day. Click <b>Show expired/cancelled</b> to view expired holds or cancellations.":"No appointments on this day."}</p>`)}</div>`;
+  const dayCtl=`<div class="date-range"><button type="button" class="btn w sm" onclick="shiftDay(-1)" title="Previous day">←</button><span class="dr-lbl">Day</span><input type="date" aria-label="Appointment date" value="${DAY}" onchange="setDay(this.value)"><button type="button" class="btn w sm" onclick="shiftDay(1)" title="Next day">→</button>${DAY!==today()?'<button type="button" class="btn w sm" onclick="setDay(today())">Today</button>':""}</div>`;
+  return `${tabBar}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_ap_q" type="search" placeholder="Search name, ref code, phone, service…" value="${esc(APPT_Q)}" oninput="liveStaffInp('st_ap_q',v=>{APPT_Q=v;PG_NO.appts=1})"><select aria-label="Filter by status" onchange="ST_FILT=this.value;PG_NO.appts=1;render()"><option value="">All statuses</option>${["held","confirmed","waiting","service","completed","noshow","cancelled","expired"].map(k=>`<option value="${k}" ${ST_FILT===k?"selected":""}>${LB[k]}</option>`).join("")}</select></div><div class="row" style="gap:.4rem"><button class="btn sm ${AV.grid?"w":""}" onclick="AV.grid=false;render()">List</button><button class="btn sm ${AV.grid?"":"w"}" onclick="AV.grid=true;render()">Schedule grid</button><button class="btn w sm" onclick="openAll()">All dates</button><button class="btn sm" onclick="pbOpen()">+ New booking</button></div></div>${fBar}
+  <div class="card"><p class="mute" style="margin:0 0 .7rem">Showing <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""}</p>
+  ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No appointments match “${esc(APPT_Q)}”. <a class="pr" style="cursor:pointer" onclick="APPT_Q='';render()">Clear search</a>`:ST_FILT?`No ${esc(LB[ST_FILT]||ST_FILT).toLowerCase()} appointments on this day. <a class="pr" style="cursor:pointer" onclick="ST_FILT='';render()">Show all</a>`:APPT_TAB==="active"&&DB.appts.length?'No active appointments on this day. <a class="pr" style="cursor:pointer" onclick="APPT_TAB=\'all\';render()">View all ('+DB.appts.length+')</a>':"No appointments on this day."}</p>`)}</div>`;
 }
 function cust(){
-  const pg=paginate(DB.cust,"cust",10);
-  return `<div class="card"><div class="row" style="margin-bottom:.75rem"><input id="cq" style="flex:1;min-width:220px" placeholder="Search name, email or phone" value="${esc(DB.q)}" onkeydown="if(event.key==='Enter')findC()"><button class="btn sm" onclick="findC()">Search</button></div>
-  ${pg.items.length?`<div class="tbl"><table><tr><th>Name</th><th>Phone</th><th>Email</th><th style="text-align:right">Actions</th></tr>${pg.items.map(c=>`<tr><td class="nowrap"><b>${esc(c.full_name||c.username||"—")}</b></td><td class="nowrap">${esc(c.phone||"—")}</td><td>${esc(c.email||"—")}</td><td style="text-align:right"><button class="btn w sm" onclick="viewC('${c.id}','${esc(c.full_name||c.username||"Customer")}')">History</button></td></tr>`).join("")}</table></div>${pg.html}`:'<p class="mute" style="margin:0">Search to find a customer.</p>'}</div>`;
+  const dayCusts=[];
+  const seen=new Set();
+  DB.appts.forEach(a=>{
+    const k=a.customer_id||((a.customer_name||"")+"|"+(a.customer_phone||""));
+    if(!k||seen.has(k))return;
+    seen.add(k);
+    dayCusts.push({id:a.customer_id||"",full_name:a.customer_name,phone:a.customer_phone||"",email:a.customer_email||"",lastStatus:a.status,code:a.code});
+  });
+  const usingSearch=!!(DB.q||"").trim();
+  const list=usingSearch?DB.cust:dayCusts;
+  const pg=paginate(list,"cust",10);
+  return `<div class="toolbar"><div class="toolbar-l"><input id="cq" type="search" placeholder="Search registered customer by name, email or phone…" value="${esc(DB.q)}" onkeydown="if(event.key==='Enter')findC()"><button class="btn sm" onclick="findC()">Search</button>${usingSearch?'<button class="btn w sm" onclick="DB.q=\'\';DB.cust=[];PG_NO.cust=1;render()">Clear</button>':""}</div><small class="mute">${usingSearch?list.length+" search result"+(list.length===1?"":"s"):list.length+" customer"+(list.length===1?"":"s")+" on "+fmtDayLong(DAY)}</small></div>
+  <div class="card">${pg.items.length?`<div class="tbl"><table><tr><th>Name</th><th>Phone</th><th>Email</th>${usingSearch?"":'<th>Today\'s Status</th>'}<th style="text-align:right">Actions</th></tr>${pg.items.map(c=>`<tr><td class="nowrap"><b>${esc(c.full_name||c.username||"—")}</b>${c.code?`<br><small class="mute">Ref: ${esc(c.code)}</small>`:""}</td><td class="nowrap">${esc(c.phone||"—")}</td><td>${esc(c.email||"—")}</td>${usingSearch?"":`<td class="nowrap">${pill(c.lastStatus)}</td>`}<td style="text-align:right">${c.id?`<button class="btn w sm" onclick="viewC('${c.id}','${esc(c.full_name||c.username||"Customer")}')">History</button>`:'<span class="mute">Walk-in</span>'}</td></tr>`).join("")}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${usingSearch?"No customers match that search.":"No customers scheduled on this day yet. Use the search bar above to look up any registered customer."}</p>`}</div>`;
 }
 function bill(){
   const otherOpen=(DB.openSvc||[]).filter(a=>!DB.appts.some(x=>x.id===a.id));
@@ -306,16 +343,22 @@ function bill(){
     _walk:false,id:a.id,start_at:a.start_at,customer_name:a.customer_name,code:a.code,svcs:svcs(a),appt:a,sale:sale(a)
   }));
   const allCombined=[...walkSales,...apptRows].sort((a,b)=>String(b.start_at).localeCompare(String(a.start_at)));
-  const combined=BILL_FILT==="open"?allCombined.filter(x=>(x.sale&&x.sale.status==="open")||(x.appt&&x.appt.status==="service"&&(!x.sale||x.sale.status==="open"))):BILL_FILT==="paid"?allCombined.filter(x=>(x.sale&&x.sale.status==="paid")||(x.appt&&x.appt.status==="completed")):allCombined;
+  const nOpen=allCombined.filter(x=>(x.sale&&x.sale.status==="open")||(x.appt&&x.appt.status==="service"&&(!x.sale||x.sale.status==="open"))).length;
+  const nPaid=allCombined.filter(x=>(x.sale&&x.sale.status==="paid")||(x.appt&&x.appt.status==="completed")).length;
+  const bq=(BILL_Q||"").trim().toLowerCase();
+  let combined=BILL_FILT==="open"?allCombined.filter(x=>(x.sale&&x.sale.status==="open")||(x.appt&&x.appt.status==="service"&&(!x.sale||x.sale.status==="open"))):BILL_FILT==="paid"?allCombined.filter(x=>(x.sale&&x.sale.status==="paid")||(x.appt&&x.appt.status==="completed")):allCombined;
+  if(bq)combined=combined.filter(x=>[x.customer_name,x.code,x.svcs].join(" ").toLowerCase().includes(bq));
   const pg=paginate(combined,"bill",10),
   row=x=>{const s=x.sale,a=x.appt,dep=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0),pastNf=a&&attn(a);
     return `<tr><td class="nowrap">${dtCell(x.start_at)}</td><td class="nowrap"><b>${esc(x.customer_name)}</b>${srcTag(x._walk?{_walk:true}:a)}<br><small class="mute">Ref: ${esc(x.code)}</small></td><td class="svc-col">${esc(x.svcs)}</td><td class="nowrap">${s?php(s.total):"—"}${dep>0?`<br><small style="color:var(--deep)">−${php(dep)} down payment</small>`:""}</td><td class="nowrap"><b>${s?php(s.balance_due):"—"}</b></td><td class="nowrap">${s?pill(s.status==="paid"?"completed":s.status==="open"?"waiting":s.status):pill(a.status)}${pastNf?' <span class="pill noshow" data-tip="Scheduled date passed without being completed.">Not finished</span>':""}</td>
     <td><div class="row" style="justify-content:flex-end;gap:.35rem">${!x._walk&&live(a)&&(!s||s.status==="open")?`<button class="btn w sm" onclick="invoice('${a.id}')">${s?"Edit":"Invoice"}</button>`:""}${s&&s.status==="open"&&+s.balance_due>0?`<button class="btn sm" onclick="payM('${s.id}',${+s.balance_due},'${a?a.id:""}')">Take payment</button><button class="btn w sm" onclick="voidM('${s.id}')">Void</button>`:""}${!x._walk&&a&&a.status==="service"&&s&&s.status==="paid"?`<button class="btn sm" onclick="askDone('${a.id}')">Complete</button>`:""}${s&&s.status==="paid"?`<button class="btn w sm" onclick="rcpt('${s.id}')">Receipt</button>`:""}</div></td></tr>`};
-  const bBar=BILL_FILT?`<div class="filter-banner"><span>Showing: <b>${BILL_FILT==="open"?"Open Bills":"Completed / Paid"}</b> (${combined.length})</span><button type="button" class="btn w sm" onclick="BILL_FILT='';PG_NO.bill=1;render()">Show all</button></div>`:"";
+  const bTabs=`<div class="subtabs">${[["",`All (${allCombined.length})`],["open",`Open Bills (${nOpen})`],["paid",`Paid (${nPaid})`]].map(([k,l])=>`<button type="button" class="subtab ${BILL_FILT===k?"on":""}" onclick="BILL_FILT='${k}';PG_NO.bill=1;render()">${l}</button>`).join("")}</div>`;
+  const dayCtl=`<div class="date-range"><button type="button" class="btn w sm" onclick="shiftDay(-1)" title="Previous day">←</button><span class="dr-lbl">Date</span><input type="date" aria-label="Billing date" value="${DAY}" onchange="setDay(this.value)"><button type="button" class="btn w sm" onclick="shiftDay(1)" title="Next day">→</button>${DAY!==today()?'<button type="button" class="btn w sm" onclick="setDay(today())">Today</button>':""}</div>`;
   const otherCard=otherOpen.length&&BILL_FILT!=="paid"?`<div class="card" style="margin-bottom:1rem;border-color:#e6c78c;background:#fffdf7"><div class="row" style="justify-content:space-between;margin-bottom:.65rem"><div><b>Active in-chair bills from other dates (${otherOpen.length})</b><br><small class="mute">In-service appointments from past or upcoming days — bill and close them directly here.</small></div></div>
   <div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${otherOpen.map(a=>row({_walk:false,id:a.id,start_at:a.start_at,customer_name:a.customer_name,code:a.code,svcs:svcs(a),appt:a,sale:sale(a)})).join("")}</table></div></div>`:"";
-  return `${otherCard}<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.75rem;flex-wrap:wrap;gap:.5rem"><span class="row" style="gap:.4rem"><b>${DAY===today()?"Today ("+DAY+")":DAY}</b><input type="date" aria-label="Billing date" style="width:auto" value="${DAY}" onchange="setDay(this.value)">${DAY!==today()?'<button class="btn w sm" onclick="setDay(today())">Today</button>':""}</span><span class="row" style="gap:.4rem"><button class="btn w sm" onclick="openEod()">End-of-Day Closing</button><button class="btn sm" data-tip="Skip the schedule and create an instant bill & receipt at the counter" onclick="invoice(null)">+ Direct Counter Sale (POS)</button></span></div>${bBar}
-  ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items.map(row).join("")}</table></div>${pg.html}`:'<p class="mute" style="margin:0">Nothing to bill on this date yet.</p>'}</div>`;
+  return `${otherCard}${bTabs}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_bl_q" type="search" placeholder="Search receipt, customer, service…" value="${esc(BILL_Q)}" oninput="liveStaffInp('st_bl_q',v=>{BILL_Q=v;PG_NO.bill=1})"></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="openEod()">End-of-Day Closing</button><button class="btn sm" data-tip="Skip the schedule and create an instant bill & receipt at the counter" onclick="invoice(null)">+ Direct Counter Sale (POS)</button></div></div>
+  <div class="card"><p class="mute" style="margin:0 0 .7rem">Billing for <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""}</p>
+  ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items.map(row).join("")}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${bq?`No bills match “${esc(BILL_Q)}”. <a class="pr" style="cursor:pointer" onclick="BILL_Q='';render()">Clear search</a>`:"Nothing to bill on this date yet."}</p>`}</div>`;
 }
 /* ---------- "Show all appointments": every booking across dates, so staff can find where one is ---------- */
 let AV={on:false,list:[],f:"attn",q:""};
@@ -335,14 +378,22 @@ function allView(){
   ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items.map(a=>`<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b><br><small class="mute">${esc(a.code)}</small></td><td class="svc-col">${esc(svcs(a))}</td><td class="nowrap">${esc(who(a.technician_id))}</td><td class="nowrap">${pill(a.status)}${attn(a)?' <span class="pill noshow">Not finished</span>':""}</td><td style="text-align:right"><button class="btn sm" onclick="goDay('${dOf(a.start_at)}')">Open day</button></td></tr>`).join("")}</table></div>${pg.html}<small class="mute">Showing bookings from the last 60 days and the next 90 days.</small>`:'<p class="mute">No appointments here.</p>'}</div>`;
 }
 function stSet(){
-  const p=ST||{};
+  const p=ST||{},ini=esc((p.name||"S").trim().split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase());
+  const av=p.avatar?`<img src="${esc(p.avatar)}" alt="${esc(p.name||"Staff")}">`:ini;
   return `<div class="set-grid"><div class="card">
     <h3 style="margin:0 0 .2rem">Staff profile</h3>
-    <p class="mute" style="margin:0 0 .8rem">Signed in as <b>${esc(p.name||"Staff")}</b>${p.email?" ("+esc(p.email)+")":""}.</p>
+    <p class="mute" style="margin:0 0 .85rem">Signed in as <b>${esc(p.name||"Staff")}</b>${p.email?" ("+esc(p.email)+")":""}.</p>
+    <div class="st-av-row">
+      <div class="st-av-big">${av}</div>
+      <div class="row" style="gap:.45rem;flex-wrap:wrap">
+        <label class="btn w sm" style="cursor:pointer;margin:0">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="staffAvUp(this)"></label>
+        ${p.avatar?'<button type="button" class="btn w sm" onclick="staffAvRm()">Remove</button>':""}
+      </div>
+    </div>
     <label for="ss_fn">Full name</label><input id="ss_fn" maxlength="80" value="${esc(p.full_name||"")}" placeholder="Your full name">
     <label for="ss_ph">Mobile number</label><input id="ss_ph" inputmode="numeric" maxlength="15" value="${esc(p.phone||"")}" placeholder="09XXXXXXXXX">
     <div id="ss_ae"></div>
-    <p style="margin:.85rem 0 0"><button class="btn" onclick="saveStaffProfile()">Save profile</button></p>
+    <p class="row" style="margin:.85rem 0 0;justify-content:space-between;flex-wrap:wrap;gap:.5rem"><button class="btn" onclick="saveStaffProfile()">Save profile</button><button class="btn w" onclick="doSignOut()">Sign out of Staff Portal</button></p>
   </div>
   <div class="card">
     <h3 style="margin:0 0 .2rem">Change password</h3>
@@ -352,6 +403,13 @@ function stSet(){
     <div id="ss_pe"></div>
     <p style="margin:.85rem 0 0"><button class="btn" onclick="saveStaffPw()">Update password</button></p>
   </div></div>`;
+}
+async function staffAvUp(inp){
+  const f=inp.files&&inp.files[0];if(!f)return;
+  try{const p=await FN.setAvatar(f);ST.avatar=FN.avatarUrl(p.avatar_path);toast("Profile photo updated");render()}catch(e){fail(e)}
+}
+async function staffAvRm(){
+  try{await FN.removeAvatar();ST.avatar="";toast("Profile photo removed");render()}catch(e){fail(e)}
 }
 async function saveStaffProfile(){
   const fn=($("#ss_fn").value||"").trim().replace(/\s+/g," "),ph=($("#ss_ph").value||"").trim().replace(/\D/g,"");
@@ -396,7 +454,7 @@ function askNoshow2(id){
     <input id="s_ns_chk" type="checkbox" style="width:auto;margin:.2rem 0 0;flex:0 0 auto;accent-color:var(--red)" onchange="var b=$('#s_ns_go');if(b)b.disabled=!this.checked">
     <span>I confirm that <b>${esc(a.customer_name)}</b> did not arrive and I want to mark this booking as <b>No-Show</b>.</span>
   </label>
-  ${MF(`<button class="btn w" onclick="askNoshow1('${a.id}')">← Back</button><button class="btn w" onclick="modal()">Cancel</button><button class="btn" id="s_ns_go" disabled onclick="confirmNoshow('${a.id}')">Yes, mark as No-Show</button>`)}`);
+  ${MF(`<button class="btn w" onclick="askNoshow1('${a.id}')">← Back</button><button class="btn" onclick="modal()">Keep appointment</button><button class="btn danger" id="s_ns_go" disabled onclick="confirmNoshow('${a.id}')">Yes, mark as No-Show</button>`)}`);
 }
 function confirmNoshow(id){
   const chk=$("#s_ns_chk");
@@ -406,7 +464,7 @@ function confirmNoshow(id){
 const askSt=(id,s)=>{
   if(s==="noshow")return askNoshow1(id);
   const a=findAppt(id),lbl="Cancel this booking";
-  modal(`<h3>${lbl}?</h3><p>${a?esc(a.customer_name)+" · "+esc(a.code)+" · "+esc(svcs(a)):""}</p><p class="mute">The booking will be cancelled and the time slot released.</p>${MF(`<button class="btn w" onclick="apptInfo('${id}')">Back</button><button class="btn" onclick="modal();setSt('${id}','${s}')">${lbl}</button>`)}`);
+  modal(`<h3>${lbl}?</h3><p>${a?esc(a.customer_name)+" · "+esc(a.code)+" · "+esc(svcs(a)):""}</p><p class="mute">The booking will be cancelled and the time slot released.</p>${MF(`<button class="btn" onclick="apptInfo('${id}')">Keep booking</button><button class="btn danger" onclick="modal();setSt('${id}','${s}')">${lbl}</button>`)}`);
 };
 function salonClosedReason(){
   const t=today(),p=parts(Date.now()),nowM=+p.hour*60+ +p.minute,dow=new Date(t+"T00:00:00+08:00").getDay();
@@ -422,6 +480,9 @@ function setSt(id,s,force){
   if(a&&["waiting","service"].includes(s)&&dOf(a.start_at)>today()){
     return toast("Cannot check in or start a future-date appointment before its scheduled day.");
   }
+  if(s==="service"&&a&&DB.STN.length&&!a.station_id){
+    return toast("Select a station first before starting the service.");
+  }
   if(s==="service"&&!force){
     const why=salonClosedReason();
     if(why){
@@ -431,7 +492,18 @@ function setSt(id,s,force){
   act(()=>FN.setStatus(id,s),s==="service"?"Service started":"Updated");
 }
 const reopenNs=id=>act(()=>FN.reopenNoshow(id),"Reopened from No-show and checked in"),
-assign=(id,t,s)=>act(()=>FN.assign(id,t?+t:null,s?+s:null),"Updated"),
+assign=async(id,t,s)=>{
+  const a=findAppt(id);
+  const startOnStation=!!(a&&a.status==="waiting"&&s&&(t||a.technician_id));
+  try{
+    await FN.assign(id,t?+t:null,s?+s:null);
+    if(window.FN_SYNC)FN_SYNC.emit("appts",{day:DAY});
+    await loadDay();
+    if(startOnStation){render();return setSt(id,"service")}
+    toast(a&&a.status==="waiting"&&s&&!(t||a.technician_id)?"Station assigned — assign a technician to start service":"Updated");
+  }catch(e){fail(e)}
+  render();
+},
 act2=(fn,m)=>act(fn,m);
 async function setDay(d){if(!d)return;DAY=d;PG_NO.appts=1;PG_NO.bill=1;try{await loadDay()}catch(e){fail(e)}render()}
 function addW(){const n=$("#wn").value.trim(),s=$("#ws").value;if(n.length<2||!s)return toast("Enter a name and pick a service.");act(()=>FN.addWalkin(n,+s),"Added to the queue")}
@@ -864,7 +936,8 @@ function render(){
     if(g)lastGrp=g;
     return `${hdr}<div class="nv ${P===k?"on":""}" onclick="go('${k}')">${l}${navCount(k)}</div>`;
   }).join("");
-  const profMenu=`<div class="prof"><button type="button" class="prof-b" aria-haspopup="true" onclick="event.stopPropagation();this.parentNode.classList.toggle('open')"><span class="av">${init}</span><span class="prof-n">${nm}</span>${ic("chevron-down")}</button><div class="prof-m" role="menu"><div class="prof-h"><b>${nm}</b><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}${ST.email?" · "+esc(ST.email):""}</small></div><a role="menuitem" onclick="go('set')">Staff Settings</a><a role="menuitem" class="prof-out" onclick="doSignOut()">Sign out</a></div></div>`;
+  const meAv=ST.avatar?`<img src="${esc(ST.avatar)}" alt="${nm}">`:init;
+  const profMenu=`<div class="prof"><button type="button" class="prof-b" aria-haspopup="true" onclick="event.stopPropagation();this.parentNode.classList.toggle('open')"><span class="av">${meAv}</span><span class="prof-n">${nm}</span>${ic("chevron-down")}</button><div class="prof-m" role="menu"><div class="prof-h"><b>${nm}</b><small>${ST.isOwner?"Owner (Front Desk)":"Staff"}${ST.email?" · "+esc(ST.email):""}</small></div><a role="menuitem" onclick="go('set')">Staff Settings</a><a role="menuitem" class="prof-out" onclick="doSignOut()">Sign out</a></div></div>`;
   $("#app").innerHTML=`<div class="shell"><aside class="noprint">${logo}<button class="mnav" aria-label="Menu" onclick="this.closest('aside').classList.toggle('open')">${ic("menu")} Menu</button><div class="portal-badge"><span class="pb-ic">●</span><div><b>STAFF PORTAL</b><small>Front Desk &amp; Floor</small></div></div>${navHtml}</aside><section><div class="bar noprint"><div><div class="bar-title"><span class="ttl" style="font-size:1.4rem">${titleRow[1]}</span><span class="bar-portal">● STAFF PORTAL</span></div><small>${new Date().toLocaleDateString("en",{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</small></div>${profMenu}</div><div class="pad${animCls}">${pg}</div></section></div>`;
 }
 if(!window.__staffProfBound){window.__staffProfBound=true;document.addEventListener("click",()=>document.querySelectorAll(".prof.open").forEach(x=>x.classList.remove("open")));}

@@ -261,7 +261,7 @@ async function pbSave(forceHours) {
     if (window.FN_SYNC) FN_SYNC.emit("appts", { day: day });
     if (typeof setDay === "function") { try { await setDay(day); } catch (e) { /* the list refreshes on its own */ } }
     else if (typeof loadAppts === "function") { try { await loadAppts(); } catch (e) { /* the list refreshes on its own */ } render(); }
-    modal('<h3>' + (isWalkin ? "Walk-in checked in" : "Appointment booked") + '</h3><p>Booking number <b>' + esc(a.code || "") + "</b> for <b>" + esc(who) + "</b> (" + esc(when) + ").</p><p class=\"mute\">Paid at the salon.</p>" + MF('<button class="btn" onclick="modal()">Done</button>'));
+    modal('<h3>' + (isWalkin ? "Walk-in checked in" : "Appointment booked") + '</h3><p>Booking number <b>' + esc(a.code || "") + "</b> for <b>" + esc(who) + "</b> (" + esc(when) + ").</p><p class=\"mute\">" + (isWalkin ? "Status: <b>Waiting</b> — select a <b>Station</b> on the Appointments list to start the service." : "Paid at the salon.") + "</p>" + MF('<button class="btn" onclick="modal()">Done</button>'));
   } catch (e) {
     var m = String((e && e.message) || "");
     PB.busy = false;
