@@ -471,7 +471,7 @@ begin
   values ('FN-W' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6)),
           p_customer, trim(p_name), v_phone, v_email,
           left(trim(coalesce(p_notes, '') || case when trim(coalesce(p_notes, '')) <> '' then ' · ' else '' end || 'Walk-in arrived at ' || v_in), 500),
-          'walkin', v_start, v_end, v_tech, 'waiting', true, v_price, 0, 'walkin:' || p_idem, auth.uid())
+          'walkin', v_start, v_end, v_tech, 'service', true, v_price, 0, 'walkin:' || p_idem, auth.uid())
   returning * into a;
 
   insert into appointment_items(appointment_id, service_id, name, category, unit_price, price_max, duration_min, duration_max)
@@ -479,9 +479,9 @@ begin
   from services sv join service_categories c on c.id = sv.category_id
   where sv.id = any (p_service_ids);
 
-  perform log_appt(a.id, 'Walk-in arrived at ' || v_in || ', checked in and waiting');
+  perform log_appt(a.id, 'Walk-in arrived at ' || v_in || ' — In Service');
   perform _notify(p_customer, a.id, 'confirmed',
-    'You were checked in as a walk-in (' || a.code || ') at ' || v_in || '.');
+    'You were checked in as a walk-in (' || a.code || ') at ' || v_in || ' and your service has started.');
   return jsonb_build_object('appointment', to_jsonb(a), 'replayed', false);
 end $function$;
 

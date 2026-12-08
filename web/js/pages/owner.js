@@ -276,6 +276,7 @@
         owner: [
           ["dash", "Dashboard", "Operations"],
           ["appr", "Approvals", "Operations"],
+          ["queue", "Active Queue", "Operations"],
           ["appts", "Appointments", "Operations"],
           ["walkins", "Walk-ins", "Operations"],
           ["daily", "Daily History", "Operations"],
@@ -290,7 +291,7 @@
           ["bk", "Backup", "Salon Setup"],
         ],
       };
-      let OPAG = {}, HS_TAB = (() => { try { return sessionStorage.getItem("taurus_hs_tab") || "svc"; } catch { return "svc"; } })(), SET_TAB = "acct", APPT_TAB = "active", WALK_TAB = "active", WALK_Q = "", WALK_S = "", HIST_DAY = today(), HIST_TAB = "all",
+      let OPAG = {}, HS_TAB = (() => { try { return sessionStorage.getItem("taurus_hs_tab") || "svc"; } catch { return "svc"; } })(), SET_TAB = "acct", APPT_TAB = "active", WALK_TAB = "active", WALK_Q = "", WALK_S = "", Q_TAB = "all", Q_Q = "", HIST_DAY = today(), HIST_TAB = "all",
         CUST_TAB = (() => { try { return sessionStorage.getItem("taurus_cust_tab") || "today"; } catch { return "today"; } })(), CUST_ST = "", CUST_TP = "",
         SV_Q = "", SV_G = "", TX_Q = "", TX_M = "", TX_S = "",
         AUDIT = { list: [], names: {}, loaded: false, loading: false, q: "", err: "" };
@@ -379,7 +380,7 @@
           const s = a.status;
           if (s === "pending") return "Awaiting receipt approval";
           if (s === "confirmed") return "Waiting to arrive · click Check in";
-          if (s === "waiting") return (a.walkin || !a.station) ? "Waiting · pick a station to start service" : "At salon · click Start for chair";
+          if (s === "waiting") return "Checked in · click Start service";
           if (s === "service") return a.saleStatus === "paid" ? "Bill paid · click Mark completed" : a.saleStatus === "open" && a.saleBalance > 0 ? "Bill open · click Pay to settle" : "In chair · click Bill & Pay when done";
           if (s === "completed") return "Finished & paid";
           if (s === "expired") return "Hold expired (no receipt)";
@@ -1628,6 +1629,7 @@ ${payoutRows(techPayouts)}`;
         const dep = Math.min(paidOnline, est), due = Math.max(0, est - dep);
         const isCash = !OINV || OINV.method === "cash";
         const gWrap = $("#o_inv_gwrap"); if (gWrap) gWrap.style.display = isCash ? "block" : "none";
+        const rWrap = $("#o_inv_rwrap"); if (rWrap) rWrap.style.display = isCash ? "none" : "block";
         const hasGiven = isCash && OINV && OINV.given !== "", given = hasGiven ? Math.max(0, +OINV.given || 0) : 0, diff = given - due;
         const chgHtml = !isCash
           ? `<div class="inv-sum-row" style="color:var(--deep)"><span>Exact payment via ${oPayLbl(OINV.method)}</span><b>${oPhp(due)}</b></div>`
@@ -1665,23 +1667,25 @@ ${payoutRows(techPayouts)}`;
         oDiscDraw();
       }
       let OINV_QT = null;
-      function oInvLoadLoy(custId) {
+      function oInvLoadLoy(custId, phone = "") {
         const box = $("#o_invloy"), o5 = $("#o_d_opt5"), o10 = $("#o_d_opt10");
         if (!OINV) return;
         OINV.loyReward = 0;
         if (o5) o5.disabled = true;
         if (o10) o10.disabled = true;
-        if (!custId || !FN.customerLoyaltyStatus) { if (box) box.innerHTML = ""; return; }
+        const cleanPhone = String(phone || "").replace(/\D/g, "");
+        if ((!custId && !/^09\d{9}$/.test(cleanPhone)) || !FN.customerLoyaltyStatus) { if (box) box.innerHTML = ""; return; }
         if (box) box.innerHTML = '<small class="mute" style="display:block;margin-bottom:.4rem">Checking Loyalty Card eligibility…</small>';
-        (FN.raw || FN).customerLoyaltyStatus(custId).then((loy) => {
-          if (!OINV || OINV.custId !== custId) return;
+        (FN.raw || FN).customerLoyaltyStatus(custId || null, cleanPhone).then((loy) => {
+          if (!OINV || (custId && OINV.custId !== custId)) return;
           const b = $("#o_invloy"); if (!b || !loy) return;
           OINV.loyReward = loy.reward_percent || 0;
           const x5 = $("#o_d_opt5"), x10 = $("#o_d_opt10");
           if (x5) x5.disabled = OINV.loyReward !== 5;
           if (x10) x10.disabled = OINV.loyReward !== 10;
           if (loy.reward_percent) {
-            b.innerHTML = `<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Unlocked!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="oApplyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+            b.innerHTML = `<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Auto-Applied!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="oApplyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+            if (ODISC.type === "none") oApplyLoyalty(loy.reward_percent);
           } else {
             b.innerHTML = `<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits === 1 ? "" : "s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
           }
@@ -1725,7 +1729,7 @@ ${payoutRows(techPayouts)}`;
       function oInvoice(id) {
         const a = id && DB.appts.find((x) => x.id === id);
         const depPaid = a ? (a.saleDeposit > 0 ? a.saleDeposit : oDepPaid(a)) : 0;
-        OINV = { id: id || null, dep: depPaid, method: "cash", given: "", loyReward: 0, autoDone: true, custId: a ? (a.customerId || null) : null };
+        OINV = { id: id || null, dep: depPaid, method: "cash", given: "", gcashRef: "", loyReward: 0, autoDone: true, custId: a ? (a.customerId || null) : null, phone: a ? (a.phone || "") : "" };
         OLN = a
           ? (a.rawItems && a.rawItems.length ? a.rawItems : a.items.map((sid) => ({ service_id: sid, name: (DB.SV.find((s) => s.id == sid) || {}).n || "Booked service" })))
               .map((i) => ({ service_id: i.service_id, name: i.name, technician_id: a.staff || "", unit_price: "", locked: true }))
@@ -1746,17 +1750,18 @@ ${payoutRows(techPayouts)}`;
             <option id="o_d_opt5" value="loyalty5" ${ODISC.type === "loyalty5" ? "selected" : ""} ${ODISC.type === "loyalty5" ? "" : "disabled"}>Loyalty Card — 5% off (5th visit)</option>
             <option id="o_d_opt10" value="loyalty10" ${ODISC.type === "loyalty10" ? "selected" : ""} ${ODISC.type === "loyalty10" ? "" : "disabled"}>Loyalty Card — 10% off (10th visit)</option>
           </select>
-          <div id="o_invd">${a && a.customerId ? '<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>' : '<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) apply to registered customer accounts.</small>'}</div>
+          <div id="o_invd">${a && (a.customerId || a.phone) ? '<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>' : '<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) are tracked by account or mobile number.</small>'}</div>
           <div class="pb-two" style="margin-top:.4rem">
             <div><label for="o_inv_pm">Payment method</label><select id="o_inv_pm" onchange="OINV.method=this.value;oInvSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
             <div id="o_inv_gwrap"><label for="o_inv_given">Customer money given (₱)</label><input id="o_inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(OINV.given)}" oninput="OINV.given=this.value;oInvSumDraw()"></div>
+            <div id="o_inv_rwrap" style="display:none"><label for="o_inv_ref">GCash Reference No. (13 digits)</label><input id="o_inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(OINV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);OINV.gcashRef=this.value"></div>
           </div>
           ${a ? '<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(OINV)OINV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>' : ""}
           <div id="o_invs"></div>
           ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a ? '<button class="btn w" onclick="oSaveInv(false)">Save bill only</button>' : ""}<button class="btn" onclick="oSaveInv(true)">Pay &amp; Show Receipt</button>`)}
         </div>`);
         oInvDraw(); oDiscDraw();
-        if (a && a.customerId) oInvLoadLoy(a.customerId);
+        if (a && (a.customerId || a.phone)) oInvLoadLoy(a.customerId, a.phone);
       }
       async function oSaveInv(payNow = true) {
         const lines = OLN.filter((l) => l.service_id).map((l) => ({ service_id: +l.service_id, technician_id: l.technician_id ? +l.technician_id : null, ...(l.unit_price ? { unit_price: +l.unit_price } : {}) }));
@@ -1764,6 +1769,8 @@ ${payoutRows(techPayouts)}`;
         if (lines.some((l) => !l.technician_id)) return toast(OERR.TECHNICIAN_REQUIRED);
         const isDirectPos = !OINV.id, shouldAutoDone = isDirectPos || !!OINV.autoDone;
         const m = OINV.method || "cash", hasGiven = m === "cash" && OINV.given !== "", givenVal = hasGiven ? +OINV.given : 0;
+        const gcashRef = m === "gcash_counter" ? String(OINV.gcashRef || "").replace(/\D/g, "") : "";
+        if (payNow && m === "gcash_counter" && !/^\d{13}$/.test(gcashRef)) return toast("Enter the 13-digit numeric GCash Reference No.");
         const disc = ODISC.type === "none" ? null
           : ODISC.type === "loyalty5" ? { type: "loyalty", value: 5, reason: "Loyalty Card (5th visit - 5%)" }
           : ODISC.type === "loyalty10" ? { type: "loyalty", value: 10, reason: "Loyalty Card (10th visit - 10%)" } : null;
@@ -1777,7 +1784,7 @@ ${payoutRows(techPayouts)}`;
               return oPayM(r.id, due, r.appointment_id || OINV.id);
             }
             FN.newPaymentAttempt();
-            await FN.recordCounterPayment(r.id, due, m);
+            await FN.recordCounterPayment(r.id, due, m, gcashRef);
             FN.newPaymentAttempt();
             const tend = m === "cash" ? (hasGiven ? givenVal : due) : 0, chg = m === "cash" ? Math.max(0, tend - due) : 0;
             if (m === "cash" && FN.recordSaleCashTender) await (FN.raw || FN).recordSaleCashTender(r.id, tend, chg);
@@ -1785,7 +1792,7 @@ ${payoutRows(techPayouts)}`;
             if (window.FN_SYNC) FN_SYNC.emit("sales", { sid: r.id });
             await loadAppts(); FINK = ""; render();
             toast(chg > 0 ? `Paid${shouldAutoDone ? " & completed" : ""} · Change: ${oPhp(chg)}` : shouldAutoDone ? "Paid & appointment completed" : "Payment recorded");
-            return await oRcpt(r.id, { method: m, paid: due, tendered: tend, change: chg });
+            return await oRcpt(r.id, { method: m, paid: due, tendered: tend, change: chg, refNo: gcashRef });
           }
           if (payNow && shouldAutoDone && r && r.status === "paid" && r.appointment_id) {
             await (FN.raw || FN).completeAppointment(r.appointment_id).catch(() => {});
@@ -1800,10 +1807,11 @@ ${payoutRows(techPayouts)}`;
         } catch (e) { fail(e); }
       }
       function oPayCalc() {
-        const m = $("#o_pm") && $("#o_pm").value, w = $("#o_pt_wrap"), chg = $("#o_p_chg");
+        const m = $("#o_pm") && $("#o_pm").value, w = $("#o_pt_wrap"), rw = $("#o_pr_wrap"), chg = $("#o_p_chg");
         if (!w || !chg) return;
         const isCash = m === "cash";
         w.style.display = isCash ? "block" : "none";
+        if (rw) rw.style.display = isCash ? "none" : "block";
         if (!isCash) { chg.innerHTML = ""; return; }
         const amt = Math.max(0, +$("#o_pa").value || 0), tend = Math.max(0, +$("#o_pt").value || 0), diff = tend - amt;
         if (!$("#o_pt").value) { chg.innerHTML = '<small class="mute">Enter cash received from customer to calculate change.</small>'; return; }
@@ -1819,24 +1827,27 @@ ${payoutRows(techPayouts)}`;
         <label for="o_pa">Amount to apply (balance ${oPhp(bal)})</label>
         <input id="o_pa" type="number" min="1" step="0.01" value="${bal}" oninput="oPayCalc()">
         <div id="o_pt_wrap"><label for="o_pt">Cash tendered (₱)</label><input id="o_pt" type="number" min="0" step="0.01" value="${bal}" placeholder="e.g. 1000" oninput="oPayCalc()"><div id="o_p_chg"></div></div>
+        <div id="o_pr_wrap" style="display:none"><label for="o_pr">GCash Reference No. (13 digits)</label><input id="o_pr" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13)"></div>
         ${apptId ? '<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input id="o_p_done" type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)"><span>Mark appointment as <b>Completed</b> once balance is settled</span></label>' : ""}
         ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn w" onclick="oVoidM('${sid}')">Void bill</button><button class="btn" onclick="oSavePay('${sid}',${bal},'${apptId || ""}')">Record payment</button>`)}`);
         oPayCalc();
       }
       async function oSavePay(sid, bal, apptId) {
         const amt = +$("#o_pa").value, m = $("#o_pm").value, tend = $("#o_pt") && $("#o_pt").value !== "" ? +$("#o_pt").value : 0;
+        const gcashRef = m === "gcash_counter" ? String(($("#o_pr") || {}).value || "").replace(/\D/g, "") : "";
         const doDone = !!(apptId && $("#o_p_done") && $("#o_p_done").checked && amt >= +bal);
         if (!(amt > 0)) return toast("Enter an amount.");
         if (m === "cash" && $("#o_pt") && $("#o_pt").value !== "" && tend < amt) return toast("Cash tendered is less than the amount to apply.");
+        if (m === "gcash_counter" && !/^\d{13}$/.test(gcashRef)) return toast("Enter the 13-digit numeric GCash Reference No.");
         try {
           const cashIn = m === "cash" ? (tend || amt) : 0, chg = m === "cash" && cashIn > amt ? cashIn - amt : 0;
-          await FN.recordCounterPayment(sid, amt, m); FN.newPaymentAttempt();
+          await FN.recordCounterPayment(sid, amt, m, gcashRef); FN.newPaymentAttempt();
           if (m === "cash" && FN.recordSaleCashTender) await (FN.raw || FN).recordSaleCashTender(sid, cashIn, chg);
           if (doDone) await (FN.raw || FN).completeAppointment(apptId).catch(() => {});
           if (window.FN_SYNC) FN_SYNC.emit("sales", { sid });
           toast(chg > 0 ? `Payment recorded${doDone ? " & completed" : ""} · Change: ${oPhp(chg)}` : doDone ? "Payment recorded & completed" : "Payment recorded");
           await loadAppts(); FINK = ""; render();
-          await oRcpt(sid, { method: m, paid: amt, tendered: cashIn, change: chg });
+          await oRcpt(sid, { method: m, paid: amt, tendered: cashIn, change: chg, refNo: gcashRef });
         } catch (e) { fail(e); }
       }
       const oVoidM = (sid) => modal(`<h3>Void this invoice?</h3><p class="mute">Only unpaid invoices can be voided.</p><label>Reason</label><input id="o_vr" placeholder="Reason">${MF(`<button class="btn w" onclick="modal()">Keep</button><button class="btn" onclick="oDoVoid('${sid}')">Void invoice</button>`)}`);
@@ -1862,9 +1873,10 @@ ${payoutRows(techPayouts)}`;
           const cashTend = payInfo && payInfo.tendered > 0 ? +payInfo.tendered : (+s.cash_tendered || 0);
           const cashChg = payInfo && payInfo.tendered > 0 ? (+payInfo.change || 0) : (+s.change_given || 0);
           const counterPaid = payInfo && payInfo.paid > 0 ? +payInfo.paid : Math.max(0, paidTot - (+s.deposit_applied || 0));
+          const gcashRefs = [...new Set([...paidRows.map((p) => p.reference_no).filter(Boolean), ...(payInfo && payInfo.refNo ? [payInfo.refNo] : [])])];
           modal(`<div class="rcp-sheet">
             <div class="rcp-top">
-              <div class="rcp-meta"><div><b>Date:</b> ${esc(whenTxt)}</div><div><b>Receipt No.:</b> ${esc(refNo)}</div><div><b>Customer:</b> ${esc(custName)}</div></div>
+              <div class="rcp-meta"><div><b>Date:</b> ${esc(whenTxt)}</div><div><b>Receipt No.:</b> ${esc(refNo)}</div><div><b>Customer:</b> ${esc(custName)}</div>${gcashRefs.length ? `<div><b>GCash Ref No.:</b> ${esc(gcashRefs.join(", "))}</div>` : ""}</div>
               <div class="rcp-brand"><h3>fairytale nails</h3><small>NAIL ART STUDIO</small></div>
             </div>
             <table class="rcp-tbl"><tr><th>Description</th><th>Qty</th><th>Price</th><th>Total</th></tr>${rowsHtml}</table>
@@ -1935,14 +1947,42 @@ ${payoutRows(techPayouts)}`;
           )
           .join(
             "",
-          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}</div><button class="btn sm" onclick="pbOpen('account')">+ New appointment</button></div>${F.s === "attn" ? '<p class="mute">Scheduled bookings whose day has passed but were never finished. You can check them in, bill them directly here, or mark them as no-show.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Service</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items
+          )}</select>${nAttn ? `<button class="btn sm ${F.s === "attn" ? "" : "w"}" onclick="F.s=F.s==='attn'?'':'attn';OPAG.appts=1;render()">${nAttn} not finished</button>` : ""}</div><button class="btn sm" onclick="pbOpen('account')">+ New appointment</button></div>${F.s === "attn" ? '<p class="mute">Scheduled bookings whose day has passed but were never finished. You can check them in, bill them directly here, or mark them as no-show.</p>' : ""}<div class="card"><div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Service</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items
           .map(
             (a) =>
-              `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${oLive(a) && !a.staff ? `<select aria-label="Assign technician" style="width:auto;min-width:118px;padding:.34rem .55rem;font-size:.8rem" onchange="oAssign('${a.id}',this.value,'${a.station || ""}')">${selOpts(actTechs, a.staff, "Unassigned")}</select>` : `<b>${esc(te(a.staff))}</b>`}</td><td class="nowrap">${oLive(a) && actStns.length && !a.station ? `<select aria-label="Assign station" style="width:auto;min-width:${a.status === "waiting" ? "118px;border-color:var(--deep);background:var(--sage);color:var(--deep);font-weight:600" : "88px"};padding:.34rem .55rem;font-size:.8rem" onchange="oAssign('${a.id}','${a.staff || ""}',this.value)">${selOpts(actStns, a.station, a.status === "waiting" ? "Pick station…" : "—")}</select>` : (a.station ? `<b>${esc(stnName(a.station, false))}</b>` : "—")}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — requires 2-step confirmation" onclick="oAskNoshow('${a.id}')">No-show</button>` : ""}${a.status === "waiting" && a.station ? `<button class="btn sm w" data-tip="Start the nail service in the chair" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "noshow" && a.date === todayStr ? `<button class="btn sm w" data-tip="Customer arrived? Reopen from No-show and check them in" onclick="oReopenNs('${a.id}')">Reopen</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>${a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm w" data-tip="Edit services or Loyalty discount on this open bill" onclick="oInvoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Take remaining payment (${oPhp(a.saleBalance)})" onclick="oPayM('${a.saleId}',${a.saleBalance},'${a.id}')">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" data-tip="Generate invoice, take payment, and print receipt right here" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}${a.status === "completed" && a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
+              `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${oLive(a) && !a.staff ? `<select aria-label="Assign technician" style="width:auto;min-width:118px;padding:.34rem .55rem;font-size:.8rem" onchange="oAssign('${a.id}',this.value,'')">${selOpts(actTechs, a.staff, "Unassigned")}</select>` : `<b>${esc(te(a.staff))}</b>`}</td><td class="nowrap">${pill(a.status)}${nf(a) ? ' <span class="pill noshow" data-tip="Appointment date passed without being completed or marked no-show.">Not finished</span>' : ""}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed" data-tip="Invoice is fully paid — ready to mark completed.">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "confirmed" ? `<button class="btn sm w" data-tip="Mark customer as arrived and waiting at the salon" onclick="oSetSt('${a.id}','waiting')">Check in</button><button class="btn sm w" data-tip="Customer did not show up — requires 2-step confirmation" onclick="oAskNoshow('${a.id}')">No-show</button>` : ""}${a.status === "waiting" ? `<button class="btn sm" data-tip="Start the nail service" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "noshow" && a.date === todayStr ? `<button class="btn sm w" data-tip="Customer arrived? Reopen from No-show and check them in" onclick="oReopenNs('${a.id}')">Reopen</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" data-tip="Mark this paid service as finished" onclick="askDone('${a.id}')">Mark as completed</button>${a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm w" data-tip="Edit services or Loyalty discount on this open bill" onclick="oInvoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Take remaining payment (${oPhp(a.saleBalance)})" onclick="oPayM('${a.saleId}',${a.saleBalance},'${a.id}')">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" data-tip="Generate invoice, take payment, and print receipt right here" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}${a.status === "completed" && a.saleId ? `<button class="btn sm w" data-tip="View or print Fairytale Nails receipt" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}<button class="btn sm w" data-tip="View contact info, notes, nail reference photos, history &amp; reschedule" onclick="showH('${a.id}')">Details</button></div></td></tr>`,
           )
           .join(
             "",
-          )}${pg.items.length ? "" : `<tr><td colspan="7" class="empty">${q ? `No appointments match “${esc(F.q)}”${F.s ? " with this status" : ""}. <a class="pr" style="cursor:pointer" onclick="F.q='';OPAG.appts=1;render()">Clear the search</a>` : APPT_TAB === "active" && !F.s ? 'No active appointments right now. <a class="pr" style="cursor:pointer" onclick="APPT_TAB=\'all\';render()">View all appointments</a>' : F.s === "attn" ? "No unfinished appointments. Everything from past days has been completed or closed." : F.s ? `No ${esc(LB[F.s] || F.s).toLowerCase()} appointments.` : "No scheduled appointments yet."}${F.s ? ` <a class="pr" style="cursor:pointer" onclick="F.s='';OPAG.appts=1;render()">Show all statuses</a>` : ""}</td></tr>`}</table></div>${pg.html}</div>`;
+          )}${pg.items.length ? "" : `<tr><td colspan="6" class="empty">${q ? `No appointments match “${esc(F.q)}”${F.s ? " with this status" : ""}. <a class="pr" style="cursor:pointer" onclick="F.q='';OPAG.appts=1;render()">Clear the search</a>` : APPT_TAB === "active" && !F.s ? 'No active appointments right now. <a class="pr" style="cursor:pointer" onclick="APPT_TAB=\'all\';render()">View all appointments</a>' : F.s === "attn" ? "No unfinished appointments. Everything from past days has been completed or closed." : F.s ? `No ${esc(LB[F.s] || F.s).toLowerCase()} appointments.` : "No scheduled appointments yet."}${F.s ? ` <a class="pr" style="cursor:pointer" onclick="F.s='';OPAG.appts=1;render()">Show all statuses</a>` : ""}</td></tr>`}</table></div>${pg.html}</div>`;
+      }
+      function oqueue() {
+        const floor = DB.appts.filter((a) => ["waiting", "service"].includes(a.status));
+        const nSvc = floor.filter((a) => a.status === "service").length;
+        const nWait = floor.filter((a) => a.status === "waiting").length;
+        const nOpen = floor.filter((a) => a.status === "service" && a.saleStatus !== "paid").length;
+        let L = [...floor];
+        if (Q_TAB === "service") L = L.filter((a) => a.status === "service");
+        else if (Q_TAB === "waiting") L = L.filter((a) => a.status === "waiting");
+        const q = (Q_Q || "").trim().toLowerCase();
+        if (q) L = L.filter((a) => (a.name + a.svc + a.code + (a.phone || "") + te(a.staff)).toLowerCase().includes(q));
+        L.sort((a, b) => (a.status === b.status ? key(a).localeCompare(key(b)) : a.status === "service" ? -1 : 1));
+        const pg = opage(L, "queue", 15);
+        const tabBar = `<div class="subtabs">${[
+          ["all", `All Active (${floor.length})`],
+          ["service", `In Service (${nSvc})`],
+          ["waiting", `Waiting (${nWait})`],
+        ].map(([k, l]) => `<button type="button" class="subtab ${Q_TAB === k ? "on" : ""}" onclick="Q_TAB='${k}';OPAG.queue=1;render()">${l}</button>`).join("")}</div>`;
+        const actTechs = TE.filter((t) => t.on !== false),
+          actStns = DB.STN || [],
+          selOpts = (list, cur, blank) => `<option value="">${blank}</option>` + list.map((x) => `<option value="${x.id}" ${String(x.id) === String(cur || "") ? "selected" : ""}>${esc(x.n)}</option>`).join("");
+        const kpis = `<div class="stats" style="margin-bottom:.9rem">
+          <div class="stat dk"><small>In Service</small><b>${nSvc}</b><small>currently being served</small></div>
+          <div class="stat"><small>Waiting (Checked-in)</small><b>${nWait}</b><small>ready to start service</small></div>
+          <div class="stat"><small>Open Service Tickets</small><b>${nOpen}</b><small>awaiting final checkout</small></div>
+        </div>`;
+        return `${kpis}${tabBar}<div class="toolbar"><div class="toolbar-l"><input id="oq_q" type="search" placeholder="Search active guest, ref code, phone, service, tech…" value="${esc(Q_Q)}" oninput="liveInp('oq_q',v=>{Q_Q=v;OPAG.queue=1;})"></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="pbOpen('account')">+ New appointment</button><button class="btn sm" onclick="pbOpen('walkin')">+ New walk-in</button></div></div>
+        <div class="card"><p class="mute" style="margin:0 0 .7rem">Unified floor queue combining checked-in <b>Appointments</b> and <b>Walk-ins</b>. Open any active ticket to add mid-service add-ons or proceed to checkout.</p><div class="tbl"><table><tr><th>Time</th><th>Guest</th><th>Services &amp; Open Ticket</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b> ${isWalkRec(a) ? '<span class="src-tag walk">Walk-in</span>' : a.bookMethod === "phone" ? '<span class="src-tag phone">Appointment</span>' : '<span class="src-tag online">Online</span>'}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}${a.saleStatus === "open" ? `<br><span class="pill waiting" style="font-size:.66rem;margin-top:.2rem">Open Ticket · Bal ${oPhp(a.saleBalance)}</span>` : a.saleStatus === "paid" ? '<br><span class="pill completed" style="font-size:.66rem;margin-top:.2rem">Ticket Paid</span>' : ""}</td><td class="nowrap">${!a.staff ? `<select aria-label="Assign technician" style="width:auto;min-width:118px;padding:.34rem .55rem;font-size:.8rem" onchange="oAssign('${a.id}',this.value,'')">${selOpts(actTechs, a.staff, "Unassigned")}</select>` : `<b>${esc(te(a.staff))}</b>`}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "waiting" ? `<button class="btn sm" onclick="oSetSt('${a.id}','service')">Start service</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Mark as completed</button>${a.saleId ? `<button class="btn sm w" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm w" onclick="oInvoice('${a.id}')">Add-ons / Edit</button><button class="btn sm" onclick="oPayM('${a.saleId}',${a.saleBalance},'${a.id}')">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" onclick="oInvoice('${a.id}')">Open Ticket / Checkout</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`).join("") || `<tr><td colspan="6" class="empty">${q ? `No active guests match “${esc(Q_Q)}”. <a class="pr" style="cursor:pointer" onclick="Q_Q='';OPAG.queue=1;render()">Clear search</a>` : "No guests currently waiting or in service. Check in an appointment or walk-in to start the queue."}</td></tr>`}</table></div>${pg.html}</div>`;
       }
       function owalkins() {
         const walkOnly = DB.appts.filter(isWalkRec);
@@ -1973,7 +2013,7 @@ ${payoutRows(techPayouts)}`;
           actStns = DB.STN || [],
           oLive = (a) => ["waiting", "service"].includes(a.status),
           selOpts = (list, cur, blank) => `<option value="">${blank}</option>` + list.map((x) => `<option value="${x.id}" ${String(x.id) === String(cur || "") ? "selected" : ""}>${esc(x.n)}</option>`).join("");
-        return `${tabBar}<div class="toolbar"><div class="toolbar-l"><input id="wk_q" type="search" placeholder="Search walk-in guest, ref code, phone, service…" value="${esc(WALK_Q)}" oninput="liveInp('wk_q',v=>{WALK_Q=v;OPAG.walkins=1;})"><select aria-label="Filter walk-ins by status" onchange="WALK_S=this.value;OPAG.walkins=1;render()"><option value="">All statuses</option>${["waiting", "service", "completed", "cancelled"].map((k) => `<option value="${k}" ${WALK_S === k ? "selected" : ""}>${LB[k]}</option>`).join("")}</select></div><button class="btn sm" onclick="pbOpen('walkin')">+ Check in walk-in</button></div><div class="card"><p class="mute" style="margin:0 0 .7rem">Walk-in guests wait until you pick a <b>Station</b>, which locks the station &amp; technician and automatically starts the service.</p><div class="tbl"><table><tr><th>Arrived</th><th>Walk-in Guest</th><th>Services</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b><br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${oLive(a) && !a.staff ? `<select aria-label="Assign technician" style="width:auto;min-width:118px;padding:.34rem .55rem;font-size:.8rem" onchange="oAssign('${a.id}',this.value,'${a.station || ""}')">${selOpts(actTechs, a.staff, "Unassigned")}</select>` : `<b>${esc(te(a.staff))}</b>`}</td><td class="nowrap">${oLive(a) && actStns.length && !a.station ? `<select aria-label="Assign station" style="width:auto;min-width:${a.status === "waiting" ? "118px;border-color:var(--deep);background:var(--sage);color:var(--deep);font-weight:600" : "88px"};padding:.34rem .55rem;font-size:.8rem" onchange="oAssign('${a.id}','${a.staff || ""}',this.value)">${selOpts(actStns, a.station, a.status === "waiting" ? "Pick station…" : "—")}</select>` : (a.station ? `<b>${esc(stnName(a.station, false))}</b>` : "—")}</td><td class="nowrap">${pill(a.status)}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Mark as completed</button>${a.saleId ? `<button class="btn sm w" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm w" onclick="oInvoice('${a.id}')">Edit bill</button><button class="btn sm" onclick="oPayM('${a.saleId}',${a.saleBalance},'${a.id}')">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}${a.status === "completed" && a.saleId ? `<button class="btn sm w" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`).join("") || `<tr><td colspan="7" class="empty">${q ? `No walk-ins match “${esc(WALK_Q)}”. <a class="pr" style="cursor:pointer" onclick="WALK_Q='';OPAG.walkins=1;render()">Clear search</a>` : WALK_TAB === "active" && !WALK_S ? 'No active walk-ins right now. <a class="pr" style="cursor:pointer" onclick="WALK_TAB=\'all\';render()">View all walk-ins</a>' : "No walk-ins recorded yet."}</td></tr>`}</table></div>${pg.html}</div>`;
+        return `${tabBar}<div class="toolbar"><div class="toolbar-l"><input id="wk_q" type="search" placeholder="Search walk-in guest, ref code, phone, service…" value="${esc(WALK_Q)}" oninput="liveInp('wk_q',v=>{WALK_Q=v;OPAG.walkins=1;})"><select aria-label="Filter walk-ins by status" onchange="WALK_S=this.value;OPAG.walkins=1;render()"><option value="">All statuses</option>${["waiting", "service", "completed", "cancelled"].map((k) => `<option value="${k}" ${WALK_S === k ? "selected" : ""}>${LB[k]}</option>`).join("")}</select></div><button class="btn sm" onclick="pbOpen('walkin')">+ New walk-in</button></div><div class="card"><p class="mute" style="margin:0 0 .7rem">Walk-in guests start <b>In Service</b> immediately and pay after service completion.</p><div class="tbl"><table><tr><th>Arrived</th><th>Walk-in Guest</th><th>Services</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${pg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b><br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${oLive(a) && !a.staff ? `<select aria-label="Assign technician" style="width:auto;min-width:118px;padding:.34rem .55rem;font-size:.8rem" onchange="oAssign('${a.id}',this.value,'')">${selOpts(actTechs, a.staff, "Unassigned")}</select>` : `<b>${esc(te(a.staff))}</b>`}</td><td class="nowrap">${pill(a.status)}${a.status === "service" && a.saleStatus === "paid" ? ' <span class="pill completed">Paid</span>' : ""}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "waiting" ? `<button class="btn sm" onclick="oSetSt('${a.id}','service')">Start</button>` : ""}${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Mark as completed</button>${a.saleId ? `<button class="btn sm w" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm w" onclick="oInvoice('${a.id}')">Edit bill</button><button class="btn sm" onclick="oPayM('${a.saleId}',${a.saleBalance},'${a.id}')">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}${a.status === "completed" && a.saleId ? `<button class="btn sm w" onclick="oRcpt('${a.saleId}')">Receipt</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`).join("") || `<tr><td colspan="6" class="empty">${q ? `No walk-ins match “${esc(WALK_Q)}”. <a class="pr" style="cursor:pointer" onclick="WALK_Q='';OPAG.walkins=1;render()">Clear search</a>` : WALK_TAB === "active" && !WALK_S ? 'No active walk-ins right now. <a class="pr" style="cursor:pointer" onclick="WALK_TAB=\'all\';render()">View all walk-ins</a>' : "No walk-ins recorded yet."}</td></tr>`}</table></div>${pg.html}</div>`;
       }
       function otx() {
         const q = TX_Q.trim().toLowerCase();
@@ -2085,7 +2125,6 @@ ${payoutRows(techPayouts)}`;
           <td class="nowrap"><b>${esc(r.dateLabel)}</b><br><small class="mute">${esc(r.timeLabel)}</small></td>
           <td class="svc-col">${esc(r.svc)}${r.code ? '<br><small class="mute">Ref: ' + esc(r.code) + "</small>" : ""}</td>
           <td class="nowrap">${esc(r.tech)}</td>
-          <td class="nowrap">${esc(r.station)}</td>
           <td class="nowrap"><span class="src-tag ${r.bookingType === "walkin" ? "walkin" : "online"}" style="margin-left:0">${r.bookingType === "walkin" ? "Walk-in" : "Appointment"}</span></td>
           <td class="nowrap"><span class="pill ${r.attStatus === "noshow" ? "noshow" : "completed"}">${r.attStatus === "noshow" ? "No-Show" : "Attended"}</span></td>
           <td class="nowrap" style="text-align:right"><b>${php(r.paid)}</b>${!r.standalone ? `<br><a class="pr" style="font-size:.74rem;cursor:pointer" onclick="showH('${r.id}')">Details</a>` : ""}</td>
@@ -2110,8 +2149,8 @@ ${payoutRows(techPayouts)}`;
           <div class="row" style="margin-bottom:.5rem"><h4 style="margin:0;font-size:.92rem">Personal Transaction &amp; Service History (${allRecs.length})</h4></div>
           <div class="tbl drawer-tbl">
             <table>
-              <tr><th>Date &amp; Time</th><th>Services</th><th>Technician</th><th>Station</th><th>Type</th><th>Status</th><th style="text-align:right">Amount Paid</th></tr>
-              ${rows || '<tr><td colspan="7" class="empty">No attended or no-show transactions recorded for this customer yet.</td></tr>'}
+              <tr><th>Date &amp; Time</th><th>Services</th><th>Technician</th><th>Type</th><th>Status</th><th style="text-align:right">Amount Paid</th></tr>
+              ${rows || '<tr><td colspan="6" class="empty">No attended or no-show transactions recorded for this customer yet.</td></tr>'}
             </table>
           </div>
         </div>`);
@@ -2203,7 +2242,6 @@ ${payoutRows(techPayouts)}`;
             </td>
             <td class="svc-col">${esc(r.svc)}${r.code ? '<br><small class="mute">Ref: ' + esc(r.code) + "</small>" : ""}</td>
             <td class="nowrap">${esc(r.tech)}</td>
-            <td class="nowrap">${esc(r.station)}</td>
             <td class="nowrap"><span class="pill ${r.attStatus === "noshow" ? "noshow" : "completed"}">${r.attStatus === "noshow" ? "No-Show" : "Attended"}</span>${stHintTxt ? `<span class="st-hint">${stHintTxt}</span>` : ""}</td>
             <td class="nowrap"><b>${esc(r.dateLabel)}</b><br><small class="mute">${esc(r.timeLabel)}</small></td>
             <td class="nowrap" style="text-align:right"><b>${php(r.paid)}</b></td>
@@ -2240,8 +2278,8 @@ ${payoutRows(techPayouts)}`;
         <div class="card">
           <div class="tbl">
             <table>
-              <tr><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status</th><th>Date &amp; Time</th><th style="text-align:right">Amount Paid</th><th>Booking Type</th></tr>
-              ${rows || `<tr><td colspan="8" class="empty">${emptyMsg}</td></tr>`}
+              <tr><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th>Date &amp; Time</th><th style="text-align:right">Amount Paid</th><th>Booking Type</th></tr>
+              ${rows || `<tr><td colspan="7" class="empty">${emptyMsg}</td></tr>`}
             </table>
           </div>
           ${pg.html}
@@ -2266,6 +2304,7 @@ ${payoutRows(techPayouts)}`;
       const PG = () => ({
         dash: odash,
         daily: odaily,
+        queue: oqueue,
         appts: oappts,
         walkins: owalkins,
         appr: () => apprHTML(),

@@ -204,7 +204,7 @@ function pbDraw() {
     '</div>'
   );
 
-  modal('<div class="pb"><h3>' + (isWalkin ? "Check in walk-in" : "New appointment") + '</h3><p class="mute" style="margin-top:0">' + (isWalkin ? "In-person walk-in guest. Starts in Waiting until you select a Station." : "Scheduled appointment — same down payment / full payment rules as online booking.") + '</p>' +
+  modal('<div class="pb"><h3>' + (isWalkin ? "New walk-in" : "New appointment") + '</h3><p class="mute" style="margin-top:0">' + (isWalkin ? "In-person walk-in guest — starts In Service immediately and pays after service." : "Scheduled appointment — same down payment / full payment rules as online booking.") + '</p>' +
     '<h4>1. ' + (isWalkin ? "Walk-in guest" : "Customer") + '</h4>' +
     custToggle + custSection +
     '<h4>2. Services</h4><select onchange="PB.cat=this.value;pbDraw()">' + cats.map(function (g) { return '<option ' + (g === PB.cat ? "selected" : "") + ">" + esc(g) + "</option>"; }).join("") + "</select>" +
@@ -304,7 +304,7 @@ function pbReviewDraw() {
     (closedWhy ? '<div class="msg" style="margin:.6rem 0"><b>Outside salon hours:</b> ' + esc(closedWhy) + ' Confirm only if serving overtime or testing.</div>' : "") +
     '<p class="mute">' + (isWalkin ? "Recorded as an in-person walk-in and paid at the salon." : "Confirmed right away — payment is recorded and automatically deducted from the final bill." + (PB.cust ? " The customer sees it in My Appointments." : "")) + "</p>" +
     (PB.err ? '<div class="msg">' + esc(PB.err) + "</div>" : "") +
-    MF('<button class="btn w" onclick="PB.review=false;pbDraw()">Back</button><button class="btn" ' + (PB.busy ? "disabled" : "") + ' onclick="pbSave(' + (closedWhy ? "true" : "false") + ')">' + (PB.busy ? "Saving…" : closedWhy ? "Confirm walk-in anyway" : isWalkin ? "Confirm walk-in" : "Book appointment") + "</button>"));
+    MF('<button class="btn w" onclick="PB.review=false;pbDraw()">Back</button><button class="btn" ' + (PB.busy ? "disabled" : "") + ' onclick="pbSave(' + (closedWhy ? "true" : "false") + ')">' + (PB.busy ? "Saving…" : closedWhy ? "Start Service anyway" : isWalkin ? "Start Service" : "Book appointment") + "</button>"));
 }
 async function pbSave(forceHours) {
   if (!PB || PB.busy) return;
@@ -326,7 +326,7 @@ async function pbSave(forceHours) {
     if (window.FN_SYNC) FN_SYNC.emit("appts", { day: day });
     if (typeof setDay === "function") { try { await setDay(day); } catch (e) { /* the list refreshes on its own */ } }
     else if (typeof loadAppts === "function") { try { await loadAppts(); } catch (e) { /* the list refreshes on its own */ } render(); }
-    modal('<h3>' + (isWalkin ? "Walk-in checked in" : "Appointment booked") + '</h3><p>Booking number <b>' + esc(a.code || "") + "</b> for <b>" + esc(who) + "</b> (" + esc(when) + ").</p><p class=\"mute\">" + (isWalkin ? "Status: <b>Waiting</b> — select a <b>Station</b> on the Walk-ins page to start the service." : (effOpt === "full" ? "Full payment" : "Down payment") + " recorded: <b>" + pbMoney(depAmt) + "</b> (" + (depMethod === "gcash" ? "GCash" : "Cash") + "). Deducted automatically at checkout.") + "</p>" + MF('<button class="btn" onclick="modal()">Done</button>'));
+    modal('<h3>' + (isWalkin ? "Walk-in service started" : "Appointment booked") + '</h3><p>Ticket <b>' + esc(a.code || "") + "</b> for <b>" + esc(who) + "</b> (" + esc(when) + ").</p><p class=\"mute\">" + (isWalkin ? "Status: <b>In Service</b> — open the ticket in <b>Active Queue</b> or <b>Walk-ins</b> to add mid-service add-ons or proceed to checkout." : (effOpt === "full" ? "Full payment" : "Down payment") + " recorded: <b>" + pbMoney(depAmt) + "</b> (" + (depMethod === "gcash" ? "GCash" : "Cash") + "). Deducted automatically at checkout.") + "</p>" + MF('<button class="btn" onclick="modal()">Done</button>'));
   } catch (e) {
     var m = String((e && e.message) || "");
     PB.busy = false;

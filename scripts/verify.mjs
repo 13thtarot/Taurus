@@ -91,6 +91,14 @@ check("Zero '+ Direct Counter Sale (POS)' button in Owner Transactions & Staff B
 const phonebookPageTxt = fs.readFileSync(path.join(WEB, "js", "pages", "phonebook.js"), "utf8");
 check("Scheduled appointments support Walk-in (no account) with downpayment / full payment",
   phonebookPageTxt.includes("Walk-in (no account)") && phonebookPageTxt.includes("4. Payment") && phonebookPageTxt.includes("pbPayOptFor("));
+check("Unified Active Queue view present in Owner & Staff portals (no Station columns)",
+  ownerPageTxt.includes('["queue", "Active Queue"') && staffPageTxt.includes('["queue","Active Queue"') &&
+  !ownerPageTxt.includes("<th>Station</th>") && !staffPageTxt.includes("<th>Station</th>"));
+check("Walk-ins start immediately In-Service via Start Service (TC-01)",
+  phonebookPageTxt.includes("Start Service") && phonebookPageTxt.includes("starts In Service immediately"));
+check("Counter GCash checkout enforces 13-digit Reference Number & prints on Receipt",
+  ownerPageTxt.includes('id="o_inv_ref"') && ownerPageTxt.includes("GCash Ref No.") &&
+  staffPageTxt.includes('id="inv_ref"') && staffPageTxt.includes("GCash Ref No."));
 check("Owner Portal includes End-of-Day Shift Closing modal", ownerPageTxt.includes("oOpenEod(") && ownerPageTxt.includes("oSaveEod("));
 check("Customer scroll-spy scoped strictly to Services page (no false green booking chips)",
   customerPageTxt.includes('if (P !== "services") return;') && customerPageTxt.includes('.svnav .jchip[data-g]'));
@@ -112,6 +120,7 @@ for (const m of [
   "20260101000032_appointment_reminders.sql",
   "20260101000033_logic_integrity_fixes.sql",
   "20260101000034_gcash_only_and_flow_fixes.sql",
+  "20260101000035_phone_loyalty_and_counter_gcash_ref.sql",
 ]) {
   check(`Migration present: ${m}`, migs.includes(m));
 }

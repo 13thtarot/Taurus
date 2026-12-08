@@ -14,7 +14,7 @@ stHint=a=>{
   const s=a.status,sl=sale(a);
   if(s==="held")return "Awaiting receipt approval";
   if(s==="confirmed")return "Waiting to arrive · click Check in";
-  if(s==="waiting")return (a.is_walkin||!a.station_id)?"Waiting · pick a station to start service":"At salon · click Start for chair";
+  if(s==="waiting")return "Checked in · click Start service";
   if(s==="service")return sl&&sl.status==="paid"?"Bill paid · click Complete":"In chair · click Bill when done";
   if(s==="completed")return "Finished & paid";
   if(s==="expired")return "Hold expired (no receipt)";
@@ -78,6 +78,7 @@ function togglePassword(id,b){const i=document.getElementById(id);if(!i)return;i
 const NAV=[
   ["dash","Dashboard","Front Desk"],
   ["appr","Approvals","Front Desk"],
+  ["queue","Active Queue","Front Desk"],
   ["appts","Appointments","Front Desk"],
   ["walkins","Walk-ins","Front Desk"],
   ["bill","Billing","Front Desk"],
@@ -90,7 +91,7 @@ let PENDING_LINK=(()=>{
   try{
     const sp=new URLSearchParams(location.search);
     const rawTab=(sp.get("tab")||"").toLowerCase();
-    const tab=rawTab==="pos"?"bill":(["dash","appr","appts","walkins","bill","cust","set"].includes(rawTab)?rawTab:"");
+    const tab=rawTab==="pos"?"bill":(["dash","appr","queue","appts","walkins","bill","cust","set"].includes(rawTab)?rawTab:"");
     const date=/^\d{4}-\d{2}-\d{2}$/.test(sp.get("date")||"")?sp.get("date"):"";
     const bill=(sp.get("bill")||"").trim();
     if(date)DAY=date;
@@ -120,7 +121,7 @@ async function loadDay(q){
   const [a,w,s,os]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(DAY),api(q).openActiveAppointments().catch(()=>[])]);
   DB.appts=a;DB.walk=w;DB.sales=s;DB.openSvc=os||[];
 }
-let ST_FILT="",BILL_FILT="",APPT_TAB="active",APPT_Q="",BILL_Q="",WALK_TAB="active",WALK_Q="";
+let ST_FILT="",BILL_FILT="",APPT_TAB="active",APPT_Q="",BILL_Q="",WALK_TAB="active",WALK_Q="",Q_TAB="all",Q_Q="";
 const isWalkRec=a=>!!(a.is_walkin||a.book_method==="walkin"||a.book_method==="pos_walkin");
 const fmtDayLong=iso=>{const dt=new Date(iso+"T00:00:00");return isNaN(dt)?iso:dt.toLocaleDateString("en-PH",{weekday:"short",month:"short",day:"numeric",year:"numeric"})};
 function shiftDay(delta){
@@ -261,7 +262,7 @@ function acts(a){
   const b=(l,s,tp)=> `<button class="btn sm" data-tip="${esc(tp)}" onclick="setSt('${a.id}','${s}')">${l}</button>`,
     det=`<button class="btn w sm" data-tip="View contact info, notes, nail reference photos, history, reschedule or cancel" onclick="apptInfo('${a.id}')">Details</button>`;
   if(a.status==="confirmed")return b("Check in","waiting","Mark customer as arrived and waiting at the salon")+`<button class="btn w sm" data-tip="Customer did not show up — requires 2-step confirmation" onclick="askNoshow1('${a.id}')">No-show</button>`+det;
-  if(a.status==="waiting")return (!a.is_walkin&&a.station_id?b("Start","service","Move customer into the chair (In service)"):"")+det;
+  if(a.status==="waiting")return b("Start","service","Start the nail service")+det;
   if(a.status==="noshow"&&dOf(a.start_at)===today())return `<button class="btn w sm" data-tip="Customer arrived? Reopen from No-show and check them in (keeps paid deposit)" onclick="reopenNs('${a.id}')">Reopen</button>`+det;
   if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed" data-tip="Bill is fully paid — ready to mark completed.">Paid</span><button class="btn sm" data-tip="Finish and close this appointment" onclick="askDone('${a.id}')">Complete</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w sm" data-tip="Edit services or discounts on this open invoice" onclick="invoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Record remaining counter payment (${php(s.balance_due)})" onclick="payM('${s.id}',${+s.balance_due},'${a.id}')">Pay ${php(s.balance_due)}</button>`:`<button class="btn sm" data-tip="Generate invoice and take payment" onclick="invoice('${a.id}')">Bill</button>`)+det}
   return det;
@@ -313,14 +314,38 @@ function appts(){
   const pg=paginate(list,"appts",10);
   const rows=pg.items.map(a=>{const refs=(a.appointment_references||[]).length,note=a.notes&&a.notes.trim();
     return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${refs||note?`<br><small class="mute">${refs?refs+" ref photo"+(refs>1?"s":""):""}${refs&&note?" · ":""}${note?"Has note":""}</small>`:""}</td>
-  <td class="nowrap">${live(a)&&!a.technician_id?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:`<b>${esc(who(a.technician_id))}</b>`}</td>
-  <td class="nowrap">${live(a)&&DB.STN.length&&!a.station_id?`<select style="${a.status==="waiting"?"border-color:var(--deep);background:var(--sage);color:var(--deep);font-weight:600":""}" onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,a.status==="waiting"?"Pick station…":"—")}</select>`:(a.station_id?`<b>${esc(stnName(a.station_id))}</b>`:"—")}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
+  <td class="nowrap">${live(a)&&!a.technician_id?`<select onchange="assign('${a.id}',this.value,'')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:`<b>${esc(who(a.technician_id))}</b>`}</td>
+  <td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
   const tabBar=`<div class="subtabs">${[["active",`Active (${nAct})`],["completed",`Completed (${nDone})`],["archived",`Cancelled / Expired (${nArch})`],["all",`All (${schedOnly.length})`]].map(([k,l])=>`<button type="button" class="subtab ${!ST_FILT&&APPT_TAB===k?"on":""}" onclick="APPT_TAB='${k}';ST_FILT='';PG_NO.appts=1;render()">${l}</button>`).join("")}</div>`;
   const fBar=ST_FILT?`<div class="filter-banner"><span>Showing stage: <b>${esc(LB[ST_FILT]||ST_FILT)}</b> (${list.length})</span><button type="button" class="btn w sm" onclick="ST_FILT='';PG_NO.appts=1;render()">Show all</button></div>`:"";
   const dayCtl=`<div class="date-range"><button type="button" class="btn w sm" onclick="shiftDay(-1)" title="Previous day">←</button><span class="dr-lbl">Day</span><input type="date" aria-label="Appointment date" value="${DAY}" onchange="setDay(this.value)"><button type="button" class="btn w sm" onclick="shiftDay(1)" title="Next day">→</button>${DAY!==today()?'<button type="button" class="btn w sm" onclick="setDay(today())">Today</button>':""}</div>`;
   return `${tabBar}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_ap_q" type="search" placeholder="Search name, ref code, phone, service…" value="${esc(APPT_Q)}" oninput="liveStaffInp('st_ap_q',v=>{APPT_Q=v;PG_NO.appts=1})"><select aria-label="Filter by status" onchange="ST_FILT=this.value;PG_NO.appts=1;render()"><option value="">All statuses</option>${["held","confirmed","waiting","service","completed","noshow","cancelled","expired"].map(k=>`<option value="${k}" ${ST_FILT===k?"selected":""}>${LB[k]}</option>`).join("")}</select></div><div class="row" style="gap:.4rem"><button class="btn sm ${AV.grid?"w":""}" onclick="AV.grid=false;render()">List</button><button class="btn sm ${AV.grid?"":"w"}" onclick="AV.grid=true;render()">Schedule grid</button><button class="btn w sm" onclick="openAll()">All dates</button><button class="btn sm" onclick="pbOpen('account')">+ New appointment</button></div></div>${fBar}
   <div class="card"><p class="mute" style="margin:0 0 .7rem">Scheduled appointments for <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""}</p>
-  ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No appointments match “${esc(APPT_Q)}”. <a class="pr" style="cursor:pointer" onclick="APPT_Q='';render()">Clear search</a>`:ST_FILT?`No ${esc(LB[ST_FILT]||ST_FILT).toLowerCase()} appointments on this day. <a class="pr" style="cursor:pointer" onclick="ST_FILT='';render()">Show all</a>`:APPT_TAB==="active"&&schedOnly.length?'No active appointments on this day. <a class="pr" style="cursor:pointer" onclick="APPT_TAB=\'all\';render()">View all ('+schedOnly.length+')</a>':"No scheduled appointments on this day."}</p>`)}</div>`;
+  ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No appointments match “${esc(APPT_Q)}”. <a class="pr" style="cursor:pointer" onclick="APPT_Q='';render()">Clear search</a>`:ST_FILT?`No ${esc(LB[ST_FILT]||ST_FILT).toLowerCase()} appointments on this day. <a class="pr" style="cursor:pointer" onclick="ST_FILT='';render()">Show all</a>`:APPT_TAB==="active"&&schedOnly.length?'No active appointments on this day. <a class="pr" style="cursor:pointer" onclick="APPT_TAB=\'all\';render()">View all ('+schedOnly.length+')</a>':"No scheduled appointments on this day."}</p>`)}</div>`;
+}
+function activeQueue(){
+  const seen=new Set(),all=[];
+  [...(DB.appts||[]),...(DB.openSvc||[])].forEach(a=>{if(a&&["waiting","service"].includes(a.status)&&!seen.has(a.id)){seen.add(a.id);all.push(a);}});
+  const nSvc=all.filter(a=>a.status==="service").length,
+    nWait=all.filter(a=>a.status==="waiting").length,
+    nOpen=all.filter(a=>{const s=sale(a);return a.status==="service"&&(!s||s.status!=="paid");}).length;
+  let list=[...all];
+  if(Q_TAB==="service")list=list.filter(a=>a.status==="service");
+  else if(Q_TAB==="waiting")list=list.filter(a=>a.status==="waiting");
+  const q=(Q_Q||"").trim().toLowerCase();
+  if(q)list=list.filter(a=>[a.customer_name,a.code,a.customer_phone,svcs(a),who(a.technician_id)].join(" ").toLowerCase().includes(q));
+  list.sort((a,b)=>a.status===b.status?String(a.start_at).localeCompare(String(b.start_at)):a.status==="service"?-1:1);
+  const pg=paginate(list,"queue",10);
+  const rows=pg.items.map(a=>{const s=sale(a);
+    return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${s&&s.status==="open"?`<br><span class="pill waiting" style="font-size:.66rem;margin-top:.2rem">Open Ticket · Bal ${php(s.balance_due)}</span>`:s&&s.status==="paid"?'<br><span class="pill completed" style="font-size:.66rem;margin-top:.2rem">Ticket Paid</span>':""}</td>
+    <td class="nowrap">${!a.technician_id?`<select onchange="assign('${a.id}',this.value,'')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:`<b>${esc(who(a.technician_id))}</b>`}</td>
+    <td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td>
+    <td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
+  const tabBar=`<div class="subtabs">${[["all",`All Active (${all.length})`],["service",`In Service (${nSvc})`],["waiting",`Waiting (${nWait})`]].map(([k,l])=>`<button type="button" class="subtab ${Q_TAB===k?"on":""}" onclick="Q_TAB='${k}';PG_NO.queue=1;render()">${l}</button>`).join("")}</div>`;
+  const kpis=`<div class="stats" style="margin-bottom:.9rem"><div class="stat dk"><small>In Service</small><b>${nSvc}</b><small>currently being served</small></div><div class="stat"><small>Waiting (Checked-in)</small><b>${nWait}</b><small>ready to start service</small></div><div class="stat"><small>Open Service Tickets</small><b>${nOpen}</b><small>awaiting final checkout</small></div></div>`;
+  return `${kpis}${tabBar}<div class="toolbar"><div class="toolbar-l"><input id="st_q_q" type="search" placeholder="Search active guest, ref code, phone, service, tech…" value="${esc(Q_Q)}" oninput="liveStaffInp('st_q_q',v=>{Q_Q=v;PG_NO.queue=1})"></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="pbOpen('account')">+ New appointment</button><button class="btn sm" onclick="pbOpen('walkin')">+ New walk-in</button></div></div>
+  <div class="card"><p class="mute" style="margin:0 0 .7rem">Unified floor queue combining checked-in <b>Appointments</b> and <b>Walk-ins</b>. Open any active ticket to add mid-service add-ons or proceed to checkout.</p>
+  ${rows?`<div class="tbl"><table><tr><th>Time</th><th>Guest</th><th>Services &amp; Open Ticket</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No active guests match “${esc(Q_Q)}”. <a class="pr" style="cursor:pointer" onclick="Q_Q='';render()">Clear search</a>`:"No guests currently waiting or in service. Check in an appointment or walk-in to start the queue."}</p>`}</div>`;
 }
 function walkins(){
   const walkOnly=DB.appts.filter(isWalkRec);
@@ -334,15 +359,14 @@ function walkins(){
   const pg=paginate(list,"walkins",10);
   const rows=pg.items.map(a=>{const note=a.notes&&a.notes.trim();
     return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b><br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${note?'<br><small class="mute">Has note</small>':""}</td>
-    <td class="nowrap">${live(a)&&!a.technician_id?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:`<b>${esc(who(a.technician_id))}</b>`}</td>
-    <td class="nowrap">${live(a)&&DB.STN.length&&!a.station_id?`<select style="${a.status==="waiting"?"border-color:var(--deep);background:var(--sage);color:var(--deep);font-weight:600":""}" onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,a.status==="waiting"?"Pick station…":"—")}</select>`:(a.station_id?`<b>${esc(stnName(a.station_id))}</b>`:"—")}</td>
+    <td class="nowrap">${live(a)&&!a.technician_id?`<select onchange="assign('${a.id}',this.value,'')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:`<b>${esc(who(a.technician_id))}</b>`}</td>
     <td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td>
     <td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
   const tabBar=`<div class="subtabs">${[["active",`Active (${nAct})`],["completed",`Completed (${nDone})`],["all",`All (${walkOnly.length})`]].map(([k,l])=>`<button type="button" class="subtab ${WALK_TAB===k?"on":""}" onclick="WALK_TAB='${k}';PG_NO.walkins=1;render()">${l}</button>`).join("")}</div>`;
   const dayCtl=`<div class="date-range"><button type="button" class="btn w sm" onclick="shiftDay(-1)" title="Previous day">←</button><span class="dr-lbl">Day</span><input type="date" aria-label="Walk-in date" value="${DAY}" onchange="setDay(this.value)"><button type="button" class="btn w sm" onclick="shiftDay(1)" title="Next day">→</button>${DAY!==today()?'<button type="button" class="btn w sm" onclick="setDay(today())">Today</button>':""}</div>`;
-  return `${tabBar}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_wk_q" type="search" placeholder="Search walk-in guest, ref code, phone, service…" value="${esc(WALK_Q)}" oninput="liveStaffInp('st_wk_q',v=>{WALK_Q=v;PG_NO.walkins=1})"></div><button class="btn sm" onclick="pbOpen('walkin')">+ Check in walk-in</button></div>
-  <div class="card"><p class="mute" style="margin:0 0 .7rem">Walk-in guests for <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""} · Select a <b>Station</b> to lock the chair and automatically start service.</p>
-  ${rows?`<div class="tbl"><table><tr><th>Arrived</th><th>Walk-in Guest</th><th>Services</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No walk-ins match “${esc(WALK_Q)}”. <a class="pr" style="cursor:pointer" onclick="WALK_Q='';render()">Clear search</a>`:WALK_TAB==="active"&&walkOnly.length?'No active walk-ins right now. <a class="pr" style="cursor:pointer" onclick="WALK_TAB=\'all\';render()">View all ('+walkOnly.length+')</a>':"No walk-ins on this day yet."}</p>`}</div>`;
+  return `${tabBar}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_wk_q" type="search" placeholder="Search walk-in guest, ref code, phone, service…" value="${esc(WALK_Q)}" oninput="liveStaffInp('st_wk_q',v=>{WALK_Q=v;PG_NO.walkins=1})"></div><button class="btn sm" onclick="pbOpen('walkin')">+ New walk-in</button></div>
+  <div class="card"><p class="mute" style="margin:0 0 .7rem">Walk-in guests for <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""} · Walk-ins start <b>In Service</b> immediately and pay after service completion.</p>
+  ${rows?`<div class="tbl"><table><tr><th>Arrived</th><th>Walk-in Guest</th><th>Services</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No walk-ins match “${esc(WALK_Q)}”. <a class="pr" style="cursor:pointer" onclick="WALK_Q='';render()">Clear search</a>`:WALK_TAB==="active"&&walkOnly.length?'No active walk-ins right now. <a class="pr" style="cursor:pointer" onclick="WALK_TAB=\'all\';render()">View all ('+walkOnly.length+')</a>':"No walk-ins on this day yet."}</p>`}</div>`;
 }
 function cust(){
   const dayCusts=[];
@@ -459,7 +483,7 @@ async function saveStaffPw(){
   try{await FN.updatePassword(a);$("#ss_p1").value="";$("#ss_p2").value="";$("#ss_pe").innerHTML='<div class="msg ok">Password updated successfully.</div>';toast("Password updated")}
   catch(e){err((e&&e.message)||"Could not update password.")}
 }
-const PG={dash,appts,walkins,appr:()=>apprHTML(),pay:()=>pckHTML(),resched:()=>rsqHTML(),cust,bill,set:stSet};
+const PG={dash,queue:activeQueue,appts,walkins,appr:()=>apprHTML(),pay:()=>pckHTML(),resched:()=>rsqHTML(),cust,bill,set:stSet};
 
 /* ---------- handlers ---------- */
 const askDone=id=>{const a=findAppt(id);modal(`<h3>Mark as completed?</h3><p>${a?esc(a.customer_name)+" · "+esc(svcs(a)):""}</p><p class="mute">Do this once the customer's service is finished. The bill is already paid.</p>${MF(`<button class="btn w" onclick="modal()">Not yet</button><button class="btn" onclick="modal();act(()=>FN.completeAppointment('${id}'),'Appointment completed')">Mark as completed</button>`)}`)};
@@ -586,6 +610,7 @@ function invSumDraw(){
   const dep=Math.min(paidOnline,est),due=Math.max(0,est-dep);
   const isCash=!INV||INV.method==="cash";
   const gWrap=$("#inv_gwrap");if(gWrap)gWrap.style.display=isCash?"block":"none";
+  const rWrap=$("#inv_rwrap");if(rWrap)rWrap.style.display=isCash?"none":"block";
   const hasGiven=isCash&&INV&&INV.given!=="",given=hasGiven?Math.max(0,+INV.given||0):0,diff=given-due;
   const chgHtml=!isCash
     ?`<div class="inv-sum-row" style="color:var(--deep)"><span>Exact payment via ${payLbl(INV.method)}</span><b>${php(due)}</b></div>`
@@ -623,23 +648,25 @@ function applyLoyalty(pct){
   discDraw();
 }
 let INV_QT=null;
-function invLoadLoy(custId){
+function invLoadLoy(custId,phone=""){
   const box=$("#invloy"),o5=$("#d_opt5"),o10=$("#d_opt10");
   if(!INV)return;
   INV.loyReward=0;
   if(o5)o5.disabled=true;
   if(o10)o10.disabled=true;
-  if(!custId||!FN.customerLoyaltyStatus){if(box)box.innerHTML="";return}
+  const cleanPhone=String(phone||"").replace(/\D/g,"");
+  if((!custId&&!/^09\d{9}$/.test(cleanPhone))||!FN.customerLoyaltyStatus){if(box)box.innerHTML="";return}
   if(box)box.innerHTML='<small class="mute" style="display:block;margin-bottom:.4rem">Checking Loyalty Card eligibility…</small>';
-  (FN.raw||FN).customerLoyaltyStatus(custId).then(loy=>{
-    if(!INV||INV.custId!==custId)return;
+  (FN.raw||FN).customerLoyaltyStatus(custId||null,cleanPhone).then(loy=>{
+    if(!INV||(custId&&INV.custId!==custId))return;
     const b=$("#invloy");if(!b||!loy)return;
     INV.loyReward=loy.reward_percent||0;
     const x5=$("#d_opt5"),x10=$("#d_opt10");
     if(x5)x5.disabled=INV.loyReward!==5;
     if(x10)x10.disabled=INV.loyReward!==10;
     if(loy.reward_percent){
-      b.innerHTML=`<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Unlocked!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="applyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+      b.innerHTML=`<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Auto-Applied!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="applyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+      if(DISC.type==="none")applyLoyalty(loy.reward_percent);
     }else{
       b.innerHTML=`<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits===1?"":"s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
     }
@@ -683,7 +710,7 @@ function invClearCust(){
 function invoice(id){
   const a=id&&findAppt(id),s=a&&sale(a);
   const depPaid=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0);
-  INV={id:id||null,dep:depPaid,method:"cash",given:"",loyReward:0,autoDone:true,custId:a?(a.customer_id||null):null};
+  INV={id:id||null,dep:depPaid,method:"cash",given:"",gcashRef:"",loyReward:0,autoDone:true,custId:a?(a.customer_id||null):null,phone:a?(a.customer_phone||""):""};
   LN=a?(a.appointment_items||[]).map(i=>({service_id:i.service_id,name:i.name,technician_id:a.technician_id||"",unit_price:"",locked:true})):[{service_id:"",technician_id:"",unit_price:"",locked:false}];
   const initType=s&&s.discount_type==="loyalty"?(/10%/.test(s.discount_reason||"")?"loyalty10":"loyalty5"):"none";
   DISC={type:initType};
@@ -701,17 +728,18 @@ function invoice(id){
       <option id="d_opt5" value="loyalty5" ${DISC.type==="loyalty5"?"selected":""} ${DISC.type==="loyalty5"?"":"disabled"}>Loyalty Card — 5% off (5th visit)</option>
       <option id="d_opt10" value="loyalty10" ${DISC.type==="loyalty10"?"selected":""} ${DISC.type==="loyalty10"?"":"disabled"}>Loyalty Card — 10% off (10th visit)</option>
     </select>
-    <div id="invd">${a&&a.customer_id?'<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>':'<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) apply to registered customer accounts.</small>'}</div>
+    <div id="invd">${a&&(a.customer_id||a.customer_phone)?'<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>':'<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) are tracked by account or mobile number.</small>'}</div>
     <div class="pb-two" style="margin-top:.4rem">
       <div><label for="inv_pm">Payment method</label><select id="inv_pm" onchange="INV.method=this.value;invSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
       <div id="inv_gwrap"><label for="inv_given">Customer money given (₱)</label><input id="inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(INV.given)}" oninput="INV.given=this.value;invSumDraw()"></div>
+      <div id="inv_rwrap" style="display:none"><label for="inv_ref">GCash Reference No. (13 digits)</label><input id="inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(INV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);INV.gcashRef=this.value"></div>
     </div>
     ${a?'<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(INV)INV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>':""}
     <div id="invs"></div>
     ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a?'<button class="btn w" onclick="saveInv(false)">Save bill only</button>':""}<button class="btn" onclick="saveInv(true)">Pay &amp; Show Receipt</button>`)}
   </div>`);
   invDraw();discDraw();
-  if(a&&a.customer_id)invLoadLoy(a.customer_id);
+  if(a&&(a.customer_id||a.customer_phone))invLoadLoy(a.customer_id,a.customer_phone);
 }
 async function saveInv(payNow=true){
   const lines=LN.filter(l=>l.service_id).map(l=>({service_id:+l.service_id,technician_id:l.technician_id?+l.technician_id:null,...(l.unit_price?{unit_price:+l.unit_price}:{})}));
@@ -719,6 +747,8 @@ async function saveInv(payNow=true){
   if(lines.some(l=>!l.technician_id))return toast(ERR.TECHNICIAN_REQUIRED);
   const isDirectPos=!INV.id,shouldAutoDone=isDirectPos||!!INV.autoDone;
   const m=INV.method||"cash",hasGiven=m==="cash"&&INV.given!=="",givenVal=hasGiven?+INV.given:0;
+  const gcashRef=m==="gcash_counter"?String(INV.gcashRef||"").replace(/\D/g,""):"";
+  if(payNow&&m==="gcash_counter"&&!/^\d{13}$/.test(gcashRef))return toast("Enter the 13-digit numeric GCash Reference No.");
   const disc=DISC.type==="none"?null
     :DISC.type==="loyalty5"?{type:"loyalty",value:5,reason:"Loyalty Card (5th visit - 5%)"}
     :DISC.type==="loyalty10"?{type:"loyalty",value:10,reason:"Loyalty Card (10th visit - 10%)"}:null;
@@ -732,7 +762,7 @@ async function saveInv(payNow=true){
         return payM(r.id,due,r.appointment_id||INV.id);
       }
       FN.newPaymentAttempt();
-      await FN.recordCounterPayment(r.id,due,m);
+      await FN.recordCounterPayment(r.id,due,m,gcashRef);
       FN.newPaymentAttempt();
       const tend=m==="cash"?(hasGiven?givenVal:due):0,chg=m==="cash"?Math.max(0,tend-due):0;
       if(m==="cash"&&FN.recordSaleCashTender)await (FN.raw||FN).recordSaleCashTender(r.id,tend,chg);
@@ -740,7 +770,7 @@ async function saveInv(payNow=true){
       if(window.FN_SYNC)FN_SYNC.emit("sales",{day:DAY,sid:r.id});
       await refresh();
       toast(chg>0?`Paid${shouldAutoDone?" & completed":""} · Change: ${php(chg)}`:shouldAutoDone?"Paid & appointment completed":"Payment recorded");
-      return await rcpt(r.id,{method:m,paid:due,tendered:tend,change:chg});
+      return await rcpt(r.id,{method:m,paid:due,tendered:tend,change:chg,refNo:gcashRef});
     }
     if(payNow&&shouldAutoDone&&r&&r.status==="paid"&&r.appointment_id){
       await (FN.raw||FN).completeAppointment(r.appointment_id).catch(()=>{});
@@ -756,10 +786,11 @@ async function saveInv(payNow=true){
   }catch(e){fail(e)}
 }
 function payCalc(){
-  const m=$("#pm")&&$("#pm").value,w=$("#pt_wrap"),chg=$("#p_chg");
+  const m=$("#pm")&&$("#pm").value,w=$("#pt_wrap"),rw=$("#pr_wrap"),chg=$("#p_chg");
   if(!w||!chg)return;
   const isCash=m==="cash";
   w.style.display=isCash?"block":"none";
+  if(rw)rw.style.display=isCash?"none":"block";
   if(!isCash){chg.innerHTML="";return}
   const amt=Math.max(0,+$("#pa").value||0),tend=Math.max(0,+$("#pt").value||0),diff=tend-amt;
   if(!$("#pt").value){chg.innerHTML='<small class="mute">Enter cash received from customer to calculate change.</small>';return}
@@ -775,24 +806,27 @@ function payM(sid,bal,apptId){
   <label for="pa">Amount to apply (balance ${php(bal)})</label>
   <input id="pa" type="number" min="1" step="0.01" value="${bal}" oninput="payCalc()">
   <div id="pt_wrap"><label for="pt">Cash tendered (₱)</label><input id="pt" type="number" min="0" step="0.01" value="${bal}" placeholder="e.g. 1000" oninput="payCalc()"><div id="p_chg"></div></div>
+  <div id="pr_wrap" style="display:none"><label for="pr">GCash Reference No. (13 digits)</label><input id="pr" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13)"></div>
   ${apptId?'<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input id="p_done" type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)"><span>Mark appointment as <b>Completed</b> once balance is settled</span></label>':""}
   ${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="savePay('${sid}',${bal},'${apptId||""}')">Record payment</button>`)}`);
   payCalc();
 }
 async function savePay(sid,bal,apptId){
   const amt=+$("#pa").value,m=$("#pm").value,tend=$("#pt")&&$("#pt").value!==""?+$("#pt").value:0;
+  const gcashRef=m==="gcash_counter"?String(($("#pr")||{}).value||"").replace(/\D/g,""):"";
   const doDone=!!(apptId&&$("#p_done")&&$("#p_done").checked&&amt>=+bal);
   if(!(amt>0))return toast("Enter an amount.");
   if(m==="cash"&&$("#pt")&&$("#pt").value!==""&&tend<amt)return toast("Cash tendered is less than the amount to apply.");
+  if(m==="gcash_counter"&&!/^\d{13}$/.test(gcashRef))return toast("Enter the 13-digit numeric GCash Reference No.");
   try{
     const cashIn=m==="cash"?(tend||amt):0,chg=m==="cash"&&cashIn>amt?cashIn-amt:0;
-    await FN.recordCounterPayment(sid,amt,m);FN.newPaymentAttempt();
+    await FN.recordCounterPayment(sid,amt,m,gcashRef);FN.newPaymentAttempt();
     if(m==="cash"&&FN.recordSaleCashTender)await (FN.raw||FN).recordSaleCashTender(sid,cashIn,chg);
     if(doDone)await (FN.raw||FN).completeAppointment(apptId).catch(()=>{});
     if(window.FN_SYNC)FN_SYNC.emit("sales",{day:DAY,sid});
     toast(chg>0?`Payment recorded${doDone?" & completed":""} · Change: ${php(chg)}`:doDone?"Payment recorded & completed":"Payment recorded");
     await refresh();
-    await rcpt(sid,{method:m,paid:amt,tendered:cashIn,change:chg});
+    await rcpt(sid,{method:m,paid:amt,tendered:cashIn,change:chg,refNo:gcashRef});
   }catch(e){fail(e)}
 }
 const voidM=sid=>modal(`<h3>Void this invoice?</h3><p class="mute">Only unpaid invoices can be voided.</p><label>Reason</label><input id="vr" placeholder="Reason">${MF(`<button class="btn w" onclick="modal()">Keep</button><button class="btn" onclick="doVoid('${sid}')">Void invoice</button>`)}`);
@@ -872,12 +906,14 @@ async function rcpt(sid,payInfo){
     const cashTend=payInfo&&payInfo.tendered>0?+payInfo.tendered:(+s.cash_tendered||0);
     const cashChg=payInfo&&payInfo.tendered>0?(+payInfo.change||0):(+s.change_given||0);
     const counterPaid=payInfo&&payInfo.paid>0?+payInfo.paid:Math.max(0,paidTot-(+s.deposit_applied||0));
+    const gcashRefs=[...new Set([...paidRows.map(p=>p.reference_no).filter(Boolean),...(payInfo&&payInfo.refNo?[payInfo.refNo]:[])])];
     modal(`<div class="rcp-sheet">
       <div class="rcp-top">
         <div class="rcp-meta">
           <div><b>Date:</b> ${esc(whenTxt)}</div>
           <div><b>Receipt No.:</b> ${esc(refNo)}</div>
           <div><b>Customer:</b> ${esc(custName)}</div>
+          ${gcashRefs.length?`<div><b>GCash Ref No.:</b> ${esc(gcashRefs.join(", "))}</div>`:""}
         </div>
         <div class="rcp-brand">
           <h3>fairytale nails</h3>

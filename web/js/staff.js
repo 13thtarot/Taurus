@@ -54,23 +54,39 @@ export async function createInvoice(appointmentId, walkinName, lines, discount =
 
 let payKey = null;                                     // reuse the same key across retries of one click-flow
 export const newPaymentAttempt = () => (payKey = newKey());
-export const recordCounterPayment = (saleId, amount, method) =>
-  sb.rpc("record_counter_payment", { p_sale: saleId, p_amount: amount, p_method: method, p_idem: (payKey ||= newKey()) })
-    .then(must).finally(() => { /* key cleared by caller via newPaymentAttempt() after success */ });
+export async function recordCounterPayment(saleId, amount, method, refNo = "") {
+  const idem = (payKey ||= newKey());
+  const cleanRef = String(refNo || "").replace(/\D/g, "").slice(0, 13);
+  if (cleanRef || method === "gcash_counter" || method === "gcash") {
+    const res = await sb.rpc("record_counter_payment_with_ref", {
+      p_sale: saleId, p_amount: amount, p_method: method, p_idem: idem, p_ref: cleanRef || null,
+    });
+    if (!res.error) return res.data;
+    if (!/Could not find the function|PGRST202/i.test(res.error.message || res.error.code || "")) throw new Error(res.error.message);
+  }
+  return sb.rpc("record_counter_payment", { p_sale: saleId, p_amount: amount, p_method: method, p_idem: idem }).then(must);
+}
 export const recordSaleCashTender = (saleId, tendered, change) =>
   sb.rpc("record_sale_cash_tender", { p_sale: saleId, p_tendered: tendered || 0, p_change: change || 0 }).then(() => true).catch(() => false);
 
 export const voidOpenSale = (saleId, reason) => sb.rpc("void_open_sale", { p_sale: saleId, p_reason: reason }).then(must);
 
 export const receipt = async (saleId) =>
-  must(await sb.from("sales").select("*, sale_items(*), payments(id, amount, method, status, paid_at), appointments(code, start_at, customer_name, payments(id, amount, method, status, paid_at))").eq("id", saleId).single());
+  must(await sb.from("sales").select("*, sale_items(*), payments(id, amount, method, status, reference_no, paid_at), appointments(code, start_at, customer_name, payments(id, amount, method, status, reference_no, paid_at))").eq("id", saleId).single());
 export const todaysSales = async (isoDate) => {
   const from = new Date(isoDate + "T00:00:00+08:00").toISOString();
   return must(await sb.from("sales").select("*, sale_items(*)").gte("created_at", from).order("created_at", { ascending: false }));
 };
 export const eodExpected = (isoDate) => sb.rpc("eod_expected", { p_day: isoDate }).then(must);
-export const customerLoyaltyStatus = (customerId) =>
-  customerId ? sb.rpc("customer_loyalty_status", { p_customer: customerId }).then((r) => (r.error ? null : r.data)) : Promise.resolve(null);
+export async function customerLoyaltyStatus(customerId, phone = "") {
+  const cleanPhone = String(phone || "").replace(/\D/g, "");
+  if (!customerId && !/^09\d{9}$/.test(cleanPhone)) return null;
+  let res = await sb.rpc("customer_loyalty_status", { p_customer: customerId || null, p_phone: cleanPhone || null });
+  if (res.error && /Could not find the function|PGRST202/i.test(res.error.message || res.error.code || "") && customerId) {
+    res = await sb.rpc("customer_loyalty_status", { p_customer: customerId });
+  }
+  return res.error ? null : res.data;
+}
 export const closeShift = ({ day, cash, gcash, maya, card, bank, notes = "" }) =>
   sb.rpc("staff_close_shift", {
     p_day: day, p_actual_cash: cash, p_actual_gcash: gcash, p_actual_maya: maya,
