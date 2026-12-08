@@ -47,11 +47,27 @@ function pbSalonClosed() {
   if (nowM < h.o || nowM >= h.c) return "Salon is currently outside operating hours (" + pbTime(h.o) + " – " + pbTime(h.c) + ").";
   return "";
 }
-function pbOpen() {
+var PB_DP_MIN = 500;
+function pbDefaultDep(price) {
+  var base = (typeof DB !== "undefined" && +DB.dep > 0) ? +DB.dep : 250;
+  return price > 0 ? Math.min(base, price) : base;
+}
+function pbPayOptFor(price, opt) {
+  return price >= PB_DP_MIN ? (opt === "full" ? "full" : "down") : "full";
+}
+function pbPayAmt(price, opt) {
+  if (!(price > 0)) return 0;
+  return pbPayOptFor(price, opt) === "full" ? price : pbDefaultDep(price);
+}
+function pbOpen(mode) {
   var cats = [];
   pbServices().forEach(function (s) { if (cats.indexOf(s.g) < 0) cats.push(s.g); });
-  PB = { ctype: "walkin", q: "", found: null, cust: null, name: "", phone: "", email: "", notes: "", sel: [], cat: cats[0] || "", tech: 0,
-    date: pbToday(), slot: null, slots: null, slotsKey: "", dayBusy: null, dayKey: "", err: "", busy: false, review: false, force: false, idem: pbKey() };
+  var isAppt = mode === "account" || mode === "existing" || mode === "appt";
+  PB = { mode: isAppt ? "appt" : "walkin", ctype: isAppt ? "account" : "guest", q: "", found: null, cust: null,
+    name: "", phone: "", email: "", notes: "", sel: [], cat: cats[0] || "", tech: 0,
+    date: pbToday(), slot: null, slots: null, slotsKey: "", dayBusy: null, dayKey: "",
+    payOpt: "down", depMethod: "cash", depRef: "",
+    err: "", busy: false, review: false, force: false, idem: pbKey() };
   pbDraw();
 }
 
@@ -98,7 +114,8 @@ function pbLoadSlots(quiet) {
 function pbDraw() {
   if (!PB) return;
   if (PB.review) return pbReviewDraw();
-  var isWalkin = PB.ctype === "walkin";
+  var isWalkin = PB.mode === "walkin";
+  var isGuestAppt = !isWalkin && PB.ctype === "guest";
   if (isWalkin) PB.date = pbToday();
   pbLoadDay();
   if (!isWalkin) pbLoadSlots();
@@ -106,6 +123,8 @@ function pbDraw() {
   sv.forEach(function (s) { if (cats.indexOf(s.g) < 0) cats.push(s.g); });
   var onlyAdd = sel.length > 0 && sel.every(pbAddOn);
   var price = sel.reduce(function (t, s) { return t + (s.p || 0); }, 0), priceMax = sel.reduce(function (t, s) { return t + (s.px || s.p || 0); }, 0);
+  var effOpt = pbPayOptFor(price, PB.payOpt);
+  var depVal = pbPayAmt(price, effOpt);
   var dow = new Date(PB.date + "T00:00:00+08:00").getDay();
   var busyList = Array.isArray(PB.dayBusy) ? PB.dayBusy : [];
   var techs = pbTechs();
@@ -147,19 +166,47 @@ function pbDraw() {
     '<div><label for="pb_p">Mobile number</label><input id="pb_p" inputmode="numeric" maxlength="11" value="' + esc(PB.phone) + '" oninput="this.value=this.value.replace(/\\D/g,\'\');PB.phone=this.value" placeholder="09XXXXXXXXX"></div></div>' +
     '<label for="pb_e">Email (optional)</label><input id="pb_e" type="email" maxlength="120" value="' + esc(PB.email) + '" oninput="PB.email=this.value" placeholder="you@example.com">';
 
+  var custToggle = '<div class="subtabs" style="margin:.25rem 0 .65rem">' +
+    (isWalkin
+      ? '<button type="button" class="subtab ' + (PB.ctype === "guest" ? "on" : "") + '" onclick="pbSetType(\'guest\')">Walk-in (no account)</button>' +
+        '<button type="button" class="subtab ' + (PB.ctype === "account" ? "on" : "") + '" onclick="pbSetType(\'account\')">Customer with account</button>'
+      : '<button type="button" class="subtab ' + (PB.ctype === "account" ? "on" : "") + '" onclick="pbSetType(\'account\')">Customer with account</button>' +
+        '<button type="button" class="subtab ' + (PB.ctype === "guest" ? "on" : "") + '" onclick="pbSetType(\'guest\')">Walk-in (no account)</button>') +
+  '</div>';
+
   var custSection = PB.ctype === "account"
     ? (PB.cust
-        ? '<div class="msg ok" style="margin:.4rem 0">Linked to <b>' + esc(PB.cust.name) + '</b>. This booking will appear in their My Appointments. <a class="pr" style="cursor:pointer" onclick="PB.cust=null;PB.name=\'\';PB.phone=\'\';PB.email=\'\';pbDraw()">Change account</a></div>' + custFields
+        ? '<div class="msg ok" style="margin:.4rem 0">Linked to <b>' + esc(PB.cust.name) + '</b>. This ' + (isWalkin ? "walk-in" : "booking") + ' will appear in their My Appointments &amp; Loyalty Card. <a class="pr" style="cursor:pointer" onclick="PB.cust=null;PB.name=\'\';PB.phone=\'\';PB.email=\'\';pbDraw()">Change account</a></div>' + custFields
         : '<label for="pb_q">Find customer account</label><div class="row" style="justify-content:flex-start;gap:.4rem"><input id="pb_q" style="flex:1;min-width:10rem" placeholder="Search by name, mobile number, or email" value="' + esc(PB.q) + '" oninput="PB.q=this.value" onkeydown="if(event.key===\'Enter\')pbFind()"><button type="button" class="btn w sm" onclick="pbFind()">Search</button></div>' + found)
-    : custFields;
+    : (isGuestAppt ? '<small class="mute" style="display:block;margin:-.2rem 0 .5rem">Book a scheduled appointment without an online account (same down payment / full payment rules as online booking).</small>' : "") + custFields;
 
-  modal('<div class="pb"><h3>New booking</h3><p class="mute" style="margin-top:0">Confirmed right away and paid at the salon.</p>' +
-    '<h4>1. Customer</h4>' +
-    '<label for="pb_ct">Customer type</label><select id="pb_ct" onchange="pbSetType(this.value)">' +
-      '<option value="walkin"' + (PB.ctype === "walkin" ? " selected" : "") + '>Walk-in / New customer (no account)</option>' +
-      '<option value="account"' + (PB.ctype === "account" ? " selected" : "") + '>Already has an account</option>' +
-    '</select>' +
-    custSection +
+  var depRem = Math.max(0, price - depVal);
+  var payChoiceHtml = !sel.length
+    ? '<p class="mute" style="margin:.3rem 0">Select services above to see the payment options.</p>'
+    : price >= PB_DP_MIN
+      ? '<div class="pb-techs" style="margin-bottom:.65rem">' +
+          '<button type="button" class="pb-tech ' + (effOpt === "down" ? "on" : "") + '" onclick="PB.payOpt=\'down\';PB.err=\'\';pbDraw()"><div><b>Down payment</b><small>Reserve slot now and pay the rest at the salon.</small></div><b style="color:var(--deep)">' + pbMoney(pbDefaultDep(price)) + '</b></button>' +
+          '<button type="button" class="pb-tech ' + (effOpt === "full" ? "on" : "") + '" onclick="PB.payOpt=\'full\';PB.err=\'\';pbDraw()"><div><b>Full payment</b><small>Pay the estimated total now.</small></div><b style="color:var(--deep)">' + pbMoney(price) + '</b></button>' +
+        '</div>'
+      : '<div class="card" style="padding:.6rem .8rem;margin:0 0 .65rem;background:#fff;border-color:var(--line)"><div class="row" style="justify-content:space-between;align-items:center"><div><b>Full payment</b><br><small class="mute">Bookings under ' + pbMoney(PB_DP_MIN) + ' are paid in full now.</small></div><b style="color:var(--deep);font-size:1rem">' + pbMoney(price) + '</b></div></div>';
+
+  var depSection = isWalkin ? "" : (
+    '<h4>4. Payment <span class="pill waiting" style="font-size:.68rem;vertical-align:middle;margin-left:.3rem">Required</span></h4>' +
+    '<div class="card" style="padding:.75rem .85rem;margin:.2rem 0 .65rem;background:var(--bg)">' +
+      payChoiceHtml +
+      (sel.length
+        ? '<div class="pb-two">' +
+            '<div><label>Amount to pay now</label><div style="padding:.55rem .7rem;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:.9rem"><b>' + pbMoney(depVal) + '</b> <small class="mute">(' + (effOpt === "full" ? "Full payment" : "Down payment") + ')</small></div></div>' +
+            '<div><label for="pb_dm">Payment method</label><select id="pb_dm" onchange="PB.depMethod=this.value;PB.err=\'\';pbDraw()"><option value="cash" ' + (PB.depMethod === "cash" ? "selected" : "") + '>Cash</option><option value="gcash" ' + (PB.depMethod === "gcash" ? "selected" : "") + '>GCash</option></select></div>' +
+          '</div>' +
+          '<div style="margin-top:.45rem;font-size:.82rem;color:var(--mute)">Estimated total: <b>' + pbMoney(price) + '</b> · Paying now: <b>' + pbMoney(depVal) + '</b> · Remaining balance: <b>' + pbMoney(depRem) + '</b></div>'
+        : "") +
+    '</div>'
+  );
+
+  modal('<div class="pb"><h3>' + (isWalkin ? "Check in walk-in" : "New appointment") + '</h3><p class="mute" style="margin-top:0">' + (isWalkin ? "In-person walk-in guest. Starts in Waiting until you select a Station." : "Scheduled appointment — same down payment / full payment rules as online booking.") + '</p>' +
+    '<h4>1. ' + (isWalkin ? "Walk-in guest" : "Customer") + '</h4>' +
+    custToggle + custSection +
     '<h4>2. Services</h4><select onchange="PB.cat=this.value;pbDraw()">' + cats.map(function (g) { return '<option ' + (g === PB.cat ? "selected" : "") + ">" + esc(g) + "</option>"; }).join("") + "</select>" +
     '<div class="pb-svcs">' + sv.filter(function (s) { return s.g === PB.cat; }).map(function (s) {
       return '<label class="pb-svc"><input type="checkbox" ' + (PB.sel.indexOf(s.id) >= 0 ? "checked" : "") + ' onchange="pbToggle(' + s.id + ')"><span>' + esc(s.n) + '<br><small>' + pbDur(s.dx || s.d) + "</small></span><b>" + pbMoney(s.p) + (s.px > s.p ? "+" : "") + "</b></label>";
@@ -175,9 +222,10 @@ function pbDraw() {
         '<label>Available start times' + (PB.tech ? " (for " + esc((techs.find(function (x) { return x.id === PB.tech; }) || {}).n || "selected technician") + ")" : "") + '</label>' + times +
         '<label style="margin-top:.8rem">Open technicians' + (PB.slot != null && mins ? " at " + pbTime(PB.slot) + "–" + pbTime(PB.slot + mins) : "") + '</label>' +
         (PB.dayBusy === "loading" ? '<small class="mute">Checking technician schedules…</small>' : techCards)) +
+    depSection +
     '<label for="pb_x">Note (optional)</label><input id="pb_x" maxlength="500" value="' + esc(PB.notes) + '" oninput="PB.notes=this.value" placeholder="e.g. design ideas, or how the customer contacted you">' +
     (PB.err ? '<div class="msg">' + esc(PB.err) + "</div>" : "") +
-    MF('<button class="btn w" onclick="PB=null;modal()">Cancel</button><button class="btn" onclick="pbCheck()">Review booking</button>') + "</div>");
+    MF('<button class="btn w" onclick="PB=null;modal()">Cancel</button><button class="btn" onclick="pbCheck()">' + (isWalkin ? "Review walk-in" : "Review appointment") + '</button>') + "</div>");
 }
 
 function pbPickTech(id) {
@@ -188,9 +236,10 @@ function pbPickTech(id) {
   pbDraw();
 }
 function pbSetType(t) {
-  PB.ctype = t === "account" ? "account" : "walkin";
+  if (!PB) return;
+  PB.ctype = t === "guest" ? "guest" : "account";
   PB.err = "";
-  if (PB.ctype === "walkin") { PB.cust = null; PB.found = null; PB.q = ""; }
+  if (PB.ctype === "guest") { PB.cust = null; PB.found = null; PB.q = ""; }
   pbDraw();
 }
 function pbToggle(id) {
@@ -217,51 +266,67 @@ function pbUse(id) {
   pbDraw();
 }
 function pbCheck() {
-  var isWalkin = PB.ctype === "walkin";
+  var isWalkin = PB.mode === "walkin";
   var sel = pbSel(), name = (PB.name || "").trim().replace(/\s+/g, " "), email = (PB.email || "").trim();
-  PB.err = !isWalkin && !PB.cust ? "Search and select the customer's account first, or switch to Walk-in."
+  var price = sel.reduce(function (t, s) { return t + (s.p || 0); }, 0);
+  var effOpt = pbPayOptFor(price, PB.payOpt);
+  var depAmt = isWalkin ? 0 : pbPayAmt(price, effOpt);
+  PB.err = PB.ctype === "account" && !PB.cust ? "Search and select the customer's account first, or switch to Walk-in (no account)."
     : name.length < 2 ? "Enter the customer's name."
     : !/^09\d{9}$/.test(PB.phone || "") ? "Enter an 11-digit mobile number that starts with 09."
     : email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "Enter a valid email address, or leave it blank."
     : !sel.length ? "Pick at least one service."
     : sel.every(pbAddOn) ? "Add a manicure, pedicure, gel or extension service before nail art or add-ons."
-    : !isWalkin && PB.slot == null ? "Pick a time." : "";
+    : !isWalkin && PB.slot == null ? "Pick a time."
+    : !isWalkin && !(depAmt > 0) ? "Payment amount could not be calculated." : "";
   if (PB.err) return pbDraw();
-  PB.name = name; PB.email = email; PB.arrivedAt = pbTime(pbNowMin()); PB.review = true;
+  PB.name = name; PB.email = email; PB.payOpt = effOpt; PB.arrivedAt = pbTime(pbNowMin()); PB.review = true;
   pbDraw();
 }
 function pbReviewDraw() {
-  var isWalkin = PB.ctype === "walkin", sel = pbSel(), t = pbTechs().find(function (x) { return x.id === PB.tech; });
+  var isWalkin = PB.mode === "walkin", isGuestAppt = !isWalkin && PB.ctype === "guest";
+  var sel = pbSel(), t = pbTechs().find(function (x) { return x.id === PB.tech; });
+  var price = sel.reduce(function (tot, s) { return tot + (s.p || 0); }, 0);
+  var effOpt = pbPayOptFor(price, PB.payOpt);
+  var depAmt = isWalkin ? 0 : pbPayAmt(price, effOpt);
   var closedWhy = isWalkin ? pbSalonClosed() : "";
   modal('<h3>' + (isWalkin ? "Check in walk-in?" : "Book this appointment?") + '</h3><dl class="sumlist">' +
-    "<dt>Customer</dt><dd>" + esc(PB.name) + "<br><small>" + esc(PB.phone) + (PB.email ? " · " + esc(PB.email) : "") + (PB.cust ? " · linked to their account" : " · walk-in") + "</small></dd>" +
+    "<dt>Customer</dt><dd>" + esc(PB.name) + "<br><small>" + esc(PB.phone) + (PB.email ? " · " + esc(PB.email) : "") + (PB.cust ? " · linked to their account" : isGuestAppt ? " · walk-in appointment (no account)" : " · walk-in") + "</small></dd>" +
     "<dt>Services</dt><dd>" + sel.map(function (s) { return esc(s.n); }).join(", ") + "</dd>" +
     (isWalkin
       ? "<dt>Arrived at</dt><dd><b>" + esc(PB.arrivedAt || pbTime(pbNowMin())) + "</b> (Walk-in · Today)</dd>"
       : "<dt>When</dt><dd><b>" + pbDay(PB.date) + " at " + pbTime(PB.slot) + "</b> to " + pbTime(PB.slot + pbMins()) + "</dd>") +
     "<dt>Technician</dt><dd>" + (t ? esc(t.n) : "Any available technician") + "</dd>" +
+    (!isWalkin
+      ? "<dt>Payment</dt><dd><b>" + pbMoney(depAmt) + "</b> (" + (effOpt === "full" ? "Full payment" : "Down payment") + ") · " + (PB.depMethod === "gcash" ? "GCash" : "Cash") + "<br><small class=\"mute\">Est. remaining balance at salon: " + pbMoney(Math.max(0, price - depAmt)) + "</small></dd>"
+      : "") +
     (PB.notes ? "<dt>Note</dt><dd>" + esc(PB.notes) + "</dd>" : "") + "</dl>" +
     (closedWhy ? '<div class="msg" style="margin:.6rem 0"><b>Outside salon hours:</b> ' + esc(closedWhy) + ' Confirm only if serving overtime or testing.</div>' : "") +
-    '<p class="mute">' + (isWalkin ? "Recorded as an in-person walk-in and paid at the salon." : "The booking is confirmed now and paid at the salon." + (PB.cust ? " The customer sees it in My Appointments." : "")) + "</p>" +
+    '<p class="mute">' + (isWalkin ? "Recorded as an in-person walk-in and paid at the salon." : "Confirmed right away — payment is recorded and automatically deducted from the final bill." + (PB.cust ? " The customer sees it in My Appointments." : "")) + "</p>" +
     (PB.err ? '<div class="msg">' + esc(PB.err) + "</div>" : "") +
     MF('<button class="btn w" onclick="PB.review=false;pbDraw()">Back</button><button class="btn" ' + (PB.busy ? "disabled" : "") + ' onclick="pbSave(' + (closedWhy ? "true" : "false") + ')">' + (PB.busy ? "Saving…" : closedWhy ? "Confirm walk-in anyway" : isWalkin ? "Confirm walk-in" : "Book appointment") + "</button>"));
 }
 async function pbSave(forceHours) {
   if (!PB || PB.busy) return;
-  var isWalkin = PB.ctype === "walkin";
+  var isWalkin = PB.mode === "walkin";
+  var price = pbSel().reduce(function (tot, s) { return tot + (s.p || 0); }, 0);
+  var effOpt = pbPayOptFor(price, PB.payOpt);
+  var depAmt = isWalkin ? 0 : pbPayAmt(price, effOpt);
+  var depMethod = !isWalkin ? PB.depMethod : null;
   PB.busy = true; PB.err = ""; pbDraw();
   try {
     var r = isWalkin && FN.staffCreateWalkin
       ? await FN.staffCreateWalkin({ serviceIds: PB.sel.slice(), date: PB.date, durationMin: pbMins(), techId: PB.tech,
-          name: PB.name, phone: PB.phone, email: PB.email, notes: PB.notes, arrivedAt: PB.arrivedAt || pbTime(pbNowMin()), force: !!forceHours, idem: PB.idem })
+          name: PB.name, phone: PB.phone, email: PB.email, notes: PB.notes, customerId: PB.cust ? PB.cust.id : null, arrivedAt: PB.arrivedAt || pbTime(pbNowMin()), force: !!forceHours, idem: PB.idem })
       : await FN.staffCreateBooking({ serviceIds: PB.sel.slice(), date: PB.date, startMin: PB.slot, techId: PB.tech,
-          name: PB.name, phone: PB.phone, email: PB.email, notes: PB.notes, customerId: PB.cust ? PB.cust.id : null, idem: PB.idem });
+          name: PB.name, phone: PB.phone, email: PB.email, notes: PB.notes, customerId: PB.cust ? PB.cust.id : null,
+          depositAmount: depAmt, depositMethod: depMethod, idem: PB.idem });
     var a = (r && r.appointment) || {}, when = isWalkin ? "Walk-in · arrived at " + (PB.arrivedAt || pbTime(pbNowMin())) : pbDay(PB.date) + " at " + pbTime(PB.slot), who = PB.name, day = PB.date;
     PB = null;
     if (window.FN_SYNC) FN_SYNC.emit("appts", { day: day });
     if (typeof setDay === "function") { try { await setDay(day); } catch (e) { /* the list refreshes on its own */ } }
     else if (typeof loadAppts === "function") { try { await loadAppts(); } catch (e) { /* the list refreshes on its own */ } render(); }
-    modal('<h3>' + (isWalkin ? "Walk-in checked in" : "Appointment booked") + '</h3><p>Booking number <b>' + esc(a.code || "") + "</b> for <b>" + esc(who) + "</b> (" + esc(when) + ").</p><p class=\"mute\">" + (isWalkin ? "Status: <b>Waiting</b> — select a <b>Station</b> on the Appointments list to start the service." : "Paid at the salon.") + "</p>" + MF('<button class="btn" onclick="modal()">Done</button>'));
+    modal('<h3>' + (isWalkin ? "Walk-in checked in" : "Appointment booked") + '</h3><p>Booking number <b>' + esc(a.code || "") + "</b> for <b>" + esc(who) + "</b> (" + esc(when) + ").</p><p class=\"mute\">" + (isWalkin ? "Status: <b>Waiting</b> — select a <b>Station</b> on the Walk-ins page to start the service." : (effOpt === "full" ? "Full payment" : "Down payment") + " recorded: <b>" + pbMoney(depAmt) + "</b> (" + (depMethod === "gcash" ? "GCash" : "Cash") + "). Deducted automatically at checkout.") + "</p>" + MF('<button class="btn" onclick="modal()">Done</button>'));
   } catch (e) {
     var m = String((e && e.message) || "");
     PB.busy = false;

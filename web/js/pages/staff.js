@@ -79,7 +79,8 @@ const NAV=[
   ["dash","Dashboard","Front Desk"],
   ["appr","Approvals","Front Desk"],
   ["appts","Appointments","Front Desk"],
-  ["bill","Billing & POS","Front Desk"],
+  ["walkins","Walk-ins","Front Desk"],
+  ["bill","Billing","Front Desk"],
   ["cust","Customers","Records"],
   ["set","Staff Settings","Records"]
 ];
@@ -89,7 +90,7 @@ let PENDING_LINK=(()=>{
   try{
     const sp=new URLSearchParams(location.search);
     const rawTab=(sp.get("tab")||"").toLowerCase();
-    const tab=rawTab==="pos"?"bill":(["dash","appr","appts","bill","cust","set"].includes(rawTab)?rawTab:"");
+    const tab=rawTab==="pos"?"bill":(["dash","appr","appts","walkins","bill","cust","set"].includes(rawTab)?rawTab:"");
     const date=/^\d{4}-\d{2}-\d{2}$/.test(sp.get("date")||"")?sp.get("date"):"";
     const bill=(sp.get("bill")||"").trim();
     if(date)DAY=date;
@@ -119,7 +120,8 @@ async function loadDay(q){
   const [a,w,s,os]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(DAY),api(q).openActiveAppointments().catch(()=>[])]);
   DB.appts=a;DB.walk=w;DB.sales=s;DB.openSvc=os||[];
 }
-let ST_FILT="",BILL_FILT="",APPT_TAB="active",APPT_Q="",BILL_Q="";
+let ST_FILT="",BILL_FILT="",APPT_TAB="active",APPT_Q="",BILL_Q="",WALK_TAB="active",WALK_Q="";
+const isWalkRec=a=>!!(a.is_walkin||a.book_method==="walkin"||a.book_method==="pos_walkin");
 const fmtDayLong=iso=>{const dt=new Date(iso+"T00:00:00");return isNaN(dt)?iso:dt.toLocaleDateString("en-PH",{weekday:"short",month:"short",day:"numeric",year:"numeric"})};
 function shiftDay(delta){
   const dt=new Date(DAY+"T00:00:00");
@@ -147,7 +149,7 @@ function goStage(screen,filt){
   else if(screen==="bill"){BILL_FILT=filt||"";PG_NO.bill=1}
   go(screen);
 }
-async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=(c.raw.techs||[]).filter(t=>t.active!==false).map(t=>({id:t.id,n:t.name,sp:t.specialty||"",off:t.day_off}));DB.hours=c.hours||{o:600,c:1110,ls:720,le:780};DB.openDays=c.openDays||[1,2,3,4,5,6];DB.off=c.off||[];DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
+async function loadCat(){const c=await FN.loadCatalog();DB.SV=c.SV.filter(s=>s.on);DB.TE=(c.raw.techs||[]).filter(t=>t.active!==false).map(t=>({id:t.id,n:t.name,sp:t.specialty||"",off:t.day_off}));DB.hours=c.hours||{o:600,c:1110,ls:720,le:780};DB.openDays=c.openDays||[1,2,3,4,5,6];DB.off=c.off||[];DB.dep=+c.depositAmount||200;DB.STN=(c.raw.stations||[]).filter(s=>s.active!==false).map(s=>({id:s.id,n:s.name||"Station "+s.id}))}
 async function afterLogin(){
   const [p,roles]=await Promise.all([FN.myProfile(),FN.myRoles().catch(()=>[])]);
   ST={name:p.full_name||p.username||p.email,full_name:p.full_name||"",username:p.username||"",email:p.email||"",phone:p.phone||"",avatar:p.avatar_path&&FN.avatarUrl?FN.avatarUrl(p.avatar_path):"",isOwner:roles.includes("owner")};
@@ -245,7 +247,7 @@ function dash(){
   const pg=paginate(SHOW_ARCH?a:liveList,"dash_appts",8);
   return `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:.9rem;flex-wrap:wrap;gap:.5rem"><div><h3 style="margin:0">Front Desk Overview</h3><small class="mute">Follow the 6-step salon workflow below · <b>${DAY===today()?"Today ("+DAY+")":DAY}</b></small></div><div class="row" style="gap:.45rem"><input type="date" aria-label="Select schedule date" style="width:auto" value="${DAY}" onchange="setDay(this.value)">${DAY!==today()?'<button class="btn w sm" onclick="setDay(today())">Today</button>':""}<button class="btn sm" data-tip="Create a walk-in or confirmed phone booking" onclick="pbOpen()">+ New booking</button></div></div>
   <div class="flow-wrap"><div class="flow-head"><b>Daily Front-Desk Flow</b><small class="mute">Click any stage to jump straight to that screen</small></div><div class="flow-bar">${flowSteps}</div></div>
-  ${otherOpen.length?`<div class="card" style="margin-bottom:1rem;border-color:#e6c78c;background:#fffbf0"><div class="row" style="justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap"><div><b>${otherOpen.length} active in-service appointment${otherOpen.length===1?"":"s"} from other dates need checkout</b><br><small class="mute">${otherOpen.slice(0,3).map(x=>esc(x.customer_name)+" ("+dOf(x.start_at)+")").join(" · ")}${otherOpen.length>3?" · +"+(otherOpen.length-3)+" more":""}</small></div><button class="btn sm" onclick="go('bill')">Open Billing &amp; POS →</button></div></div>`:""}
+  ${otherOpen.length?`<div class="card" style="margin-bottom:1rem;border-color:#e6c78c;background:#fffbf0"><div class="row" style="justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap"><div><b>${otherOpen.length} active in-service appointment${otherOpen.length===1?"":"s"} from other dates need checkout</b><br><small class="mute">${otherOpen.slice(0,3).map(x=>esc(x.customer_name)+" ("+dOf(x.start_at)+")").join(" · ")}${otherOpen.length>3?" · +"+(otherOpen.length-3)+" more":""}</small></div><button class="btn sm" onclick="go('bill')">Open Billing →</button></div></div>`:""}
   <div class="stats"><div class="stat dk" data-tip="Total from paid invoices recorded today. Unpaid balance across open bills: ${php(owing)}."><small>Collected today</small><b>${php(paid)}</b><small>${owing>0?php(owing)+" still owed":"all bills settled"}</small></div>${box("Active bookings",liveList.length,`${a.length} total on ${DAY===today()?"today's":DAY} log`,"Active bookings scheduled for this date (excludes cancelled, expired, and no-show).")}${box("On the floor",n("waiting")+" / "+n("service"),"waiting · in chair","Clients currently checked in and waiting vs. currently in the chair.")}${box("Working technicians",working+"/"+DB.TE.length,"on today's roster","Technicians scheduled to work today (not on their weekly day off).")}</div>
   <div class="dash-grid">
     <div class="card"><div class="row" style="margin-bottom:.45rem"><b>Today's hourly schedule load</b><small class="mute">${liveList.length} active booking${liveList.length===1?"":"s"}</small></div>${dashChart(liveList)}</div>
@@ -292,12 +294,14 @@ function scheduleGrid(){
   }
   return `<div class="tbl"><table class="sgrid"><tr><th>Date / Time (${esc(DAY)})</th>${cols.map(c=>`<th>${esc(c.n)}</th>`).join("")}</tr>${trs}</table></div><small class="mute">Click any booking block to view details, nail reference photos, or reschedule.</small>`;
 }
+const stnName=id=>{if(!id)return "—";const s=(DB.STN||[]).find(x=>String(x.id)===String(id));return s?s.n:"Station "+id};
 function appts(){
   if(AV.on)return allView();
+  const schedOnly=DB.appts.filter(a=>!isWalkRec(a));
   const isAct=a=>["held","confirmed","waiting","service"].includes(a.status),
     isArch=a=>["cancelled","expired","noshow","voided"].includes(a.status);
-  const nAct=DB.appts.filter(isAct).length,nDone=DB.appts.filter(a=>a.status==="completed").length,nArch=DB.appts.filter(isArch).length;
-  let baseList=[...DB.appts];
+  const nAct=schedOnly.filter(isAct).length,nDone=schedOnly.filter(a=>a.status==="completed").length,nArch=schedOnly.filter(isArch).length;
+  let baseList=[...schedOnly];
   if(!ST_FILT){
     if(APPT_TAB==="active")baseList=baseList.filter(isAct);
     else if(APPT_TAB==="completed")baseList=baseList.filter(a=>a.status==="completed");
@@ -309,14 +313,36 @@ function appts(){
   const pg=paginate(list,"appts",10);
   const rows=pg.items.map(a=>{const refs=(a.appointment_references||[]).length,note=a.notes&&a.notes.trim();
     return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${refs||note?`<br><small class="mute">${refs?refs+" ref photo"+(refs>1?"s":""):""}${refs&&note?" · ":""}${note?"Has note":""}</small>`:""}</td>
-  <td class="nowrap">${live(a)?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:esc(who(a.technician_id))}</td>
-  <td class="nowrap">${live(a)&&DB.STN.length?`<select style="${a.status==="waiting"&&!a.station_id?"border-color:var(--deep);background:var(--sage);color:var(--deep);font-weight:600":""}" onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,a.status==="waiting"?"Pick station…":"—")}</select>`:"—"}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
-  const tabBar=`<div class="subtabs">${[["active",`Active (${nAct})`],["completed",`Completed (${nDone})`],["archived",`Cancelled / Expired (${nArch})`],["all",`All (${DB.appts.length})`]].map(([k,l])=>`<button type="button" class="subtab ${!ST_FILT&&APPT_TAB===k?"on":""}" onclick="APPT_TAB='${k}';ST_FILT='';PG_NO.appts=1;render()">${l}</button>`).join("")}</div>`;
+  <td class="nowrap">${live(a)&&!a.technician_id?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:`<b>${esc(who(a.technician_id))}</b>`}</td>
+  <td class="nowrap">${live(a)&&DB.STN.length&&!a.station_id?`<select style="${a.status==="waiting"?"border-color:var(--deep);background:var(--sage);color:var(--deep);font-weight:600":""}" onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,a.status==="waiting"?"Pick station…":"—")}</select>`:(a.station_id?`<b>${esc(stnName(a.station_id))}</b>`:"—")}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
+  const tabBar=`<div class="subtabs">${[["active",`Active (${nAct})`],["completed",`Completed (${nDone})`],["archived",`Cancelled / Expired (${nArch})`],["all",`All (${schedOnly.length})`]].map(([k,l])=>`<button type="button" class="subtab ${!ST_FILT&&APPT_TAB===k?"on":""}" onclick="APPT_TAB='${k}';ST_FILT='';PG_NO.appts=1;render()">${l}</button>`).join("")}</div>`;
   const fBar=ST_FILT?`<div class="filter-banner"><span>Showing stage: <b>${esc(LB[ST_FILT]||ST_FILT)}</b> (${list.length})</span><button type="button" class="btn w sm" onclick="ST_FILT='';PG_NO.appts=1;render()">Show all</button></div>`:"";
   const dayCtl=`<div class="date-range"><button type="button" class="btn w sm" onclick="shiftDay(-1)" title="Previous day">←</button><span class="dr-lbl">Day</span><input type="date" aria-label="Appointment date" value="${DAY}" onchange="setDay(this.value)"><button type="button" class="btn w sm" onclick="shiftDay(1)" title="Next day">→</button>${DAY!==today()?'<button type="button" class="btn w sm" onclick="setDay(today())">Today</button>':""}</div>`;
-  return `${tabBar}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_ap_q" type="search" placeholder="Search name, ref code, phone, service…" value="${esc(APPT_Q)}" oninput="liveStaffInp('st_ap_q',v=>{APPT_Q=v;PG_NO.appts=1})"><select aria-label="Filter by status" onchange="ST_FILT=this.value;PG_NO.appts=1;render()"><option value="">All statuses</option>${["held","confirmed","waiting","service","completed","noshow","cancelled","expired"].map(k=>`<option value="${k}" ${ST_FILT===k?"selected":""}>${LB[k]}</option>`).join("")}</select></div><div class="row" style="gap:.4rem"><button class="btn sm ${AV.grid?"w":""}" onclick="AV.grid=false;render()">List</button><button class="btn sm ${AV.grid?"":"w"}" onclick="AV.grid=true;render()">Schedule grid</button><button class="btn w sm" onclick="openAll()">All dates</button><button class="btn sm" onclick="pbOpen()">+ New booking</button></div></div>${fBar}
-  <div class="card"><p class="mute" style="margin:0 0 .7rem">Showing <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""}</p>
-  ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No appointments match “${esc(APPT_Q)}”. <a class="pr" style="cursor:pointer" onclick="APPT_Q='';render()">Clear search</a>`:ST_FILT?`No ${esc(LB[ST_FILT]||ST_FILT).toLowerCase()} appointments on this day. <a class="pr" style="cursor:pointer" onclick="ST_FILT='';render()">Show all</a>`:APPT_TAB==="active"&&DB.appts.length?'No active appointments on this day. <a class="pr" style="cursor:pointer" onclick="APPT_TAB=\'all\';render()">View all ('+DB.appts.length+')</a>':"No appointments on this day."}</p>`)}</div>`;
+  return `${tabBar}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_ap_q" type="search" placeholder="Search name, ref code, phone, service…" value="${esc(APPT_Q)}" oninput="liveStaffInp('st_ap_q',v=>{APPT_Q=v;PG_NO.appts=1})"><select aria-label="Filter by status" onchange="ST_FILT=this.value;PG_NO.appts=1;render()"><option value="">All statuses</option>${["held","confirmed","waiting","service","completed","noshow","cancelled","expired"].map(k=>`<option value="${k}" ${ST_FILT===k?"selected":""}>${LB[k]}</option>`).join("")}</select></div><div class="row" style="gap:.4rem"><button class="btn sm ${AV.grid?"w":""}" onclick="AV.grid=false;render()">List</button><button class="btn sm ${AV.grid?"":"w"}" onclick="AV.grid=true;render()">Schedule grid</button><button class="btn w sm" onclick="openAll()">All dates</button><button class="btn sm" onclick="pbOpen('account')">+ New appointment</button></div></div>${fBar}
+  <div class="card"><p class="mute" style="margin:0 0 .7rem">Scheduled appointments for <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""}</p>
+  ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No appointments match “${esc(APPT_Q)}”. <a class="pr" style="cursor:pointer" onclick="APPT_Q='';render()">Clear search</a>`:ST_FILT?`No ${esc(LB[ST_FILT]||ST_FILT).toLowerCase()} appointments on this day. <a class="pr" style="cursor:pointer" onclick="ST_FILT='';render()">Show all</a>`:APPT_TAB==="active"&&schedOnly.length?'No active appointments on this day. <a class="pr" style="cursor:pointer" onclick="APPT_TAB=\'all\';render()">View all ('+schedOnly.length+')</a>':"No scheduled appointments on this day."}</p>`)}</div>`;
+}
+function walkins(){
+  const walkOnly=DB.appts.filter(isWalkRec);
+  const isAct=a=>["waiting","service"].includes(a.status);
+  const nAct=walkOnly.filter(isAct).length,nDone=walkOnly.filter(a=>a.status==="completed").length;
+  let list=[...walkOnly];
+  if(WALK_TAB==="active")list=list.filter(isAct);
+  else if(WALK_TAB==="completed")list=list.filter(a=>a.status==="completed");
+  const q=(WALK_Q||"").trim().toLowerCase();
+  if(q)list=list.filter(a=>[a.customer_name,a.code,a.customer_phone,svcs(a),who(a.technician_id)].join(" ").toLowerCase().includes(q));
+  const pg=paginate(list,"walkins",10);
+  const rows=pg.items.map(a=>{const note=a.notes&&a.notes.trim();
+    return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b><br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${note?'<br><small class="mute">Has note</small>':""}</td>
+    <td class="nowrap">${live(a)&&!a.technician_id?`<select onchange="assign('${a.id}',this.value,'${a.station_id||""}')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:`<b>${esc(who(a.technician_id))}</b>`}</td>
+    <td class="nowrap">${live(a)&&DB.STN.length&&!a.station_id?`<select style="${a.status==="waiting"?"border-color:var(--deep);background:var(--sage);color:var(--deep);font-weight:600":""}" onchange="assign('${a.id}','${a.technician_id||""}',this.value)">${opts(DB.STN,a.station_id,a.status==="waiting"?"Pick station…":"—")}</select>`:(a.station_id?`<b>${esc(stnName(a.station_id))}</b>`:"—")}</td>
+    <td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td>
+    <td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
+  const tabBar=`<div class="subtabs">${[["active",`Active (${nAct})`],["completed",`Completed (${nDone})`],["all",`All (${walkOnly.length})`]].map(([k,l])=>`<button type="button" class="subtab ${WALK_TAB===k?"on":""}" onclick="WALK_TAB='${k}';PG_NO.walkins=1;render()">${l}</button>`).join("")}</div>`;
+  const dayCtl=`<div class="date-range"><button type="button" class="btn w sm" onclick="shiftDay(-1)" title="Previous day">←</button><span class="dr-lbl">Day</span><input type="date" aria-label="Walk-in date" value="${DAY}" onchange="setDay(this.value)"><button type="button" class="btn w sm" onclick="shiftDay(1)" title="Next day">→</button>${DAY!==today()?'<button type="button" class="btn w sm" onclick="setDay(today())">Today</button>':""}</div>`;
+  return `${tabBar}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_wk_q" type="search" placeholder="Search walk-in guest, ref code, phone, service…" value="${esc(WALK_Q)}" oninput="liveStaffInp('st_wk_q',v=>{WALK_Q=v;PG_NO.walkins=1})"></div><button class="btn sm" onclick="pbOpen('walkin')">+ Check in walk-in</button></div>
+  <div class="card"><p class="mute" style="margin:0 0 .7rem">Walk-in guests for <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""} · Select a <b>Station</b> to lock the chair and automatically start service.</p>
+  ${rows?`<div class="tbl"><table><tr><th>Arrived</th><th>Walk-in Guest</th><th>Services</th><th>Technician</th><th>Station</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No walk-ins match “${esc(WALK_Q)}”. <a class="pr" style="cursor:pointer" onclick="WALK_Q='';render()">Clear search</a>`:WALK_TAB==="active"&&walkOnly.length?'No active walk-ins right now. <a class="pr" style="cursor:pointer" onclick="WALK_TAB=\'all\';render()">View all ('+walkOnly.length+')</a>':"No walk-ins on this day yet."}</p>`}</div>`;
 }
 function cust(){
   const dayCusts=[];
@@ -356,7 +382,7 @@ function bill(){
   const dayCtl=`<div class="date-range"><button type="button" class="btn w sm" onclick="shiftDay(-1)" title="Previous day">←</button><span class="dr-lbl">Date</span><input type="date" aria-label="Billing date" value="${DAY}" onchange="setDay(this.value)"><button type="button" class="btn w sm" onclick="shiftDay(1)" title="Next day">→</button>${DAY!==today()?'<button type="button" class="btn w sm" onclick="setDay(today())">Today</button>':""}</div>`;
   const otherCard=otherOpen.length&&BILL_FILT!=="paid"?`<div class="card" style="margin-bottom:1rem;border-color:#e6c78c;background:#fffdf7"><div class="row" style="justify-content:space-between;margin-bottom:.65rem"><div><b>Active in-chair bills from other dates (${otherOpen.length})</b><br><small class="mute">In-service appointments from past or upcoming days — bill and close them directly here.</small></div></div>
   <div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${otherOpen.map(a=>row({_walk:false,id:a.id,start_at:a.start_at,customer_name:a.customer_name,code:a.code,svcs:svcs(a),appt:a,sale:sale(a)})).join("")}</table></div></div>`:"";
-  return `${otherCard}${bTabs}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_bl_q" type="search" placeholder="Search receipt, customer, service…" value="${esc(BILL_Q)}" oninput="liveStaffInp('st_bl_q',v=>{BILL_Q=v;PG_NO.bill=1})"></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="openEod()">End-of-Day Closing</button><button class="btn sm" data-tip="Skip the schedule and create an instant bill & receipt at the counter" onclick="invoice(null)">+ Direct Counter Sale (POS)</button></div></div>
+  return `${otherCard}${bTabs}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_bl_q" type="search" placeholder="Search receipt, customer, service…" value="${esc(BILL_Q)}" oninput="liveStaffInp('st_bl_q',v=>{BILL_Q=v;PG_NO.bill=1})"></div><button class="btn w sm" onclick="openEod()">End-of-Day Closing</button></div>
   <div class="card"><p class="mute" style="margin:0 0 .7rem">Billing for <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""}</p>
   ${pg.items.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Total</th><th>Balance</th><th>Status</th><th style="text-align:right">Actions</th></tr>${pg.items.map(row).join("")}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${bq?`No bills match “${esc(BILL_Q)}”. <a class="pr" style="cursor:pointer" onclick="BILL_Q='';render()">Clear search</a>`:"Nothing to bill on this date yet."}</p>`}</div>`;
 }
@@ -433,7 +459,7 @@ async function saveStaffPw(){
   try{await FN.updatePassword(a);$("#ss_p1").value="";$("#ss_p2").value="";$("#ss_pe").innerHTML='<div class="msg ok">Password updated successfully.</div>';toast("Password updated")}
   catch(e){err((e&&e.message)||"Could not update password.")}
 }
-const PG={dash,appts,appr:()=>apprHTML(),pay:()=>pckHTML(),resched:()=>rsqHTML(),cust,bill,set:stSet};
+const PG={dash,appts,walkins,appr:()=>apprHTML(),pay:()=>pckHTML(),resched:()=>rsqHTML(),cust,bill,set:stSet};
 
 /* ---------- handlers ---------- */
 const askDone=id=>{const a=findAppt(id);modal(`<h3>Mark as completed?</h3><p>${a?esc(a.customer_name)+" · "+esc(svcs(a)):""}</p><p class="mute">Do this once the customer's service is finished. The bill is already paid.</p>${MF(`<button class="btn w" onclick="modal()">Not yet</button><button class="btn" onclick="modal();act(()=>FN.completeAppointment('${id}'),'Appointment completed')">Mark as completed</button>`)}`)};
@@ -494,13 +520,18 @@ function setSt(id,s,force){
 const reopenNs=id=>act(()=>FN.reopenNoshow(id),"Reopened from No-show and checked in"),
 assign=async(id,t,s)=>{
   const a=findAppt(id);
-  const startOnStation=!!(a&&a.status==="waiting"&&s&&(t||a.technician_id));
+  const finalTech=a&&a.technician_id?a.technician_id:(t?+t:null);
+  const finalStn=a&&a.station_id?a.station_id:(s?+s:null);
+  if(a&&((a.technician_id&&t&&+t!==+a.technician_id)||(a.station_id&&s&&+s!==+a.station_id))){
+    return toast("Technician and station are locked once assigned.");
+  }
+  const startOnStation=!!(a&&a.status==="waiting"&&!a.station_id&&finalStn&&finalTech);
   try{
-    await FN.assign(id,t?+t:null,s?+s:null);
+    await FN.assign(id,finalTech,finalStn);
     if(window.FN_SYNC)FN_SYNC.emit("appts",{day:DAY});
     await loadDay();
     if(startOnStation){render();return setSt(id,"service")}
-    toast(a&&a.status==="waiting"&&s&&!(t||a.technician_id)?"Station assigned — assign a technician to start service":"Updated");
+    toast(a&&a.status==="waiting"&&finalStn&&!finalTech?"Station assigned — assign a technician to start service":"Assignment saved");
   }catch(e){fail(e)}
   render();
 },

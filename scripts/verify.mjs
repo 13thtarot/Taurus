@@ -86,8 +86,11 @@ check("Customer Portal includes Official Receipt modal & fixed paid status looku
 check("1-click auto-complete on full payment in Staff & Owner checkout",
   staffPageTxt.includes("INV.autoDone") && staffPageTxt.includes('id="p_done"') &&
   ownerPageTxt.includes("OINV.autoDone") && ownerPageTxt.includes('id="o_p_done"'));
-check("Optional Customer Account lookup in Staff & Owner Direct Counter Sale",
-  staffPageTxt.includes("invFindCust(") && ownerPageTxt.includes("oInvFindCust("));
+check("Zero '+ Direct Counter Sale (POS)' button in Owner Transactions & Staff Billing",
+  !ownerPageTxt.includes("+ Direct Counter Sale (POS)") && !staffPageTxt.includes("+ Direct Counter Sale (POS)"));
+const phonebookPageTxt = fs.readFileSync(path.join(WEB, "js", "pages", "phonebook.js"), "utf8");
+check("Scheduled appointments support Walk-in (no account) with downpayment / full payment",
+  phonebookPageTxt.includes("Walk-in (no account)") && phonebookPageTxt.includes("4. Payment") && phonebookPageTxt.includes("pbPayOptFor("));
 check("Owner Portal includes End-of-Day Shift Closing modal", ownerPageTxt.includes("oOpenEod(") && ownerPageTxt.includes("oSaveEod("));
 check("Customer scroll-spy scoped strictly to Services page (no false green booking chips)",
   customerPageTxt.includes('if (P !== "services") return;') && customerPageTxt.includes('.svnav .jchip[data-g]'));

@@ -291,3 +291,199 @@ end $function$;
 
 revoke all on function public.staff_complete_appointment(uuid) from public, anon;
 grant execute on function public.staff_complete_appointment(uuid) to authenticated;
+
+-- 5. staff_create_booking(): support walk-in / guest appointments (no account) with Cash or GCash downpayment --
+drop function if exists public.staff_create_booking(integer[], date, integer, integer, text, text, text, text, uuid, text);
+create or replace function public.staff_create_booking(
+  p_service_ids integer[], p_date date, p_start_min integer, p_tech integer,
+  p_name text, p_phone text, p_email text, p_notes text, p_customer uuid, p_idem text,
+  p_deposit_amount numeric default 0,
+  p_deposit_method text default null,
+  p_deposit_ref text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  s business_settings%rowtype;
+  a appointments%rowtype;
+  v_dur int; v_price numeric; v_n int;
+  v_tech int := nullif(p_tech, 0);
+  v_phone text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_email text := lower(trim(coalesce(p_email, '')));
+  v_dep numeric := round(greatest(coalesce(p_deposit_amount, 0), 0), 2);
+  v_dep_method text := lower(trim(coalesce(p_deposit_method, '')));
+  v_dep_ref text := regexp_replace(coalesce(p_deposit_ref, ''), '[^0-9]', '', 'g');
+begin
+  if not is_staff() then raise exception 'FORBIDDEN' using errcode = '42501'; end if;
+  if p_idem is null or length(p_idem) < 8 then raise exception 'IDEMPOTENCY_KEY_REQUIRED'; end if;
+
+  select * into a from appointments where created_by = auth.uid() and idempotency_key = 'staff:' || p_idem;
+  if found then return jsonb_build_object('appointment', to_jsonb(a), 'replayed', true); end if;
+
+  if coalesce(array_length(p_service_ids, 1), 0) not between 1 and 8 then raise exception 'INVALID_SERVICES'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'NAME_REQUIRED'; end if;
+  if v_phone !~ '^09\d{9}$' then raise exception 'INVALID_PHONE'; end if;
+  if v_email <> '' and v_email !~ '^\S+@\S+\.\S+$' then raise exception 'INVALID_EMAIL'; end if;
+  if p_customer is not null and not exists (select 1 from user_roles where user_id = p_customer and role = 'customer')
+    then raise exception 'NOT_A_CUSTOMER'; end if;
+
+  if v_dep > 0 then
+    if v_dep_method not in ('cash', 'gcash') then raise exception 'INVALID_METHOD'; end if;
+  end if;
+
+  perform expire_holds();
+  select * into s from business_settings;
+
+  select count(*), coalesce(sum(coalesce(duration_max, duration_min)), 0), coalesce(sum(price), 0)
+    into v_n, v_dur, v_price
+    from services where id = any (p_service_ids) and active;
+  if v_n <> (select count(distinct x) from unnest(p_service_ids) x) then raise exception 'INVALID_SERVICES'; end if;
+  if not exists (select 1 from services sv join service_categories c on c.id = sv.category_id
+                 where sv.id = any (p_service_ids) and c.name !~* 'add-on') then raise exception 'BASE_SERVICE_REQUIRED'; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('slots:' || p_date::text, 0));
+  if not _slot_ok(p_date, p_start_min, v_dur, v_tech) then raise exception 'SLOT_UNAVAILABLE'; end if;
+
+  begin
+    insert into appointments(code, customer_id, customer_name, customer_phone, customer_email, notes, book_method,
+                             start_at, end_at, technician_id, status, est_subtotal, deposit_required,
+                             idempotency_key, created_by)
+    values ('FN-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 7)), p_customer, trim(p_name), v_phone,
+            v_email, left(coalesce(p_notes, ''), 500), 'phone',
+            manila_ts(p_date, p_start_min), manila_ts(p_date, p_start_min + v_dur), v_tech, 'confirmed',
+            v_price, v_dep, 'staff:' || p_idem, auth.uid())
+    returning * into a;
+  exception when exclusion_violation then
+    raise exception 'SLOT_UNAVAILABLE';
+  end;
+
+  insert into appointment_items(appointment_id, service_id, name, category, unit_price, price_max, duration_min, duration_max)
+  select a.id, sv.id, sv.name, c.name, sv.price, sv.price_max, sv.duration_min, sv.duration_max
+  from services sv join service_categories c on c.id = sv.category_id
+  where sv.id = any (p_service_ids);
+
+  if v_dep > 0 then
+    insert into payments(appointment_id, kind, method, provider, amount, status, paid_at, reference_no,
+                         idempotency_key, pay_option, reviewed_by, reviewed_at)
+    values (a.id, 'deposit', v_dep_method, 'manual', v_dep, 'paid', now(),
+            nullif(v_dep_ref, ''),
+            'staffdep:' || a.id, case when v_dep >= v_price then 'full' else 'down' end, auth.uid(), now());
+    perform log_appt(a.id,
+      'Booked by the salon with PHP ' || v_dep || ' ' || upper(v_dep_method) || ' payment');
+  else
+    perform log_appt(a.id, 'Booked by the salon for the customer (phone / message), to be paid at the salon');
+  end if;
+
+  perform _notify(p_customer, a.id, 'confirmed',
+    'The salon booked ' || a.code || ' for you on ' || to_char(a.start_at at time zone 'Asia/Manila', 'Mon DD, YYYY HH12:MI AM') || '.');
+  return jsonb_build_object('appointment', to_jsonb(a), 'replayed', false);
+end $function$;
+
+revoke all on function public.staff_create_booking(integer[], date, integer, integer, text, text, text, text, uuid, text, numeric, text, text) from public, anon;
+grant execute on function public.staff_create_booking(integer[], date, integer, integer, text, text, text, text, uuid, text, numeric, text, text) to authenticated;
+
+-- 6. staff_create_walkin(): optional p_customer uuid so returning customers can link their account on walk-in check-in --
+drop function if exists public.staff_create_walkin(integer[], integer, text, text, text, text, text, boolean);
+create or replace function public.staff_create_walkin(
+  p_service_ids integer[], p_tech integer,
+  p_name text, p_phone text, p_email text, p_notes text, p_idem text,
+  p_force boolean default false,
+  p_customer uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  st business_settings%rowtype;
+  a appointments%rowtype;
+  v_dur int; v_price numeric; v_n int;
+  v_tech int := nullif(p_tech, 0);
+  v_phone text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_email text := lower(trim(coalesce(p_email, '')));
+  v_start timestamptz := date_trunc('minute', now());
+  v_end timestamptz;
+  v_local timestamp := v_start at time zone 'Asia/Manila';
+  v_day date := v_local::date;
+  v_dow int := extract(dow from v_local)::int;
+  v_now_min int := extract(hour from v_local)::int * 60 + extract(minute from v_local)::int;
+  v_in text := to_char(v_local, 'HH12:MI AM');
+begin
+  if not is_staff() then raise exception 'FORBIDDEN' using errcode = '42501'; end if;
+  if p_idem is null or length(p_idem) < 8 then raise exception 'IDEMPOTENCY_KEY_REQUIRED'; end if;
+
+  select * into a from appointments where created_by = auth.uid() and idempotency_key = 'walkin:' || p_idem;
+  if found then return jsonb_build_object('appointment', to_jsonb(a), 'replayed', true); end if;
+
+  select * into st from business_settings where id;
+  if not coalesce(p_force, false) then
+    if not (v_dow = any (st.open_days)) or exists (select 1 from days_off where day = v_day) then
+      raise exception 'SALON_CLOSED';
+    end if;
+    if v_now_min < st.open_min or v_now_min >= st.close_min then
+      raise exception 'SALON_CLOSED';
+    end if;
+  end if;
+
+  if coalesce(array_length(p_service_ids, 1), 0) not between 1 and 8 then raise exception 'INVALID_SERVICES'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'NAME_REQUIRED'; end if;
+  if v_phone <> '' and v_phone !~ '^09\d{9}$' then raise exception 'INVALID_PHONE'; end if;
+  if v_email <> '' and v_email !~ '^\S+@\S+\.\S+$' then raise exception 'INVALID_EMAIL'; end if;
+  if p_customer is not null and not exists (select 1 from user_roles where user_id = p_customer and role = 'customer')
+    then raise exception 'NOT_A_CUSTOMER'; end if;
+
+  select count(*), coalesce(sum(coalesce(duration_max, duration_min)), 30), coalesce(sum(price), 0)
+    into v_n, v_dur, v_price
+    from services where id = any (p_service_ids) and active;
+  if v_n <> (select count(distinct x) from unnest(p_service_ids) x) then raise exception 'INVALID_SERVICES'; end if;
+  if not exists (select 1 from services sv join service_categories c on c.id = sv.category_id
+                 where sv.id = any (p_service_ids) and c.name !~* 'add-on') then raise exception 'BASE_SERVICE_REQUIRED'; end if;
+
+  v_end := v_start + make_interval(mins => greatest(15, v_dur));
+
+  if v_tech is not null then
+    if not exists (select 1 from technicians where id = v_tech and active and coalesce(day_off, -1) <> v_dow)
+      then raise exception 'TECH_OR_STATION_BUSY'; end if;
+    if exists (select 1 from appointments ap
+               where ap.technician_id = v_tech and appt_blocking(ap.status)
+                 and tstzrange(ap.start_at, ap.end_at, '[)') && tstzrange(v_start, v_end, '[)'))
+      then raise exception 'TECH_OR_STATION_BUSY'; end if;
+  else
+    select t.id into v_tech
+      from technicians t
+     where t.active
+       and coalesce(t.day_off, -1) <> v_dow
+       and not exists (
+         select 1 from appointments ap
+          where ap.technician_id = t.id and appt_blocking(ap.status)
+            and tstzrange(ap.start_at, ap.end_at, '[)') && tstzrange(v_start, v_end, '[)')
+       )
+     order by t.id
+     limit 1;
+    if v_tech is null then raise exception 'NO_TECH_AVAILABLE'; end if;
+  end if;
+
+  insert into appointments(code, customer_id, customer_name, customer_phone, customer_email, notes, book_method,
+                           start_at, end_at, technician_id, status, is_walkin, est_subtotal, deposit_required,
+                           idempotency_key, created_by)
+  values ('FN-W' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6)),
+          p_customer, trim(p_name), v_phone, v_email,
+          left(trim(coalesce(p_notes, '') || case when trim(coalesce(p_notes, '')) <> '' then ' · ' else '' end || 'Walk-in arrived at ' || v_in), 500),
+          'walkin', v_start, v_end, v_tech, 'waiting', true, v_price, 0, 'walkin:' || p_idem, auth.uid())
+  returning * into a;
+
+  insert into appointment_items(appointment_id, service_id, name, category, unit_price, price_max, duration_min, duration_max)
+  select a.id, sv.id, sv.name, c.name, sv.price, sv.price_max, sv.duration_min, sv.duration_max
+  from services sv join service_categories c on c.id = sv.category_id
+  where sv.id = any (p_service_ids);
+
+  perform log_appt(a.id, 'Walk-in arrived at ' || v_in || ', checked in and waiting');
+  perform _notify(p_customer, a.id, 'confirmed',
+    'You were checked in as a walk-in (' || a.code || ') at ' || v_in || '.');
+  return jsonb_build_object('appointment', to_jsonb(a), 'replayed', false);
+end $function$;
+
+revoke all on function public.staff_create_walkin(integer[], integer, text, text, text, text, text, boolean, uuid) from public, anon;
+grant execute on function public.staff_create_walkin(integer[], integer, text, text, text, text, text, boolean, uuid) to authenticated;

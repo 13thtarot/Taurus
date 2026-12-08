@@ -27,21 +27,45 @@ export async function dayTechnicianSchedule(date) {
     .order("start_at"));
 }
 
-/** Books a confirmed, pay-at-the-salon appointment. */
-export const staffCreateBooking = (b) =>
-  sb.rpc("staff_create_booking", {
+/** Books a confirmed appointment (with optional Cash / GCash downpayment for walk-in/guest or account bookings). */
+export async function staffCreateBooking(b) {
+  const depAmt = Math.max(0, +(b.depositAmount || 0));
+  const depMethod = depAmt > 0 ? (b.depositMethod || "cash") : null;
+  let res = await sb.rpc("staff_create_booking", {
     p_service_ids: b.serviceIds, p_date: b.date, p_start_min: b.startMin, p_tech: b.techId || 0,
     p_name: b.name, p_phone: b.phone, p_email: b.email || "", p_notes: b.notes || "",
     p_customer: b.customerId || null, p_idem: b.idem,
-  }).then(must);
+    p_deposit_amount: depAmt, p_deposit_method: depMethod, p_deposit_ref: null,
+  });
+  if (res.error && (res.error.code === "PGRST202" || /Could not find the function/i.test(res.error.message || ""))) {
+    const depNote = depAmt > 0
+      ? ("Downpayment: ₱" + depAmt + " via " + (depMethod === "gcash" ? "GCash" : "Cash"))
+      : "";
+    const notes = [b.notes || "", depNote].filter(Boolean).join(" · ").slice(0, 500);
+    res = await sb.rpc("staff_create_booking", {
+      p_service_ids: b.serviceIds, p_date: b.date, p_start_min: b.startMin, p_tech: b.techId || 0,
+      p_name: b.name, p_phone: b.phone, p_email: b.email || "", p_notes: notes,
+      p_customer: b.customerId || null, p_idem: b.idem,
+    });
+  }
+  return must(res);
+}
 
-/** Books an instant walk-in using the current arrival time (falls back cleanly if migration 0033/0028 isn't applied yet). */
+/** Books an instant walk-in using the current arrival time (supports optional customer account linking; falls back cleanly if migration 0034/0033/0028 isn't applied yet). */
 export async function staffCreateWalkin(b) {
   let res = await sb.rpc("staff_create_walkin", {
     p_service_ids: b.serviceIds, p_tech: b.techId || 0,
     p_name: b.name, p_phone: b.phone || "", p_email: b.email || "",
     p_notes: b.notes || "", p_idem: b.idem, p_force: !!b.force,
+    p_customer: b.customerId || null,
   });
+  if (res.error && (res.error.code === "PGRST202" || /Could not find the function/i.test(res.error.message || ""))) {
+    res = await sb.rpc("staff_create_walkin", {
+      p_service_ids: b.serviceIds, p_tech: b.techId || 0,
+      p_name: b.name, p_phone: b.phone || "", p_email: b.email || "",
+      p_notes: b.notes || "", p_idem: b.idem, p_force: !!b.force,
+    });
+  }
   if (res.error && (res.error.code === "PGRST202" || /Could not find the function/i.test(res.error.message || ""))) {
     res = await sb.rpc("staff_create_walkin", {
       p_service_ids: b.serviceIds, p_tech: b.techId || 0,
@@ -54,7 +78,7 @@ export async function staffCreateWalkin(b) {
     const slots = await slotsFor(b.date, b.durationMin || 30, b.techId || 0);
     if (!slots.length) throw new Error("No open slot left today. Run migration 0033 for anytime walk-ins.");
     const note = (b.notes ? b.notes + " · " : "") + "Walk-in arrived at " + b.arrivedAt;
-    return staffCreateBooking({ ...b, startMin: slots[0], notes: note, customerId: null });
+    return staffCreateBooking({ ...b, startMin: slots[0], notes: note, customerId: b.customerId || null });
   }
   throw new Error(res.error.message);
 }
