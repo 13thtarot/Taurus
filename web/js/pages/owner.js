@@ -191,8 +191,16 @@
       async function oSetSt(id, status, force) {
         const a = DB.appts.find((x) => x.id === id);
         if (status === "noshow" && !force) return oAskNoshow(id);
-        if (a && ["waiting", "service"].includes(status) && a.date > tdy()) {
-          return toast("Cannot check in or start a future-date appointment before its scheduled day.");
+        if (a && ["waiting", "service"].includes(status) && !force) {
+          const pNow = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+          const nowM = +pNow.hour * 60 + +pNow.minute;
+          const isFutureDay = a.date > tdy();
+          const isEarlyToday = a.date === tdy() && typeof a.start === "number" && nowM < a.start;
+          if (isFutureDay || isEarlyToday) {
+            const schedLbl = `${fmtD(a.date)} at ${m2t(a.start)}`;
+            const actLbl = status === "service" ? "Start service anyway" : "Check in anyway";
+            return modal(`<h3>Early check-in warning</h3><p><b>${esc(a.name)}</b>'s appointment is scheduled for <b>${esc(schedLbl)}</b> — it is not its scheduled time yet.</p><p class="mute">Are you sure you want to ${status === "service" ? "start this service" : "check them in"} now?</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="modal();oSetSt('${id}','${status}',true)">${actLbl}</button>`)}`);
+          }
         }
         if (status === "service" && !force) {
           const why = oSalonClosedReason();
@@ -1629,7 +1637,18 @@ ${payoutRows(techPayouts)}`;
         const est = Math.max(0, sub - discAmt), paidOnline = OINV && OINV.dep ? OINV.dep : 0, overDisc = discAmt > 0 && est < paidOnline;
         const dep = Math.min(paidOnline, est), due = Math.max(0, est - dep);
         const isCash = !OINV || OINV.method === "cash";
-        const gWrap = $("#o_inv_gwrap"); if (gWrap) gWrap.style.display = isCash ? "block" : "none";
+        const gWrap = $("#o_inv_gwrap"); if (gWrap) gWrap.style.display = "block";
+        const gLbl = $("#o_inv_glbl"); if (gLbl) gLbl.textContent = isCash ? "Customer money given (₱)" : "GCash payment amount (₱)";
+        const gInp = $("#o_inv_given");
+        if (gInp) {
+          if (!isCash) {
+            gInp.readOnly = true;
+            gInp.value = due > 0 ? String(due) : "0";
+          } else {
+            gInp.readOnly = false;
+            gInp.value = OINV ? OINV.given : "";
+          }
+        }
         const rWrap = $("#o_inv_rwrap"); if (rWrap) rWrap.style.display = isCash ? "none" : "block";
         const hasGiven = isCash && OINV && OINV.given !== "", given = hasGiven ? Math.max(0, +OINV.given || 0) : 0, diff = given - due;
         const chgHtml = !isCash
@@ -1761,9 +1780,9 @@ ${payoutRows(techPayouts)}`;
           <div id="o_invd">${a && (a.customerId || a.phone) ? '<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>' : '<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) are tracked by account or mobile number.</small>'}</div>
           <div class="pb-two" style="margin-top:.4rem">
             <div><label for="o_inv_pm">Payment method</label><select id="o_inv_pm" onchange="OINV.method=this.value;oInvSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
-            <div id="o_inv_gwrap"><label for="o_inv_given">Customer money given (₱)</label><input id="o_inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(OINV.given)}" oninput="OINV.given=this.value;oInvSumDraw()"></div>
-            <div id="o_inv_rwrap" style="display:none"><label for="o_inv_ref">GCash Reference No. (13 digits)</label><input id="o_inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(OINV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);OINV.gcashRef=this.value"></div>
+            <div id="o_inv_gwrap"><label id="o_inv_glbl" for="o_inv_given">Customer money given (₱)</label><input id="o_inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(OINV.given)}" oninput="if(OINV&&OINV.method==='cash'){OINV.given=this.value;oInvSumDraw()}"></div>
           </div>
+          <div id="o_inv_rwrap" style="display:none;margin-top:.4rem"><label for="o_inv_ref">GCash Reference No. (13 digits)</label><input id="o_inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(OINV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);OINV.gcashRef=this.value"></div>
           ${a ? '<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(OINV)OINV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>' : ""}
           <div id="o_invs"></div>
           ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a ? '<button class="btn w" onclick="oSaveInv(false)">Save bill only</button>' : ""}<button class="btn" onclick="oSaveInv(true)">Pay &amp; Show Receipt</button>`)}

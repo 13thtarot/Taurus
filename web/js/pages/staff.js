@@ -527,8 +527,16 @@ function salonClosedReason(){
 function setSt(id,s,force){
   const a=findAppt(id);
   if(s==="noshow"&&!force)return askNoshow1(id);
-  if(a&&["waiting","service"].includes(s)&&dOf(a.start_at)>today()){
-    return toast("Cannot check in or start a future-date appointment before its scheduled day.");
+  if(a&&["waiting","service"].includes(s)&&!force){
+    const pNow=parts(Date.now()),nowM=+pNow.hour*60+ +pNow.minute;
+    const pSt=parts(a.start_at),stM=+pSt.hour*60+ +pSt.minute;
+    const isFutureDay=dOf(a.start_at)>today();
+    const isEarlyToday=dOf(a.start_at)===today()&&nowM<stM;
+    if(isFutureDay||isEarlyToday){
+      const schedLbl=`${dLabel(a.start_at)} at ${hm(a.start_at)}`;
+      const actLbl=s==="service"?"Start service anyway":"Check in anyway";
+      return modal(`<h3>Early check-in warning</h3><p><b>${esc(a.customer_name)}</b>'s appointment is scheduled for <b>${esc(schedLbl)}</b> — it is not its scheduled time yet.</p><p class="mute">Are you sure you want to ${s==="service"?"start this service":"check them in"} now?</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="modal();setSt('${id}','${s}',true)">${actLbl}</button>`)}`);
+    }
   }
   if(s==="service"&&!force){
     const why=salonClosedReason();
@@ -606,7 +614,18 @@ function invSumDraw(){
   const est=Math.max(0,sub-discAmt),paidOnline=INV&&INV.dep?INV.dep:0,overDisc=discAmt>0&&est<paidOnline;
   const dep=Math.min(paidOnline,est),due=Math.max(0,est-dep);
   const isCash=!INV||INV.method==="cash";
-  const gWrap=$("#inv_gwrap");if(gWrap)gWrap.style.display=isCash?"block":"none";
+  const gWrap=$("#inv_gwrap");if(gWrap)gWrap.style.display="block";
+  const gLbl=$("#inv_glbl");if(gLbl)gLbl.textContent=isCash?"Customer money given (₱)":"GCash payment amount (₱)";
+  const gInp=$("#inv_given");
+  if(gInp){
+    if(!isCash){
+      gInp.readOnly=true;
+      gInp.value=due>0?String(due):"0";
+    }else{
+      gInp.readOnly=false;
+      gInp.value=INV?INV.given:"";
+    }
+  }
   const rWrap=$("#inv_rwrap");if(rWrap)rWrap.style.display=isCash?"none":"block";
   const hasGiven=isCash&&INV&&INV.given!=="",given=hasGiven?Math.max(0,+INV.given||0):0,diff=given-due;
   const chgHtml=!isCash
@@ -735,9 +754,9 @@ function invoice(id){
     <div id="invd">${a&&(a.customer_id||a.customer_phone)?'<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>':'<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) are tracked by account or mobile number.</small>'}</div>
     <div class="pb-two" style="margin-top:.4rem">
       <div><label for="inv_pm">Payment method</label><select id="inv_pm" onchange="INV.method=this.value;invSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
-      <div id="inv_gwrap"><label for="inv_given">Customer money given (₱)</label><input id="inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(INV.given)}" oninput="INV.given=this.value;invSumDraw()"></div>
-      <div id="inv_rwrap" style="display:none"><label for="inv_ref">GCash Reference No. (13 digits)</label><input id="inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(INV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);INV.gcashRef=this.value"></div>
+      <div id="inv_gwrap"><label id="inv_glbl" for="inv_given">Customer money given (₱)</label><input id="inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(INV.given)}" oninput="if(INV&&INV.method==='cash'){INV.given=this.value;invSumDraw()}"></div>
     </div>
+    <div id="inv_rwrap" style="display:none;margin-top:.4rem"><label for="inv_ref">GCash Reference No. (13 digits)</label><input id="inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(INV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);INV.gcashRef=this.value"></div>
     ${a?'<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(INV)INV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>':""}
     <div id="invs"></div>
     ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a?'<button class="btn w" onclick="saveInv(false)">Save bill only</button>':""}<button class="btn" onclick="saveInv(true)">Pay &amp; Show Receipt</button>`)}
