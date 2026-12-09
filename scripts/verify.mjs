@@ -134,6 +134,7 @@ for (const m of [
   "20260101000038_billing_loyalty_receipt_fixes.sql",
   "20260101000039_realtime_settings_catalog.sql",
   "20260101000040_two_hour_reminders.sql",
+  "20260101000041_services_through_lunch.sql",
 ]) {
   check(`Migration present: ${m}`, migs.includes(m));
 }

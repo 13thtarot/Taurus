@@ -846,7 +846,7 @@ ${reviewsSection()}
         const why = (t) =>
           t <= now ? ["Passed", "This time has already passed"]
           : t + dur > h.c ? ["Past closing", `Your services would end after closing (${m2t(h.c)})`]
-          : t < h.le && t + dur > h.ls ? ["Lunch break", `Your services would run into the lunch break (${m2t(h.ls)} to ${m2t(h.le)})`]
+          : t >= h.ls && t < h.le ? ["Lunch break", `Services don't start during the lunch break (${m2t(h.ls)} to ${m2t(h.le)})`]
           : myConflict(date, t, dur, skipId) ? ["Your booking", "You already have an appointment at this time"]
           : ["Booked", "No technician is free for the whole service at this time"];
         const used = new Set(all.filter((t) => !f.includes(t)).map((t) => why(t)[0]));
@@ -854,17 +854,17 @@ ${reviewsSection()}
         const reasons = [
           used.has("Booked") && "already booked",
           used.has("Your booking") && "overlap your existing appointment",
-          used.has("Lunch break") && `would run into the lunch break (${m2t(h.ls)} to ${m2t(h.le)})`,
+          used.has("Lunch break") && `fall in the lunch break (${m2t(h.ls)} to ${m2t(h.le)})`,
           used.has("Past closing") && `would end after closing (${m2t(h.c)})`,
           used.has("Passed") && "have already passed",
         ].filter(Boolean);
-        const long = used.has("Lunch break") || used.has("Past closing");
+        const long = used.has("Past closing");
         return grp.map(([g, fn]) => {
           const L = all.filter(fn);
           return L.length ? `<h3 style="font-size:1rem;margin:.8rem 0 .2rem">${g}</h3><div class="chips" style="margin-top:0">${L.map((t) => f.includes(t)
             ? `<button class="chip ${cur === t ? "on" : ""}" onclick="${pick}${t};render()">${m2t(t)}</button>`
             : `<button class="chip taken" disabled title="${why(t)[1]}">${m2t(t)}<small class="why">${why(t)[0]}</small></button>`).join("")}</div>` : "";
-        }).join("") + (reasons.length ? `<p class="daynote"><small>Greyed-out times ${reasons.join(", ").replace(/, ([^,]*)$/, " or $1")}.${long ? ` Your services take up to <b>${durT(dur)}</b>, and the whole service has to fit before the lunch break or before closing.` : ""}</small></p>` : "");
+        }).join("") + (reasons.length ? `<p class="daynote"><small>Greyed-out times ${reasons.join(", ").replace(/, ([^,]*)$/, " or $1")}.${long ? ` Your services take up to <b>${durT(dur)}</b> and have to finish by closing time.` : ""}</small></p>` : "");
       }
       function dayNote(days, dur, tid) {
         const L = days.map((d) => [d, dayInfo(fmt(d), dur, tid)]).filter(([, i]) => !i.ok && i.why);
@@ -1443,11 +1443,11 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           .catch(() => { delete SL[k]; });
         return c ? c.v || [] : [];
       }
-      // Opening hours guard: the whole service must fit between opening and closing time and must not overlap lunch.
+      // Opening hours guard: the whole service must fit between opening and closing time and must not start during lunch (it may run through it).
       function inHours(date, dur, list) {
         const h = DB.hours, d = new Date(date + "T00:00"), now = new Date(), nowMin = date === today() ? now.getHours() * 60 + now.getMinutes() : -1;
         if (!DB.openDays.includes(d.getDay()) || DB.off.includes(date)) return [];
-        return (list || []).filter((t) => t >= h.o && t + dur <= h.c && !(t < h.le && t + dur > h.ls) && t > nowMin);
+        return (list || []).filter((t) => t >= h.o && t + dur <= h.c && !(t >= h.ls && t < h.le) && t > nowMin);
       }
       const clearSlots = () => Object.keys(SL).forEach((k) => delete SL[k]);
       const manila = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

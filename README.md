@@ -65,7 +65,7 @@ Taurus/
 ├── scripts/
 │   └── verify.mjs                  # Smoke tests & regression checks
 ├── supabase/
-│   ├── migrations/                 # Ordered SQL migrations (20260101000008 .. 20260101000040)
+│   ├── migrations/                 # Ordered SQL migrations (20260101000008 .. 20260101000041)
 │   └── functions/
 │       └── send-notification/      # Emails booking notices (confirmed, cancelled, reminders) via Gmail SMTP or Resend
 └── web/
@@ -89,7 +89,7 @@ Taurus/
 ## Setup & Deployment
 
 ### 1. Supabase Database Migrations
-Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` through `0040`) inside the **Supabase SQL Editor**. Recent ones:
+Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` through `0041`) inside the **Supabase SQL Editor**. Recent ones:
 - `0024_downpayment_threshold.sql` — Full payment under ₱500, ₱250 down payment from ₱500
 - `0025_profile_pictures.sql` — Customer profile pictures (`avatars` storage bucket)
 - `0026_priority1_salon_flow.sql` — Staff reschedule & receipt re-upload grace window
@@ -107,6 +107,7 @@ Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` throug
 - `0038_billing_loyalty_receipt_fixes.sql` — Billing checks restored and billing moves a booking to In Service; billed bookings never become no-shows; receipts still waiting stay in Approvals after the booking time; loyalty reward on full online payments and kept after a prepaid visit; phone-number auto-link removed. Run it before deploying the matching site changes.
 - `0039_realtime_settings_catalog.sql` — Live updates for services, technicians, business settings, days off, gallery, end-of-day closings and reviews
 - `0040_two_hour_reminders.sql` — A second reminder about 2 hours before the booking (the day-before one stays); the reminder job runs every 15 minutes
+- `0041_services_through_lunch.sql` — Long services may run through the lunch break; a booking just can't start during lunch
 
 ### 2. Automated Verification
 Run the built-in smoke test suite to check JS syntax, `vercel.json` routes & CSP, HTML metadata, asset links, and regression guards:
