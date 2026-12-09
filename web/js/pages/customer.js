@@ -872,11 +872,31 @@ ${reviewsSection()}
         return `<p class="daynote"><small>Greyed-out days: ${L.map(([d, i]) => `<b>${bfl(fmt(d))}</b> ${i.why}`).join(" · ")}. ${tid ? "Pick another day, or choose “Any available technician” for more times." : "Please pick another day."}</small></p>`;
       }
       
+      // What a service does to the customer's hands, feet or foot spa. A booking is for one person, so it can hold
+      // one manicure (or extensions), one pedicure and one foot spa. Packages are read from their "Includes" text.
+      // Add-ons, removals and relaxation extras (hand spa, massage, paraffin) don't take a part and can be combined freely.
+      function svcParts(s) {
+        if (!s || isAddOn(s) || /removal/i.test(s.g || "")) return [];
+        const t = s.n + (/package/i.test(s.g || "") ? " " + (s.x || "") : ""), p = [];
+        if (/\bmani(cure)?\b|extensions?\b|\bbiab\b|overlay|nail cleaning/i.test(t)) p.push("hands");
+        if (/\bpedi(cure)?\b/i.test(t)) p.push("feet");
+        if (/foot ?spa/i.test(t)) p.push("footspa");
+        return p;
+      }
       function tg(id) {
         B.sel = B.sel || [];
-        B.sel = B.sel.includes(id)
-          ? B.sel.filter((x) => x !== id)
-          : [...B.sel, id];
+        if (B.sel.includes(id)) B.sel = B.sel.filter((x) => x !== id);
+        else {
+          // Picking a service that covers the same hands, feet or foot spa replaces the earlier pick (e.g. "Regular Mani + Pedi"
+          // replaces a separate Regular Manicure and Regular Pedicure), so the same work is never booked or charged twice.
+          const s = DB.SV.find((x) => x.id === id), mine = svcParts(s);
+          const clash = mine.length ? sel().filter((o) => svcParts(o).some((k) => mine.includes(k))) : [];
+          B.sel = [...B.sel.filter((x) => !clash.some((o) => o.id === x)), id];
+          if (clash.length) {
+            const names = clash.map((o) => o.n), list = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0];
+            notice(`${s.n} replaced ${list}, so the same manicure, pedicure or foot spa isn't booked twice.`, { tone: "info" });
+          }
+        }
         B.slot = null;
         render();
       }
