@@ -119,7 +119,9 @@ declare
   v_rate numeric := 0;
   v_cnt int := 0;
   v_tech int;
+  v_tech_name text;
   v_tech_rate numeric;
+  v_dur int;
   v_qty int;
   v_unit numeric;
   v_line_sub numeric;
@@ -226,7 +228,7 @@ begin
            subtotal = v_sub, tax_rate = v_rate, tax_amount = v_tax, total = v_tot,
            deposit_applied = v_dep, balance_due = greatest(0, v_tot - v_dep),
            discount_type = v_dtype, discount_amount = v_disc,
-           discount_reason = nullif(v_dwhy, ''), discount_id_no = nullif(v_did, '')
+           discount_reason = coalesce(v_dwhy, ''), discount_id_no = coalesce(v_did, '')
      where id = s.id
      returning * into s;
   else
@@ -234,27 +236,31 @@ begin
                       deposit_applied, balance_due, discount_type, discount_amount, discount_reason, discount_id_no, created_by)
     values (p_appt, a.customer_id, coalesce(nullif(trim(coalesce(a.customer_name, '')), ''), 'Walk-in'),
             v_sub, v_rate, v_tax, v_tot, v_dep, greatest(0, v_tot - v_dep),
-            v_dtype, v_disc, nullif(v_dwhy, ''), nullif(v_did, ''), auth.uid())
+            v_dtype, v_disc, coalesce(v_dwhy, ''), coalesce(v_did, ''), auth.uid())
     returning * into s;
   end if;
 
   for ln in select * from jsonb_array_elements(p_lines) loop
-    v_qty := coalesce((ln->>'qty')::int, 1);
+    v_qty := greatest(1, coalesce((ln->>'qty')::int, 1));
     v_unit := (ln->>'unit_price')::numeric;
-    if v_unit is null and nullif((ln->>'service_id')::int, 0) is not null then
-      select price into v_unit from services where id = (ln->>'service_id')::int;
+    v_dur := 30;
+    if nullif((ln->>'service_id')::int, 0) is not null then
+      select coalesce(v_unit, price), coalesce(duration_max, duration_min, 30)
+        into v_unit, v_dur
+        from services where id = (ln->>'service_id')::int;
     end if;
     v_unit := coalesce(v_unit, 0);
     v_line_sub := round(v_qty * v_unit, 2);
     v_tech := coalesce(nullif((ln->>'technician_id')::int, 0), a.technician_id);
     v_tech_rate := 0;
+    v_tech_name := '';
     if v_tech is not null then
-      select coalesce(commission_rate, 0) into v_tech_rate from technicians where id = v_tech;
+      select coalesce(name, ''), coalesce(commission_rate, 0) into v_tech_name, v_tech_rate from technicians where id = v_tech;
     end if;
-    insert into sale_items(sale_id, service_id, name, qty, unit_price, line_total, technician_id, commission_rate, commission_amount)
+    insert into sale_items(sale_id, service_id, name, unit_price, duration_min, technician_id, technician_name, commission_rate)
     values (s.id, nullif((ln->>'service_id')::int, 0),
             left(trim(coalesce(nullif(ln->>'name', ''), (select name from services where id = nullif((ln->>'service_id')::int, 0)), 'Service')), 120),
-            v_qty, v_unit, v_line_sub, v_tech, v_tech_rate, round(v_line_sub * v_tech_rate, 2));
+            v_line_sub, v_dur, v_tech, coalesce(v_tech_name, ''), v_tech_rate);
   end loop;
 
   perform _finalize_sale_if_paid(s.id);
