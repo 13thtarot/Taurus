@@ -197,7 +197,8 @@
           const isFutureDay = a.date > tdy();
           const isEarlyToday = a.date === tdy() && typeof a.start === "number" && nowM < a.start;
           if (isFutureDay || isEarlyToday) {
-            const schedLbl = `${fmtD(a.date)} at ${m2t(a.start)}`;
+            const dateTxt = a.date ? new Date(a.date + "T00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+            const schedLbl = `${dateTxt} at ${m2t(a.start)}`;
             const actLbl = status === "service" ? "Start service anyway" : "Check in anyway";
             return modal(`<h3>Early check-in warning</h3><p><b>${esc(a.name)}</b>'s appointment is scheduled for <b>${esc(schedLbl)}</b> — it is not its scheduled time yet.</p><p class="mute">Are you sure you want to ${status === "service" ? "start this service" : "check them in"} now?</p>${MF(`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" onclick="modal();oSetSt('${id}','${status}',true)">${actLbl}</button>`)}`);
           }
