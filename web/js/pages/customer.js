@@ -683,76 +683,57 @@ ${reviewsSection()}
         <p>Final prices for custom, character, or 3D hand-painted nail art are confirmed after our nail artists review your reference photo. Registered loyalty card members earn <b>5% off on their 5th completed visit</b> and <b>10% off on their 10th completed visit</b> (repeating 10-visit cycle).</p>
         <p style="margin-top:1.2rem"><button class="btn w sm" onclick="go('privacy')">Read Privacy Policy →</button> <button class="btn sm" onclick="go('home')">Back to Home</button></p>
       </div>`, 760);
-      /* ---------- sign-up: 1) verify the email with a 6-digit code, 2) name, mobile and password ---------- */
-      let SU = { stage: "email" }; // stage: "email" (enter email) | "code" (enter the emailed code) | "done" (email verified)
+      /* ---------- sign-up: one form; the email gets a 6-digit code that must be entered before the account is made ---------- */
+      let SU = { stage: "email" }; // stage: "email" (no code sent yet) | "code" (code sent to SU.email) | "done" (email verified)
       const suLeft = () => (SU.until ? Math.max(0, Math.ceil((SU.until - Date.now()) / 1000)) : 0);
-      const suMsg = () => (SU.info ? `<div class="msg ok">${esc(SU.info)}</div>` : "") + (SU.err ? `<div class="msg">${esc(SU.err)}</div>` : "");
-      function suEmailBlock() {
-        const head = (n, t) => `<p style="margin:1rem 0 .3rem"><b>Step ${n} of 2:</b> ${t}</p>`;
-        if (SU.stage === "done")
-          return `${head(1, "Email")}<div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><input id="su_e" type="email" value="${esc(SU.email)}" disabled style="flex:1;min-width:12rem"><span class="pill completed">✓ Verified</span></div><small class="mute">Not your email? <a class="pr" href="#/signup" onclick="event.preventDefault();suRestart()">Use a different email</a></small>`;
-        if (SU.stage === "code")
-          return `${head(1, "Verify your email")}<label for="su_e">Email address</label><div class="row" style="gap:.5rem;align-items:center"><input id="su_e" type="email" value="${esc(SU.email)}" disabled style="flex:1"><a class="pr" href="#/signup" onclick="event.preventDefault();suChange()"><small>Change</small></a></div>${suMsg()}<label for="su_c">6-digit code from the email</label><div class="row" style="gap:.5rem"><input id="su_c" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" style="flex:1;letter-spacing:.3em;text-align:center" oninput="this.value=this.value.replace(/\\D/g,'')" onkeydown="if(event.key==='Enter')suVerify()"><button type="button" class="btn" ${SU.busy ? "disabled" : ""} onclick="suVerify()">${SU.busy ? "Checking..." : "Verify"}</button></div><p class="mute" style="margin:.4rem 0"><small>No email after a few minutes? Check your spam or promotions folder.</small></p><button id="su_rs" type="button" class="btn w sm" ${suLeft() ? "disabled" : ""} onclick="suSend(true)">${suLeft() ? `Send a new code in ${suLeft()}s` : "Send a new code"}</button>`;
-        return `${head(1, "Verify your email")}<label for="su_e">Email address</label><div class="row" style="gap:.5rem"><input id="su_e" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(SU.email || "")}" style="flex:1" onkeydown="if(event.key==='Enter')suSend()"><button type="button" class="btn" ${SU.busy ? "disabled" : ""} onclick="suSend()">${SU.busy ? "Sending..." : "Send code"}</button></div><small class="mute">We'll email you a 6-digit code to make sure this email is really yours.</small>${suMsg()}`;
-      }
-      const suDetails = () =>
-        `<p style="margin:1.2rem 0 .3rem"><b>Step 2 of 2:</b> Your details</p><label for="su_n">Full name</label><input id="su_n" autocomplete="name" placeholder="e.g. Maria Santos" maxlength="60" oninput="pwCheck()">${phoneFld("su_p", "Mobile number", "")}<label for="su_w">Password</label><div class="pwrow"><input id="su_w" type="password" autocomplete="new-password" placeholder="Create a strong password" maxlength="72" oninput="pwCheck()"><button class="eye" type="button" onclick="togglePassword('su_w',this)">Show</button></div><div class="pwm" id="pwm" data-s="0"><i></i><i></i><i></i><i></i><b></b></div><ul class="pwl" id="pwl">${PWR.map(([t]) => `<li>• ${t}</li>`).join("")}</ul><label for="su_w2">Confirm password</label><div class="pwrow"><input id="su_w2" type="password" autocomplete="new-password" placeholder="Type it again" maxlength="72" oninput="pwCheck()" onkeydown="if(event.key==='Enter')doSignup()"><button class="eye" type="button" onclick="togglePassword('su_w2',this)">Show</button></div><small class="fhint" id="su_w2_h">Type the same password again.</small><label class="agree" style="margin-top:.8rem"><input type="checkbox" id="su_ag"> I agree to the <a class="pr" href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy (RA 10173)</a> and <a class="pr" href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a>.</label><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doSignup()">Create account</button></p>`;
+      const suBtnTxt = () => (SU.busy ? "Sending..." : SU.stage === "code" ? (suLeft() ? `Resend (${suLeft()}s)` : "Resend code") : "Send code");
+      const suEmailFld = () => SU.stage === "done"
+        ? `<label for="su_e">Email address</label><div class="row" style="gap:.5rem;align-items:center;flex-wrap:nowrap"><input id="su_e" type="email" value="${esc(SU.email)}" disabled style="flex:1;min-width:0"><span class="pill completed" style="white-space:nowrap">✓ Verified</span></div><small class="fhint">Not your email? <a class="pr" href="#/signup" onclick="event.preventDefault();suRestart()">Use a different email</a></small>`
+        : `<label for="su_e">Email address</label><div class="row" style="gap:.5rem;align-items:stretch;flex-wrap:nowrap"><input id="su_e" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(SU.email || "")}" style="flex:1;min-width:0" oninput="suEmailEdited(this);pwCheck()"><button id="su_send" type="button" class="btn w sm" style="white-space:nowrap;flex:none" ${SU.busy || suLeft() ? "disabled" : ""} onclick="suSend()">${suBtnTxt()}</button></div><small class="fhint" id="su_e_h">We'll email you a 6-digit code to make sure this email is really yours.</small>`
+          + `<label for="su_c">Verification code</label><input id="su_c" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code" style="letter-spacing:.15em" oninput="this.value=this.value.replace(/\\D/g,'')"><small class="fhint" id="su_c_h">Click "Send code" first, then check your inbox (and spam folder).</small>`;
       const signup = () => VF ? verifyScreen() :
         W(
-          `<div class="card auth"><h2>Create your account</h2>${SU.stage === "done" ? `<p class="mute">Your email is verified. Add your details to finish.</p>` : `<p class="mute">Sign up with Google (auto-fills your name &amp; username) or with your email below.</p>${googleBtn("Sign up with Google")}`}${suEmailBlock()}${SU.stage === "done" ? suDetails() : ""}<small style="display:block;margin-top:.8rem">Already have an account? <a class="pr" href="#/login" onclick="event.preventDefault();go('login')">Log in</a></small></div>`,
+          `<div class="card auth"><h2>Create your account</h2><p class="mute">Sign up with Google (auto-fills your name &amp; username) or with email below.</p>${googleBtn("Sign up with Google")}<label for="su_n">Full name</label><input id="su_n" autocomplete="name" placeholder="e.g. Maria Santos" maxlength="60" oninput="pwCheck()">${suEmailFld()}${phoneFld("su_p", "Mobile number", "")}<label for="su_w">Password</label><div class="pwrow"><input id="su_w" type="password" autocomplete="new-password" placeholder="Create a strong password" maxlength="72" oninput="pwCheck()"><button class="eye" type="button" onclick="togglePassword('su_w',this)">Show</button></div><div class="pwm" id="pwm" data-s="0"><i></i><i></i><i></i><i></i><b></b></div><ul class="pwl" id="pwl">${PWR.map(([t]) => `<li>• ${t}</li>`).join("")}</ul><label for="su_w2">Confirm password</label><div class="pwrow"><input id="su_w2" type="password" autocomplete="new-password" placeholder="Type it again" maxlength="72" oninput="pwCheck()" onkeydown="if(event.key==='Enter')doSignup()"><button class="eye" type="button" onclick="togglePassword('su_w2',this)">Show</button></div><small class="fhint" id="su_w2_h">Type the same password again.</small><label class="agree" style="margin-top:.8rem"><input type="checkbox" id="su_ag"> I agree to the <a class="pr" href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy (RA 10173)</a> and <a class="pr" href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a>.</label><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doSignup()">Create account</button></p><small>Already have an account? <a class="pr" href="#/login" onclick="event.preventDefault();go('login')">Log in</a></small></div>`,
           480,
         );
+      // Updates only the Send button and the hints, so nothing the customer already typed is cleared.
+      function suPaint(msg, tone) {
+        const b = document.getElementById("su_send");
+        if (b) { b.disabled = !!(SU.busy || suLeft()); b.textContent = suBtnTxt(); }
+        if (msg != null) hint("su_e", msg, tone);
+      }
       let suTimer = null;
-      function suTick() { // keeps the "Send a new code in Ns" button counting down
+      function suTick() { // counts the Resend button down
         clearInterval(suTimer);
         suTimer = setInterval(() => {
-          const b = document.getElementById("su_rs"), s = suLeft();
-          if (SU.stage !== "code" || !b) { clearInterval(suTimer); return; }
-          b.disabled = s > 0; b.textContent = s > 0 ? `Send a new code in ${s}s` : "Send a new code";
-          if (!s) clearInterval(suTimer);
+          if (SU.stage !== "code" || !document.getElementById("su_send")) { clearInterval(suTimer); return; }
+          suPaint();
+          if (!suLeft()) clearInterval(suTimer);
         }, 1000);
       }
-      const suFocus = (id) => setTimeout(() => { const x = document.getElementById(id); if (x) x.focus(); }, 50);
-      async function suSend(again) {
-        if (SU.busy || (again && suLeft())) return;
-        const e = again ? SU.email : (($("#su_e") || {}).value || "").trim().toLowerCase();
-        if (!EMAIL_RE.test(e)) { SU = { stage: "email", email: e, err: "Enter a valid email address, e.g. you@example.com." }; render(); return suFocus("su_e"); }
-        SU.busy = true; SU.err = ""; SU.info = ""; SU.email = e; render();
+      function suEmailEdited(inp) { // a code belongs to one email: changing the email means sending a new code
+        const v = inp.value.trim().toLowerCase();
+        if (SU.stage === "code" && v !== SU.email) { SU = { stage: "email", email: v }; suPaint("We'll email you a 6-digit code to make sure this email is really yours."); hint("su_c", 'Click "Send code" first, then check your inbox (and spam folder).'); }
+      }
+      async function suSend() {
+        if (SU.busy || suLeft()) return;
+        const e = (($("#su_e") || {}).value || "").trim().toLowerCase();
+        if (!EMAIL_RE.test(e)) { hint("su_e", "Enter a valid email address first, e.g. you@example.com.", "err"); shake("su_e"); return $("#su_e").focus(); }
+        SU.busy = true; suPaint("Sending the code...");
         try {
           await FN.sendSignupCode(e);
-          SU = { stage: "code", email: e, info: `We sent a 6-digit code to ${e}.${again ? " Use the code in the newest email." : ""}`, until: Date.now() + 60000 };
+          SU = { stage: "code", email: e, until: Date.now() + 60000 };
+          suPaint(`✓ Code sent to ${e}. Check your inbox (and spam folder).`, "good");
+          hint("su_c", "Type the 6-digit code from the newest email.");
+          suTick();
+          const c = $("#su_c"); if (c) c.focus();
         } catch (x) {
-          SU = { ...SU, busy: false, err: (x && x.message) || "We couldn't send the code." };
-        }
-        render(); suTick(); suFocus(SU.stage === "code" ? "su_c" : "su_e");
-      }
-      async function suVerify() {
-        if (SU.busy) return;
-        const code = (($("#su_c") || {}).value || "").trim();
-        if (!/^\d{6,10}$/.test(code)) { SU.err = "Enter the code from the email (numbers only)."; SU.info = ""; render(); return suFocus("su_c"); }
-        SU.busy = true; SU.err = ""; render();
-        try {
-          await FN.verifySignupCode(SU.email, code);
-          const pending = await FN.pendingSignupEmail().catch(() => SU.email);
-          if (!pending) {
-            // This email already had a finished account: the code proved it's theirs, so just log them in.
-            SU = { stage: "email" };
-            const dest = await FN.myHomePortal().catch(() => null);
-            if (dest === "owner" || dest === "staff") { location.replace(FN.portalUrl(dest)); return; }
-            if (!(await startSession())) { await FN.signOut(); return go("login"); }
-            notice("You already have an account with this email, so we logged you in.", { title: "Welcome back", tone: "ok" });
-            return afterLogin();
-          }
-          SU = { stage: "done", email: SU.email };
-          render(); suFocus("su_n");
-        } catch (x) {
-          SU.busy = false; SU.err = (x && x.message) || "That code isn't right."; render(); suFocus("su_c");
+          SU.busy = false; suPaint((x && x.message) || "We couldn't send the code.", "err");
         }
       }
-      function suChange() { SU = { stage: "email", email: SU.email }; render(); suFocus("su_e"); }
       async function suRestart() { // verified, but wants another email: leave the half-made account signed out
         try { await FN.signOut(); } catch (e) {}
-        U = null; SU = { stage: "email" }; render(); suFocus("su_e");
+        U = null; SU = { stage: "email" }; render();
       }
       /* booking */
       // Topics a service or a technician's specialty covers, used to recommend technicians.
@@ -1899,23 +1880,47 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         }
       }
       async function doSignup() {
-        if (SU.stage !== "done") { SU.err = "Verify your email with the code first."; render(); return; }
-        const g = (i) => $("#" + i).value.trim(), n = g("su_n").replace(/\s+/g, " "), p = g("su_p"), w = $("#su_w").value, w2 = $("#su_w2").value;
+        if (SU.busy) return;
+        const g = (i) => (($("#" + i) || {}).value || "").trim(), n = g("su_n").replace(/\s+/g, " "), e = g("su_e").toLowerCase(),
+          code = g("su_c"), p = g("su_p"), w = ($("#su_w") || {}).value || "", w2 = ($("#su_w2") || {}).value || "";
         const failed = pwResults(w).filter((r) => !r[1]).map((r) => r[0]);
         const agreed = $("#su_ag") && $("#su_ag").checked;
+        const verified = SU.stage === "done";
         const bad = !NAME_RE.test(n) ? ["su_n", "Enter your full name (letters only, at least 2 characters)."]
+          : !EMAIL_RE.test(e) ? ["su_e", "Enter a valid email address, e.g. you@example.com."]
+          : !verified && SU.stage !== "code" ? ["su_e", 'Click "Send code" to get a verification code for this email.']
+          : !verified && !/^\d{6,10}$/.test(code) ? ["su_c", "Enter the 6-digit code we emailed you."]
           : !PH_RE.test(p) ? ["su_p", p.length !== 11 ? `Enter your complete 11-digit mobile number (you have ${p.length}).` : "Mobile numbers start with 09."]
           : failed.length ? ["su_w", "Your password still needs: " + failed.map((t) => t[0].toLowerCase() + t.slice(1)).join(", ") + "."]
           : w !== w2 ? ["su_w2", "The two passwords do not match."]
           : !agreed ? ["su_ag", "Please agree to the Privacy Policy (RA 10173) and Terms of Service to continue."] : null;
         if (bad) { err(bad[1]); shake(bad[0]); document.getElementById(bad[0]).focus(); pwCheck(); return; }
+        const btn = document.querySelector(".card.auth .btn[onclick='doSignup()']");
+        SU.busy = true; if (btn) { btn.disabled = true; btn.textContent = "Creating account..."; }
+        const stop = () => { SU.busy = false; if (btn) { btn.disabled = false; btn.textContent = "Create account"; } };
         try {
+          if (!verified) {
+            try { await FN.verifySignupCode(SU.email, code); }
+            catch (x) { stop(); hint("su_c", (x && x.message) || "That code isn't right.", "err"); err((x && x.message) || "That code isn't right."); return $("#su_c").focus(); }
+            const pending = await FN.pendingSignupEmail().catch(() => SU.email);
+            if (!pending) {
+              // This email already had a finished account: the code proved it's theirs, so log them in (the password is not changed).
+              SU = { stage: "email" };
+              const dest = await FN.myHomePortal().catch(() => null);
+              if (dest === "owner" || dest === "staff") { location.replace(FN.portalUrl(dest)); return; }
+              if (!(await startSession())) { await FN.signOut(); return go("login"); }
+              notice("You already have an account with this email, so we logged you in. Your password was not changed.", { title: "Welcome back", tone: "ok" });
+              return afterLogin();
+            }
+            SU = { stage: "done", email: SU.email, busy: true };
+          }
           await FN.finishSignup({ fullName: n, phone: p, password: w });
           SU = { stage: "email" };
           if (!(await startSession())) { await FN.signOut(); return go("login"); }
           notice("Your account is ready. Welcome to Fairytale Nails!", { title: "Account created", tone: "ok" });
           afterLogin();
         } catch (x) {
+          stop();
           err((x && x.message) || "We couldn't finish creating your account. Please try again.");
         }
       }
