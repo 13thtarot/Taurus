@@ -278,7 +278,7 @@
       /* ---------- page addresses (TC-20): every screen has its own #/… link, so Refresh, Back and shared links keep your place ---------- */
       const ROUTES = { home: "", services: "services", gallery: "gallery", about: "about", privacy: "privacy", terms: "terms", login: "login", signup: "signup", forgot: "forgot-password", reset: "reset-password", book: "book", mine: "appointments", acct: "account" };
       const PAGE_OF = { ...Object.fromEntries(Object.entries(ROUTES).map(([k, v]) => [v, k])), home: "home", mine: "mine", acct: "acct", forgot: "forgot" }; // older #mine / #acct links still work
-      const STEPS = ["svc", "tech", "time", "review", "confirm"]; // booking steps, same order as bord()
+      const STEPS = ["svc", "time", "tech", "review", "confirm"]; // booking steps, same order as bord()
       const DRAFT_KEY = "ft_booking_draft";
       let ROUTE_NOW = null, WANT = null, LOGIN_NEXT = null, ROUTE_REPLACE = false;
       // Reads an address like "#/book/time" or "#/bookings/FN-1234567/pay" into the page state. False for unknown links.
@@ -581,7 +581,7 @@ ${reviewsSection()}
       const services = () => {
         const fams = SVT === "All" ? FAM : FAM.filter((f) => f[0] === SVT);
         return W(
-          `<h2>Services &amp; Prices</h2><p class="mute">Prices in Philippine pesos and include VAT. Bookings of ₱500 or more can be held with a ₱${DB.deposit} down payment; bookings under ₱500 are paid in full. Either way, your payment is deducted from your bill. Nail art prices are confirmed after the salon reviews your reference design.</p>
+          `<h2>Services &amp; Prices</h2><p class="mute">Prices are in Philippine pesos. Bookings of ₱500 or more can be held with a ₱${DB.deposit} down payment; bookings under ₱500 are paid in full. Either way, your payment is deducted from your bill. Nail art prices are confirmed after the salon reviews your reference design.</p>
 <div class="svnav"><div class="svfam" role="tablist">${["All", ...FAM.map((f) => f[0])].map((t) => `<button role="tab" class="chip ${SVT === t ? "on" : ""}" onclick="SVT='${t}';render()">${t}${t === "All" ? "" : ` <small>(${SVA().filter((s) => FAM.find((f) => f[0] === t)[1](s.g || "")).length})</small>`}</button>`).join("")}</div>${SVT === "Services" ? `<div class="svjump" aria-label="Jump to a type of service"><span class="mute">Jump to:</span>${fams.flatMap(([, test]) => GR.filter(test)).filter((g) => SVA().some((s) => s.g === g)).map((g) => `<button class="jchip" data-g="g-${g.replace(/\W+/g, "-")}" onclick="svTo(this.dataset.g)">${esc(g)}</button>`).join("")}</div>` : ""}</div>
 ${fams.map(([name, test, blurb]) => {
             const groups = GR.filter(test).map(groupBlock).join("");
@@ -655,7 +655,7 @@ ${reviewsSection()}
         <h3>3. Rescheduling &amp; Late Arrivals</h3>
         <p>You may request a reschedule from <b>My Appointments</b> at least <b>2 hours</b> before your scheduled time, subject to slot availability and salon approval. Confirmed bookings that are not checked in past the salon's grace period are automatically marked as <b>No-show</b>.</p>
         <h3>4. Nail Art Pricing &amp; Loyalty Rewards</h3>
-        <p>Listed service prices include VAT. Final prices for custom, character, or 3D hand-painted nail art are confirmed after our nail artists review your reference photo. Registered loyalty card members earn <b>5% off on their 5th completed visit</b> and <b>10% off on their 10th completed visit</b> (repeating 10-visit cycle).</p>
+        <p>Final prices for custom, character, or 3D hand-painted nail art are confirmed after our nail artists review your reference photo. Registered loyalty card members earn <b>5% off on their 5th completed visit</b> and <b>10% off on their 10th completed visit</b> (repeating 10-visit cycle).</p>
         <p style="margin-top:1.2rem"><button class="btn w sm" onclick="go('privacy')">Read Privacy Policy →</button> <button class="btn sm" onclick="go('home')">Back to Home</button></p>
       </div>`, 760);
       const signup = () =>
@@ -703,31 +703,66 @@ ${reviewsSection()}
         if (!(NAME_RE.test((B.name || "").trim()) && PH_RE.test(B.phone || "") && EMAIL_RE.test(B.email || ""))) return STEPS.indexOf("review");
         return STEPS.indexOf("confirm");
       }
+      // Prevent customer double-booking: checks if the logged-in account already has a blocking booking overlapping [startMin, startMin + dur) on that date.
+      function myConflict(date, startMin, dur, skipId = null) {
+        if (!U || !date || !dur) return false;
+        const active = ["pending", "verifying", "confirmed", "waiting", "service"];
+        return (DB.appts || []).some((a) =>
+          a.id !== skipId &&
+          a.date === date &&
+          active.includes(a.status) &&
+          startMin < a.start + a.dur &&
+          startMin + dur > a.start
+        );
+      }
+      // Shift status helper: respects live Owner/Staff Off Duty & On Break overrides plus weekly day-off.
+      function techShift(date, tid) {
+        if (!date || !tid) return null;
+        if (window.FN_SYNC && typeof window.FN_SYNC.getTechStatus === "function") return window.FN_SYNC.getTechStatus(date, tid);
+        try {
+          const all = JSON.parse(localStorage.getItem("taurus_tech_status_v1") || "{}");
+          return (all && all[date] && all[date][String(tid)]) || null;
+        } catch (e) { return null; }
+      }
+      function isTechOff(date, t) {
+        if (!t || t.on === false) return true;
+        const ov = techShift(date, t.id);
+        if (ov === "off" || ov === "break") return true;
+        if (ov === "on") return false;
+        const dow = new Date(date + "T00:00").getDay();
+        return t.off === dow;
+      }
       // TC-05: why a day can't be picked, shown on the date and explained under the week.
-      function dayInfo(iso, dur, tid) {
+      function dayInfo(iso, dur, tid, skipId = null) {
         const dow = new Date(iso + "T00:00").getDay(), t = tid ? TE.find((x) => x.id === tid) : null;
         if (!DB.openDays.includes(dow) || DB.off.includes(iso)) return { ok: false, tag: "Closed", why: "the salon is closed" };
-        if (t && t.off === dow) return { ok: false, tag: "Day off", why: esc(t.n) + "'s day off" };
-        if (free(iso, dur, 0, tid).length) return { ok: true, tag: "", why: "" };
+        if (t && isTechOff(iso, t)) return { ok: false, tag: "Off duty", why: esc(t.n) + " is off duty" };
+        if (!tid && TE.length && TE.every((x) => isTechOff(iso, x))) return { ok: false, tag: "Off duty", why: "no technicians on duty" };
+        const raw = free(iso, dur, 0, tid);
+        const avail = raw.filter((s) => !myConflict(iso, s, dur, skipId));
+        if (avail.length) return { ok: true, tag: "", why: "" };
         const k = iso + "|" + dur + "|" + (tid || 0);
         if (SL[k] && SL[k].v === null) return { ok: false, tag: "", why: "" }; // still loading
+        if (raw.length && !avail.length) return { ok: false, tag: "Booked", why: "you already have an appointment at the remaining times" };
         return iso === today() ? { ok: false, tag: "Full", why: "no times left today" } : { ok: false, tag: "Full", why: "fully booked" + (t ? " for " + esc(t.n) : "") };
       }
-      // Every start time of the day; the ones that can't be booked are greyed out (already booked, lunch break, passed).
-      function timeChips(date, dur, tid, cur, pick) {
-        const f = free(date, dur, 0, tid), k = date + "|" + dur + "|" + (tid || 0);
+      // Every start time of the day; the ones that can't be booked are greyed out (already booked, customer conflict, lunch break, passed).
+      function timeChips(date, dur, tid, cur, pick, skipId = null) {
+        const raw = free(date, dur, 0, tid), k = date + "|" + dur + "|" + (tid || 0);
         if (SL[k] && SL[k].v === null) return '<p class="mute">Loading times…</p>';
-        if (!f.length) return '<div class="msg">No times left that day. Pick another day.</div>';
+        const f = raw.filter((t) => !myConflict(date, t, dur, skipId));
+        if (!f.length) return raw.length ? '<div class="msg">You already have an appointment overlapping the remaining times on this day. Pick another day.</div>' : '<div class="msg">No times left that day. Pick another day.</div>';
         const h = DB.hours, all = [], n = new Date(), now = date === today() ? n.getHours() * 60 + n.getMinutes() : -1;
         for (let t = h.o; t + dur <= h.c; t += 30) all.push(t);
-        const why = (t) => (t < h.le && t + dur > h.ls ? "Lunch break" : t <= now ? "Already passed" : "Already booked");
+        const why = (t) => (t < h.le && t + dur > h.ls ? "Lunch break" : t <= now ? "Already passed" : myConflict(date, t, dur, skipId) ? "You already have an appointment at this time" : "Already booked");
+        const hasMyConflict = all.some((t) => myConflict(date, t, dur, skipId));
         const grp = [["Morning", (x) => x < 720], ["Afternoon", (x) => x >= 720 && x < 1020], ["Evening", (x) => x >= 1020]];
         return grp.map(([g, fn]) => {
           const L = all.filter(fn);
           return L.length ? `<h3 style="font-size:1rem;margin:.8rem 0 .2rem">${g}</h3><div class="chips" style="margin-top:0">${L.map((t) => f.includes(t)
             ? `<button class="chip ${cur === t ? "on" : ""}" onclick="${pick}${t};render()">${m2t(t)}</button>`
             : `<button class="chip taken" disabled title="${why(t)}">${m2t(t)}</button>`).join("")}</div>` : "";
-        }).join("") + '<p class="daynote"><small>Greyed-out times are already booked, during the lunch break, or already passed.</small></p>';
+        }).join("") + `<p class="daynote"><small>Greyed-out times are already booked${hasMyConflict ? ", overlap your existing appointment" : ""}, during the lunch break, or already passed.</small></p>`;
       }
       function dayNote(days, dur, tid) {
         const L = days.map((d) => [d, dayInfo(fmt(d), dur, tid)]).filter(([, i]) => !i.ok && i.why);
@@ -769,8 +804,8 @@ ${reviewsSection()}
           review: "Review",
           confirm: "Confirm",
         };
-      // Services -> technician (or "any available") -> time. Picking "any" covers the old "book by time" path.
-      const bord = () => ["svc", "tech", "time", "review", "confirm"],
+      // Services -> date & time -> available technician (only on-duty & free technicians appear).
+      const bord = () => ["svc", "time", "tech", "review", "confirm"],
         bidx = (k) => bord().indexOf(k);
       const bsum = () =>
         `<div class="card"><b>Your booking</b>${
@@ -783,9 +818,8 @@ ${reviewsSection()}
                 .join("")
             : '<p class="mute">No services selected yet.</p>'
         }${B.tech || bidx("tech") < B.step ? `<p style="margin:.7rem 0 0"><small>Technician</small><br><b>${B.tech ? esc(te(B.tech)) : "Any available technician"}</b></p>` : ""}${B.slot != null ? `<p style="margin:.5rem 0 0"><small>Date and time</small><br><b>${bfl(B.date)} at ${m2t(B.slot)}</b></p>` : ""}${sel().length ? `<div class="row" style="margin-top:.8rem"><small>Estimated duration</small><b>${dur()}</b></div><div class="row"><small>Estimated total</small><b class="pr">${prr()}</b></div>` : ""}${sel().some(isAddOn) ? "<small>The salon confirms final nail art prices.</small>" : sel().some((s) => s.px > s.p) ? "<small>The final price within the range is confirmed at the salon.</small>" : ""}</div>`;
-      // Changing technician clears the chosen time, since each technician has different free slots.
       function pickT(id) {
-        if ((B.tech || 0) !== id) { B.slot = null; B.warn = ""; }
+        B.warn = "";
         B.tech = id;
         render();
       }
@@ -801,7 +835,7 @@ ${reviewsSection()}
         if (B.step > maxStep()) B.step = maxStep(); // e.g. after a refresh, or only add-ons picked
         const o = bord(),
           k = o[B.step],
-          tm = false,
+          tm = true,
           tid = tm ? 0 : B.tech || 0,
           rs = tm ? "B.tech=0;" : "";
         const prog = `<div class="stepper" role="list">${o.map((x, i) => `<div class="stp ${i < B.step ? "done" : i === B.step ? "cur" : ""}" role="listitem"><span class="dot">${i < B.step ? "✓" : i + 1}</span><small>${BLB[x]}</small></div>${i < o.length - 1 ? `<i class="ln ${i < B.step ? "done" : ""}"></i>` : ""}`).join("")}</div>`;
@@ -825,20 +859,36 @@ ${reviewsSection()}
           }
         }
         if (k === "tech") {
-          const L0 = tm ? TE.filter((t) => free(B.date, dmax(), 0, t.id).includes(B.slot)) : TE;
-          // Rank technicians by how many of the chosen services match their specialty; the top ones are highlighted.
-          const picked = sel(), sc = Object.fromEntries(L0.map((t) => [t.id, techFit(t, picked)]));
-          const top = Math.max(0, ...Object.values(sc).map((x) => x.n));
-          const L = [...L0].sort((x, y) => sc[y.id].n - sc[x.id].n);
-          const best = L.filter((t) => top > 0 && sc[t.id].n === top), good = L.filter((t) => !best.includes(t) && sc[t.id].n > 0), rest = L.filter((t) => !sc[t.id].n);
-          const card = (t, b) => {
-            const tr = techRatingStats(t.id);
-            const starLine = tr.cnt
-              ? `<div class="tech-rate-row"><span class="tech-rate-pill">${starSvg(true, 13)} ${tr.avg} <small>(${tr.cnt} review${tr.cnt === 1 ? "" : "s"})</small></span><span class="tech-rev-link" onclick="event.stopPropagation();showTechReviews(${t.id})">Read reviews</span></div>`
-              : `<div class="tech-rate-row"><small class="mute">${starSvg(false, 13)} No reviews yet</small></div>`;
-            return `<button class="opt ${B.tech === t.id ? "on" : ""}${b === 2 ? " best" : ""}" onclick="pickT(${t.id})"><span class="tech-opt-in"><span class="tech-opt-av">${esc(initialsOf(t.n))}</span><span class="tech-opt-body">${b === 2 ? '<span class="bestTag">★ Best match</span><br>' : ""}<b>${esc(t.n)}</b><br><small>${esc(t.sp)}${tm ? "" : " · day off " + DN[t.off]}</small>${starLine}${b ? `<small class="bestWhy" style="display:block;margin-top:.2rem">${b === 2 ? "Great" : "Good"} for ${esc(sc[t.id].names.join(", "))}</small>` : ""}</span></span></button>`;
-          };
-          h = `<h3>${tm ? "Technicians available at " + m2t(B.slot) : "Choose a technician"}</h3>${best.length ? `<p class="mute" style="margin:.2rem 0 .6rem">Recommended for your services</p><div class="sg">${best.map((t) => card(t, 2)).join("")}</div>${good.length ? `<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Also a good fit</h3><div class="sg">${good.map((t) => card(t, 1)).join("")}</div>` : ""}<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Other technicians</h3>` : ""}<div class="sg"><button class="opt ${!B.tech ? "on" : ""}" onclick="pickT(0)"><span><b>Any available technician</b><br><small>We will assign the best fit</small></span></button>${(best.length ? rest : L).map((t) => card(t, 0)).join("")}</div>`;
+          // Only include technicians who are on duty (not weekly day-off / Off Duty / On Break) AND actually free at B.date + B.slot.
+          const onDuty = TE.filter((t) => !isTechOff(B.date, t));
+          const durM = dmax();
+          const L0 = onDuty.filter((t) => free(B.date, durM, 0, t.id).includes(B.slot));
+          const loadingTechs = onDuty.some((t) => {
+            const sk = B.date + "|" + durM + "|" + t.id;
+            return SL[sk] && SL[sk].v === null;
+          });
+          if (B.tech && !L0.some((t) => t.id === B.tech)) B.tech = 0;
+          if (loadingTechs && !L0.length) {
+            ok = false;
+            h = `<h3>Technicians available at ${m2t(B.slot)}</h3><p class="mute">Checking available technicians…</p>`;
+          } else if (!L0.length) {
+            ok = false;
+            h = `<h3>Technicians available at ${m2t(B.slot)}</h3><div class="msg">No technicians are available for ${bfl(B.date)} at ${m2t(B.slot)}. Please go back and choose another date or time.</div>`;
+          } else {
+            // Rank only available technicians by how many of the chosen services match their specialty; off-duty and full technicians are excluded.
+            const picked = sel(), sc = Object.fromEntries(L0.map((t) => [t.id, techFit(t, picked)]));
+            const top = Math.max(0, ...Object.values(sc).map((x) => x.n));
+            const L = [...L0].sort((x, y) => sc[y.id].n - sc[x.id].n);
+            const best = L.filter((t) => top > 0 && sc[t.id].n === top), good = L.filter((t) => !best.includes(t) && sc[t.id].n > 0), rest = L.filter((t) => !sc[t.id].n);
+            const card = (t, b) => {
+              const tr = techRatingStats(t.id);
+              const starLine = tr.cnt
+                ? `<div class="tech-rate-row"><span class="tech-rate-pill">${starSvg(true, 13)} ${tr.avg} <small>(${tr.cnt} review${tr.cnt === 1 ? "" : "s"})</small></span><span class="tech-rev-link" onclick="event.stopPropagation();showTechReviews(${t.id})">Read reviews</span></div>`
+                : `<div class="tech-rate-row"><small class="mute">${starSvg(false, 13)} No reviews yet</small></div>`;
+              return `<button class="opt ${B.tech === t.id ? "on" : ""}${b === 2 ? " best" : ""}" onclick="pickT(${t.id})"><span class="tech-opt-in"><span class="tech-opt-av">${esc(initialsOf(t.n))}</span><span class="tech-opt-body">${b === 2 ? '<span class="bestTag">★ Best match</span><br>' : ""}<b>${esc(t.n)}</b><br><small>${esc(t.sp)}</small>${starLine}${b ? `<small class="bestWhy" style="display:block;margin-top:.2rem">${b === 2 ? "Great" : "Good"} for ${esc(sc[t.id].names.join(", "))}</small>` : ""}</span></span></button>`;
+            };
+            h = `<h3>Technicians available on ${bfl(B.date)} at ${m2t(B.slot)}</h3><small class="mute">Only technicians who are on duty and free at this time are shown.</small>${best.length ? `<p class="mute" style="margin:.4rem 0 .6rem">Recommended for your services</p><div class="sg">${best.map((t) => card(t, 2)).join("")}</div>${good.length ? `<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Also a good fit</h3><div class="sg">${good.map((t) => card(t, 1)).join("")}</div>` : ""}<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Other available technicians</h3>` : ""}<div class="sg" style="margin-top:.6rem"><button class="opt ${!B.tech ? "on" : ""}" onclick="pickT(0)"><span><b>Any available technician</b><br><small>We will assign the best fit</small></span></button>${(best.length ? rest : L).map((t) => card(t, 0)).join("")}</div>`;
+          }
         }
         if (k === "time") {
           ok = B.slot != null;
@@ -1759,7 +1809,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           return openPay(a.id, opt);
         } catch (e) {
           B.busy = false;
-          if (/SLOT_UNAVAILABLE|HOLD_EXPIRED/.test(e.code || e.message)) {
+          if (/SLOT_UNAVAILABLE|HOLD_EXPIRED|CUSTOMER_DOUBLE_BOOKING/.test(e.code || e.message)) {
             clearSlots(); FN.resetAttempt(); B.warn = e.message; B.slot = null; B.step = bidx("time");
           } else B.err = (e.message || "Something went wrong. Please try again.") + " If your slot was reserved, you can finish paying from My Appointments.";
         }
@@ -2102,7 +2152,6 @@ ${hasPay ? `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="card 
             <div class="rcp-totals">
               <div class="rcp-trow"><span>Sub Total</span><span>${cPhp(s.subtotal ?? s.total)}</span></div>
               ${disc ? `<div class="rcp-trow"><span>Discount (${esc(s.discount_reason || s.discount_type)})</span><span style="color:var(--red)">−${cPhp(s.discount_amount)}</span></div>` : ""}
-              ${+s.tax_amount > 0 ? `<div class="rcp-trow"><small>VAT included (${Math.round(+s.tax_rate * 100)}%)</small><span>${cPhp(s.tax_amount)}</span></div>` : ""}
               <div class="rcp-trow sub"><span>Total</span><span>${cPhp(s.total)}</span></div>
               ${+s.deposit_applied > 0 ? `<div class="rcp-trow" style="color:var(--deep)"><span>Less: Down payment paid</span><b>−${cPhp(s.deposit_applied)}</b></div>` : ""}
               <div class="rcp-trow pay"><span>Total Paid (${esc(methods)})</span><b>${cPhp(paidTot)}</b></div>
@@ -2129,7 +2178,7 @@ ${hasPay ? `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="card 
           grp = [["Morning", (x) => x < 720], ["Afternoon", (x) => x >= 720 && x < 1020], ["Evening", (x) => x >= 1020]];
         return W(`<h2>Reschedule appointment</h2><div class="card"><small>Current booking · ${esc(a.code)}</small><br><b>${esc(a.svc)}</b><br><small>${bfl(a.date)} at ${m2t(a.start)} · ${a.estD}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small></div>
 <label for="rs_t">Technician</label><select id="rs_t" onchange="RSC.tech=+this.value;RSC.slot=null;RSC.warn='';render()"><option value="0">Any available technician</option>${TE.map((t) => { const tr = techRatingStats(t.id); return `<option value="${t.id}" ${RSC.tech === t.id ? "selected" : ""}>${esc(t.n)} · ${esc(t.sp)}${tr.cnt ? ` (★ ${tr.avg})` : ""}</option>`; }).join("")}</select>
-<h3 style="margin:1rem 0 .3rem">Pick a new date and time</h3><div class="row" style="margin-top:.6rem"><button class="btn sm w" ${RSC.ds ? "" : "disabled"} onclick="RSC.ds--;render()" aria-label="Previous week">‹</button><b>${bfl(fmt(days[0]))} to ${bfl(fmt(days[6]))}</b><button class="btn sm w" ${RSC.ds >= 7 ? "disabled" : ""} onclick="RSC.ds++;render()" aria-label="Next week">›</button></div><div class="dstrip">${days.map((d) => { const iso = fmt(d), di = dayInfo(iso, a.dur, RSC.tech); return `<button class="chip ${RSC.date === iso ? "on" : ""}" ${di.ok ? "" : "disabled"} ${di.why ? `title="${di.why}"` : ""} onclick="RSC.date='${iso}';RSC.slot=null;RSC.warn='';render()"><small>${DN[d.getDay()]}</small><br><b>${d.getDate()}</b>${di.tag ? `<small class="why">${di.tag}</small>` : ""}</button>`; }).join("")}</div>${dayNote(days, a.dur, RSC.tech)}${RSC.warn ? `<div class="msg">${esc(RSC.warn)}</div>` : ""}${RSC.date ? timeChips(RSC.date, a.dur, RSC.tech, RSC.slot, "RSC.warn='';RSC.slot=") : '<p class="mute">Pick a day to see the available times.</p>'}
+<h3 style="margin:1rem 0 .3rem">Pick a new date and time</h3><div class="row" style="margin-top:.6rem"><button class="btn sm w" ${RSC.ds ? "" : "disabled"} onclick="RSC.ds--;render()" aria-label="Previous week">‹</button><b>${bfl(fmt(days[0]))} to ${bfl(fmt(days[6]))}</b><button class="btn sm w" ${RSC.ds >= 7 ? "disabled" : ""} onclick="RSC.ds++;render()" aria-label="Next week">›</button></div><div class="dstrip">${days.map((d) => { const iso = fmt(d), di = dayInfo(iso, a.dur, RSC.tech, a.id); return `<button class="chip ${RSC.date === iso ? "on" : ""}" ${di.ok ? "" : "disabled"} ${di.why ? `title="${di.why}"` : ""} onclick="RSC.date='${iso}';RSC.slot=null;RSC.warn='';render()"><small>${DN[d.getDay()]}</small><br><b>${d.getDate()}</b>${di.tag ? `<small class="why">${di.tag}</small>` : ""}</button>`; }).join("")}</div>${dayNote(days, a.dur, RSC.tech)}${RSC.warn ? `<div class="msg">${esc(RSC.warn)}</div>` : ""}${RSC.date ? timeChips(RSC.date, a.dur, RSC.tech, RSC.slot, "RSC.warn='';RSC.slot=", a.id) : '<p class="mute">Pick a day to see the available times.</p>'}
 <p class="mute">The salon will review your request. Your current time stays booked until they approve it, and your payment and booking number stay the same.</p><p class="row" style="justify-content:flex-start;gap:.6rem"><button class="btn w" onclick="RSC=null;render()">Back</button><button class="btn" ${RSC.slot == null ? 'disabled style="opacity:.4"' : ""} onclick="askResched()">Request new time</button></p>`, 720);
       }
       function askResched() {

@@ -511,7 +511,7 @@
             <div class="rpt-box"><small>No-shows / Cancelled</small><b>${ns} / ${can}</b><small>In selected period</small></div>
           </div>
           <h4 style="margin:1rem 0 .4rem">Technician Performance</h4>
-          <div class="tbl"><table><tr><th>Technician</th><th>Services</th><th>Sales (pre-VAT)</th><th>Commission</th></tr>${techs.map((t) => `<tr><td><b>${esc(t.n)}</b></td><td>${t.cnt}</td><td>${php(t.rev)}</td><td>${php(t.comm)}</td></tr>`).join("") || '<tr><td colspan="4" class="mute">No completed services in this period.</td></tr>'}</table></div>
+          <div class="tbl"><table><tr><th>Technician</th><th>Services</th><th>Sales</th><th>Commission</th></tr>${techs.map((t) => `<tr><td><b>${esc(t.n)}</b></td><td>${t.cnt}</td><td>${php(t.rev)}</td><td>${php(t.comm)}</td></tr>`).join("") || '<tr><td colspan="4" class="mute">No completed services in this period.</td></tr>'}</table></div>
           <h4 style="margin:1rem 0 .4rem">Top Services by Revenue</h4>
           <div class="tbl"><table><tr><th>Service</th><th>Availed</th><th>Revenue</th></tr>${svcs.map((s) => `<tr><td>${esc(s.n)}</td><td>${s.cnt}</td><td><b>${php(s.rev)}</b></td></tr>`).join("") || '<tr><td colspan="3" class="mute">No data yet.</td></tr>'}</table></div>
           <h4 style="margin:1rem 0 .4rem">Collections by Payment Method</h4>
@@ -1091,7 +1091,7 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
           <div class="rpt-grid">
             <div class="rpt-box"><small>Total Visits</small><b>${all.length}</b><small>${upc.length} upcoming</small></div>
             <div class="rpt-box"><small>Completed</small><b>${done.length}</b><small>Finished services</small></div>
-            <div class="rpt-box"><small>Sales Generated</small><b>${php(salesTot)}</b><small>Pre-VAT service lines</small></div>
+            <div class="rpt-box"><small>Sales Generated</small><b>${php(salesTot)}</b><small>Completed service lines</small></div>
             <div class="rpt-box"><small>Commission Earned</small><b>${php(commTot)}</b><small>All recorded visits</small></div>
           </div>
           <div class="tbl" style="max-height:360px;overflow:auto"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Status</th><th>Amount</th><th style="text-align:right">Actions</th></tr>${rows || '<tr><td colspan="6" class="empty">No appointments recorded for this technician yet.</td></tr>'}</table></div>
@@ -1274,8 +1274,8 @@ ${inp("py_nt", "Note for customers (optional)", p.note, "e.g. Payments are check
               ${periodSummary}
             </div>
           </div>
-<div class="stats" style="margin-bottom:1rem"><div class="card stat"><small>Completed Services</small><b>${totSvc}</b><small>${esc(fmtD(CM.f))} – ${esc(fmtD(CM.e))}</small></div><div class="card stat"><small>Total Sales (Before VAT)</small><b>${php(totBase)}</b><small>Walk-ins included · voided excluded</small></div><div class="card stat"><small>Total Commissions</small><b>${php(totComm)}</b><small>${unpaidCnt ? unpaidCnt + " technician" + (unpaidCnt === 1 ? "" : "s") + " pending payout" : "All earned commissions settled"}</small></div></div>
-<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;margin-bottom:.4rem"><div><b>All Technicians · Commission Summary</b><br><small class="mute">Click any technician row to inspect their itemized services and commission breakdown.</small></div></div><div class="tbl"><table><tr><th>Technician</th><th>Rate</th><th>Services</th><th>Sales (before VAT)</th><th>Commission</th><th>Status</th><th style="text-align:right">Actions</th></tr>${sumPg.items.map(({ t, count, base, comm, settled }) => {
+<div class="stats" style="margin-bottom:1rem"><div class="card stat"><small>Completed Services</small><b>${totSvc}</b><small>${esc(fmtD(CM.f))} – ${esc(fmtD(CM.e))}</small></div><div class="card stat"><small>Total Sales</small><b>${php(totBase)}</b><small>Walk-ins included · voided excluded</small></div><div class="card stat"><small>Total Commissions</small><b>${php(totComm)}</b><small>${unpaidCnt ? unpaidCnt + " technician" + (unpaidCnt === 1 ? "" : "s") + " pending payout" : "All earned commissions settled"}</small></div></div>
+<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;margin-bottom:.4rem"><div><b>All Technicians · Commission Summary</b><br><small class="mute">Click any technician row to inspect their itemized services and commission breakdown.</small></div></div><div class="tbl"><table><tr><th>Technician</th><th>Rate</th><th>Services</th><th>Sales</th><th>Commission</th><th>Status</th><th style="text-align:right">Actions</th></tr>${sumPg.items.map(({ t, count, base, comm, settled }) => {
             const ini = esc(String(t.n || "T").trim().split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase());
             const stPill = settled ? `<span class="pill completed" data-tip="Paid via ${esc(oPayLbl(settled.method))} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>`
               : comm > 0 ? '<span class="pill pending">Unpaid</span>'
@@ -1308,7 +1308,7 @@ ${payoutRows(DB.payouts || [])}`;
             ${periodSummary}
           </div>
         </div>
-<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><div><b>Commission report: ${esc(te(CM.t))}</b> <span style="color:#b8861e;font-weight:600;margin-left:.3rem">${techRating(CM.t)}</span><br><small>${esc(fmtD(CM.f))} to ${esc(fmtD(CM.e))} · Each technician's commission rate (saved when the sale was made), on the price before VAT. Includes walk-in sales; voided bills are excluded.</small></div>${settled ? `<span class="pill completed" data-tip="Paid via ${esc(oPayLbl(settled.method))} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>` : ""}</div><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount (before VAT)</th><th>Commission</th></tr>${lPg.items.map((r) => `<tr><td>${esc(fmtD(r.date))}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5" class="mute">No completed service lines in this range.</td></tr>'}<tr><th colspan="3">Total (${L.length} service${L.length === 1 ? "" : "s"})</th><th>${php(baseTot)}</th><th>${php(tot)}</th></tr></table></div>${lPg.html}</div>
+<div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between"><div><b>Commission report: ${esc(te(CM.t))}</b> <span style="color:#b8861e;font-weight:600;margin-left:.3rem">${techRating(CM.t)}</span><br><small>${esc(fmtD(CM.f))} to ${esc(fmtD(CM.e))} · Each technician's commission rate (saved when the sale was made). Includes walk-in sales; voided bills are excluded.</small></div>${settled ? `<span class="pill completed" data-tip="Paid via ${esc(oPayLbl(settled.method))} on ${new Date(settled.paid_at).toLocaleDateString()}">Paid ✓</span>` : ""}</div><div class="tbl" style="margin-top:.5rem"><table><tr><th>Date</th><th>Receipt</th><th>Service</th><th>Amount</th><th>Commission</th></tr>${lPg.items.map((r) => `<tr><td>${esc(fmtD(r.date))}</td><td>${r.code}</td><td>${esc(r.svc)}</td><td>${php(r.base)}</td><td>${php(r.c)}</td></tr>`).join("") || '<tr><td colspan="5" class="mute">No completed service lines in this range.</td></tr>'}<tr><th colspan="3">Total (${L.length} service${L.length === 1 ? "" : "s"})</th><th>${php(baseTot)}</th><th>${php(tot)}</th></tr></table></div>${lPg.html}</div>
 ${payoutRows(techPayouts)}`;
       }
       function payCommM(techId, cnt, base, tot) {
@@ -1327,7 +1327,7 @@ ${payoutRows(techPayouts)}`;
         let t = "", fname = "";
         if (!CM.t) {
           const all = cmRows(0);
-          t = "Technician,Rate %,Services,Sales before VAT,Commission\n" + TE.map((tech) => {
+          t = "Technician,Rate %,Services,Sales,Commission\n" + TE.map((tech) => {
             const rows = all.filter((r) => r.techId === tech.id);
             const base = rows.reduce((s, r) => s + r.base, 0);
             const comm = rows.reduce((s, r) => s + r.c, 0);
@@ -1335,7 +1335,7 @@ ${payoutRows(techPayouts)}`;
           }).join("\n");
           fname = `commissions-all-technicians-${CM.f}-to-${CM.e}.csv`;
         } else {
-          t = "Date,Receipt,Service,Amount before VAT,Commission\n" +
+          t = "Date,Receipt,Service,Amount,Commission\n" +
             cmRows(CM.t).map((r) => `${r.date},${r.code},"${r.svc}",${r.base},${r.c.toFixed(2)}`).join("\n");
           fname = `commission-${te(CM.t).replace(/\W+/g, "-")}-${CM.f}-to-${CM.e}.csv`;
         }
@@ -1897,7 +1897,6 @@ ${payoutRows(techPayouts)}`;
               <div class="rcp-totals">
                 <div class="rcp-trow"><span>Sub Total</span><span>${oPhp(s.subtotal)}</span></div>
                 ${disc ? `<div class="rcp-trow"><span>Discount (${esc(s.discount_reason || s.discount_type)})</span><span style="color:var(--red)">−${oPhp(s.discount_amount)}</span></div>` : ""}
-                ${+s.tax_amount > 0 ? `<div class="rcp-trow"><small>VAT included (${Math.round(+s.tax_rate * 100)}%)</small><span>${oPhp(s.tax_amount)}</span></div>` : ""}
                 <div class="rcp-trow sub"><span>Total</span><span>${oPhp(s.total)}</span></div>
                 ${+s.deposit_applied > 0 ? `<div class="rcp-trow" style="color:var(--deep)"><span>Less: Down payment paid</span><b>−${oPhp(s.deposit_applied)}</b></div>` : ""}
                 <div class="rcp-trow pay"><span>Total Paid (${esc(methods)})</span><b>${oPhp(paidTot)}</b></div>
@@ -2599,7 +2598,7 @@ ${payoutRows(techPayouts)}`;
           box = (l, v, n) => `<div class="card stat"><small>${l}</small><b>${php(v)}</b>${n ? `<small>${n}</small>` : ""}</div>`;
         const methLbl = (m) => ({ cash: "Cash", gcash: "GCash (online)", gcash_counter: "GCash (counter)", maya: "Maya (legacy)", maya_counter: "Maya (legacy)" })[String(m || "").toLowerCase()] || String(m || "—");
         const meth = Object.entries(FIN.by_method || {}).map(([m, v]) => `<div class="row"><span>${esc(methLbl(m))}</span><b>${php(v)}</b></div>`).join("") || '<small>No payments in this range.</small>';
-        return `<div class="stats" style="margin-bottom:1rem">${box("Total cash & GCash collected", net, "deposits + balances (incl. upcoming & forfeited)")}${box("Completed sales revenue", FIN.sales_total, FIN.completed_sales + " completed paid sales, incl. VAT")}${box("Deposits received", FIN.deposits_received, "online GCash deposits")}${box("Balance payments", FIN.balance_payments, "counter checkout collections")}${box("Outstanding balances", FIN.outstanding_balance, "unpaid open invoices")}${box("Forfeited deposits", FIN.forfeited_deposits, "cancelled / no-show")}${box("VAT included", FIN.tax_collected, "12% VAT inside completed sales")}</div><div class="card" style="margin-bottom:1rem"><b>Payments by method</b>${meth}</div>`;
+        return `<div class="stats" style="margin-bottom:1rem">${box("Total cash & GCash collected", net, "deposits + balances (incl. upcoming & forfeited)")}${box("Completed sales revenue", FIN.sales_total, FIN.completed_sales + " completed paid sales")}${box("Deposits received", FIN.deposits_received, "online GCash deposits")}${box("Balance payments", FIN.balance_payments, "counter checkout collections")}${box("Outstanding balances", FIN.outstanding_balance, "unpaid open invoices")}${box("Forfeited deposits", FIN.forfeited_deposits, "cancelled / no-show")}</div><div class="card" style="margin-bottom:1rem"><b>Payments by method</b>${meth}</div>`;
       }
       FNready.then(boot);
     

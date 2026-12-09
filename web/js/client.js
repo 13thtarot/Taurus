@@ -30,6 +30,7 @@ export function must({ data, error }) {
 
 const MSG = {
   SLOT_UNAVAILABLE: "That time was just taken. Please pick another time.",
+  CUSTOMER_DOUBLE_BOOKING: "You already have an appointment at this date and time. Please choose a different time slot.",
   HOLD_EXPIRED: "Your reserved slot expired. Please book again.",
   TOO_MANY_HOLDS: "You already have several unpaid bookings. Please finish or cancel them first.",
   INVALID_CONTACT: "Please enter your name, a valid phone number and a valid email.",

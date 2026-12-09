@@ -937,7 +937,6 @@ async function rcpt(sid,payInfo){
         <div class="rcp-totals">
           <div class="rcp-trow"><span>Sub Total</span><span>${php(s.subtotal)}</span></div>
           ${disc?`<div class="rcp-trow"><span>Discount (${esc(s.discount_reason||s.discount_type)})</span><span style="color:var(--red)">−${php(s.discount_amount)}</span></div>`:""}
-          ${+s.tax_amount>0?`<div class="rcp-trow"><small>VAT included (${Math.round(+s.tax_rate*100)}%)</small><span>${php(s.tax_amount)}</span></div>`:""}
           <div class="rcp-trow sub"><span>Total</span><span>${php(s.total)}</span></div>
           ${+s.deposit_applied>0?`<div class="rcp-trow" style="color:var(--deep)"><span>Less: Down payment paid</span><b>−${php(s.deposit_applied)}</b></div>`:""}
           <div class="rcp-trow pay"><span>Total Paid (${esc(methods)})</span><b>${php(paidTot)}</b></div>

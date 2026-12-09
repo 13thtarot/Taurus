@@ -130,8 +130,19 @@ for (const m of [
   "20260101000034_gcash_only_and_flow_fixes.sql",
   "20260101000035_phone_loyalty_and_counter_gcash_ref.sql",
   "20260101000036_google_oauth_profile_sync.sql",
+  "20260101000037_no_double_booking_no_vat.sql",
 ]) {
   check(`Migration present: ${m}`, migs.includes(m));
+}
+for (const f of ["web/js/pages/customer.js", "web/js/pages/staff.js", "web/js/pages/owner.js"]) {
+  const txt = fs.readFileSync(path.join(ROOT, f), "utf8");
+  check(`${f} has no VAT UI labels`, !/\bVAT\b/.test(txt));
+}
+check("client.js maps CUSTOMER_DOUBLE_BOOKING", fs.readFileSync(path.join(ROOT, "web/js/client.js"), "utf8").includes("CUSTOMER_DOUBLE_BOOKING"));
+{
+  const custTxt = fs.readFileSync(path.join(ROOT, "web/js/pages/customer.js"), "utf8");
+  check("customer.js blocks overlapping customer slots (myConflict)", custTxt.includes("function myConflict("));
+  check("customer.js excludes off-duty/full technicians from booking (isTechOff)", custTxt.includes("function isTechOff("));
 }
 
 console.log("\n5. Routing, HTML metadata & asset integrity checks");
