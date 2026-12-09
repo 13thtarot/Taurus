@@ -1685,8 +1685,15 @@ ${payoutRows(techPayouts)}`;
           if (x5) x5.disabled = OINV.loyReward !== 5;
           if (x10) x10.disabled = OINV.loyReward !== 10;
           if (loy.reward_percent) {
-            b.innerHTML = `<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Auto-Applied!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="oApplyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
-            if (ODISC.type === "none") oApplyLoyalty(loy.reward_percent);
+            const subNow = OLN.reduce((sum, l) => { const s = DB.SV.find((x) => x.id == l.service_id); return sum + (l.unit_price !== "" && +l.unit_price >= 0 ? +l.unit_price : (s ? +s.p : 0)); }, 0);
+            const afterDisc = subNow - Math.round(subNow * loy.reward_percent) / 100;
+            const canAuto = !(OINV.dep > 0 && subNow > 0 && afterDisc < OINV.dep);
+            if (canAuto) {
+              b.innerHTML = `<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Auto-Applied!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="oApplyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+              if (ODISC.type === "none") oApplyLoyalty(loy.reward_percent);
+            } else {
+              b.innerHTML = `<small class="mute" style="display:block;margin-bottom:.4rem">★ Loyalty Reward (${loy.reward_percent}% OFF) unlocked, but this booking was already paid in full online (no-refund policy). Add extra services to use it now, or redeem on the next visit.</small>`;
+            }
           } else {
             b.innerHTML = `<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits === 1 ? "" : "s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
           }

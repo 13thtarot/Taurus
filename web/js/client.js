@@ -53,6 +53,7 @@ const MSG = {
   BILL_FIRST: "Create the bill and collect payment before marking this as completed.",
   BALANCE_DUE: "Collect the remaining balance before marking this as completed.",
   ALREADY_REVIEWED: "This request was already handled.",
+  DISCOUNT_EXCEEDS_PAID_DEPOSIT: "Loyalty discount cannot reduce the bill below the amount already paid online (no-refund policy). Set discount to No discount or add extra services.",
   REASON_REQUIRED: "Please give a reason.",
   REFERENCE_REQUIRED: "Enter the 13-digit numeric reference number from your GCash receipt.",
   NOT_FOUND: "We couldn't find that booking on your account. Please refresh the page and try again.",
