@@ -1660,7 +1660,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       }
       document.addEventListener("click", () => document.querySelectorAll(".prof.open").forEach((x) => x.classList.remove("open")));
       // Log out sits away from "Book Appointment" and asks first, so it can't be hit by accident (TC-21).
-      const askLogout = () => ask("Log out?", "<p>You'll need to log in again to book or to see your appointments.</p>", "Log out", "modal();doLogout()", "Stay logged in");
+      const askLogout = () => modal(`<h3>Log out?</h3><p>You'll need to log in again to book or to see your appointments.</p>${MF('<button class="btn w" onclick="modal()">Stay logged in</button><button class="btn danger" onclick="modal();doLogout()">Log out</button>')}`);
       async function doLogout() {
         if (unwatch) unwatch(); unwatch = null;
         await FN.signOut(); U = null; DB.appts = []; B = { step: 0 }; clearDraft();
