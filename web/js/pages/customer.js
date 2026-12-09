@@ -2161,7 +2161,7 @@ ${hasPay ? `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="card 
         const cashTend = +s.cash_tendered || 0, cashChg = +s.change_given || 0, counterPaid = Math.max(0, paidTot - (+s.deposit_applied || 0));
         modal(`<div class="rcp-sheet">
           <div class="rcp-top">
-            <div class="rcp-meta"><div><b>Date:</b> ${esc(whenTxt)}</div><div><b>Receipt No.:</b> ${esc(s.receipt_no || a.code)}</div><div><b>Customer:</b> ${esc(s.customer_name || a.name)}</div></div>
+            <div class="rcp-meta"><div><b>Date:</b> ${esc(whenTxt)}</div><div><b>Receipt No.:</b> ${esc(s.receipt_no || a.code)}</div><div><b>Customer:</b> ${esc(s.customer_name || a.name)}</div>${+s.balance_due <= 0 ? '<div><b>Payment Status:</b> <span style="color:var(--deep);font-weight:600">Fully Paid</span></div>' : ""}</div>
             <div class="rcp-brand"><h3>fairytale nails</h3><small>NAIL ART STUDIO</small></div>
           </div>
           <table class="rcp-tbl"><tr><th>Description</th><th>Qty</th><th>Price</th><th>Total</th></tr>${rowsHtml}</table>
@@ -2171,7 +2171,7 @@ ${hasPay ? `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="card 
               <div class="rcp-trow"><span>Sub Total</span><span>${cPhp(s.subtotal ?? s.total)}</span></div>
               ${disc ? `<div class="rcp-trow"><span>Discount (${esc(s.discount_reason || s.discount_type)})</span><span style="color:var(--red)">−${cPhp(s.discount_amount)}</span></div>` : ""}
               <div class="rcp-trow sub"><span>Total</span><span>${cPhp(s.total)}</span></div>
-              ${+s.deposit_applied > 0 ? `<div class="rcp-trow" style="color:var(--deep)"><span>Less: Down payment paid</span><b>−${cPhp(s.deposit_applied)}</b></div>` : ""}
+              ${+s.deposit_applied > 0 ? `<div class="rcp-trow" style="color:var(--deep)"><span>${+s.deposit_applied >= +s.total && +s.total > 0 ? "Less: Full payment paid online" : "Less: Down payment paid"}</span><b>−${cPhp(s.deposit_applied)}</b></div>` : ""}
               <div class="rcp-trow pay"><span>Total Paid (${esc(methods)})</span><b>${cPhp(paidTot)}</b></div>
               ${cashTend > 0 ? `<div class="rcp-trow"><span>Cash Given</span><span>${cPhp(cashTend)}</span></div><div class="rcp-trow" style="color:var(--deep);font-weight:600"><span>Change (${cPhp(cashTend)} − ${cPhp(counterPaid)})</span><b>${cPhp(cashChg)}</b></div>` : ""}
             </div>

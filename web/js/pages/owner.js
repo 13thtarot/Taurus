@@ -1641,6 +1641,10 @@ ${payoutRows(techPayouts)}`;
         else if (ODISC.type === "loyalty10") { discAmt = Math.round(sub * 10) / 100; discLbl = "Loyalty Card (10% · 10th visit)"; }
         const est = Math.max(0, sub - discAmt), paidOnline = OINV && OINV.dep ? OINV.dep : 0, overDisc = discAmt > 0 && est < paidOnline;
         const dep = Math.min(paidOnline, est), due = Math.max(0, est - dep);
+        const isFullyPaidOnline = due <= 0 && paidOnline > 0 && est > 0;
+        const payBox = $("#o_inv_paybox"); if (payBox) payBox.style.display = due > 0 ? "block" : "none";
+        const saveOnlyBtn = $("#o_inv_saveonly"); if (saveOnlyBtn) saveOnlyBtn.style.display = due > 0 ? "" : "none";
+        const payBtn = $("#o_inv_paybtn"); if (payBtn) payBtn.textContent = due > 0 ? "Pay & Show Receipt" : "Complete & Show Receipt";
         const isCash = !OINV || OINV.method === "cash";
         const gWrap = $("#o_inv_gwrap"); if (gWrap) gWrap.style.display = "block";
         const gLbl = $("#o_inv_glbl"); if (gLbl) gLbl.textContent = isCash ? "Customer money given (₱)" : "GCash payment amount (₱)";
@@ -1654,20 +1658,22 @@ ${payoutRows(techPayouts)}`;
             gInp.value = OINV ? OINV.given : "";
           }
         }
-        const rWrap = $("#o_inv_rwrap"); if (rWrap) rWrap.style.display = isCash ? "none" : "block";
-        const hasGiven = isCash && OINV && OINV.given !== "", given = hasGiven ? Math.max(0, +OINV.given || 0) : 0, diff = given - due;
-        const chgHtml = !isCash
-          ? `<div class="inv-sum-row" style="color:var(--deep)"><span>Exact payment via ${oPayLbl(OINV.method)}</span><b>${oPhp(due)}</b></div>`
-          : hasGiven
-            ? (diff >= 0
-              ? `<div class="inv-sum-row"><span>Money given by customer</span><span>${oPhp(given)}</span></div><div class="inv-sum-row" style="color:var(--deep);font-weight:600"><span>Change (${oPhp(given)} − ${oPhp(due)})</span><b>${oPhp(diff)}</b></div>`
-              : `<div class="msg" style="margin:.45rem 0 0">Money given (${oPhp(given)}) is short by <b>${oPhp(Math.abs(diff))}</b>.</div>`)
-            : "";
+        const rWrap = $("#o_inv_rwrap"); if (rWrap) rWrap.style.display = due > 0 && !isCash ? "block" : "none";
+        const hasGiven = due > 0 && isCash && OINV && OINV.given !== "", given = hasGiven ? Math.max(0, +OINV.given || 0) : 0, diff = given - due;
+        const chgHtml = due <= 0
+          ? `<div class="inv-sum-row" style="color:var(--deep);font-weight:600"><span>Payment status</span><span>✓ Fully Paid</span></div>`
+          : !isCash
+            ? `<div class="inv-sum-row" style="color:var(--deep)"><span>Exact payment via ${oPayLbl(OINV.method)}</span><b>${oPhp(due)}</b></div>`
+            : hasGiven
+              ? (diff >= 0
+                ? `<div class="inv-sum-row"><span>Money given by customer</span><span>${oPhp(given)}</span></div><div class="inv-sum-row" style="color:var(--deep);font-weight:600"><span>Change (${oPhp(given)} − ${oPhp(due)})</span><b>${oPhp(diff)}</b></div>`
+                : `<div class="msg" style="margin:.45rem 0 0">Money given (${oPhp(given)}) is short by <b>${oPhp(Math.abs(diff))}</b>.</div>`)
+              : "";
         box.innerHTML = `<div class="inv-sum">
           <div class="inv-sum-row"><span>Services subtotal</span><span>${oPhp(sub)}</span></div>
           ${discAmt > 0 ? `<div class="inv-sum-row"><span>Discount (${esc(discLbl)})</span><span style="color:var(--red)">−${oPhp(discAmt)}</span></div>` : ""}
           <div class="inv-sum-row"${paidOnline > 0 ? ' style="font-weight:600;color:var(--ink)"' : ""}><span>Service total</span><span>${oPhp(est)}</span></div>
-          ${paidOnline > 0 ? `<div class="inv-sum-row" style="color:var(--deep)"><span>Less: Down payment already paid</span><b>−${oPhp(dep)}</b></div>` : ""}
+          ${paidOnline > 0 ? `<div class="inv-sum-row" style="color:var(--deep)"><span>${isFullyPaidOnline ? "Less: Full payment already paid" : "Less: Down payment already paid"}</span><b>−${oPhp(dep)}</b></div>` : ""}
           <div class="inv-sum-row tot"><span>${paidOnline > 0 ? "Remaining balance to pay" : "Total to pay"}</span><b>${oPhp(due)}</b></div>
           ${overDisc ? `<div class="msg" style="margin:.45rem 0 0">Loyalty discount cannot reduce the total below the <b>${oPhp(paidOnline)}</b> already paid online (no-refund policy).</div>` : ""}
           ${chgHtml}
@@ -1783,14 +1789,16 @@ ${payoutRows(techPayouts)}`;
             <option id="o_d_opt10" value="loyalty10" ${ODISC.type === "loyalty10" ? "selected" : ""} ${ODISC.type === "loyalty10" ? "" : "disabled"}>Loyalty Card — 10% off (10th visit)</option>
           </select>
           <div id="o_invd">${a && (a.customerId || a.phone) ? '<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>' : '<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) are tracked by account or mobile number.</small>'}</div>
-          <div class="pb-two" style="margin-top:.4rem">
-            <div><label for="o_inv_pm">Payment method</label><select id="o_inv_pm" onchange="OINV.method=this.value;oInvSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
-            <div id="o_inv_gwrap"><label id="o_inv_glbl" for="o_inv_given">Customer money given (₱)</label><input id="o_inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(OINV.given)}" oninput="if(OINV&&OINV.method==='cash'){OINV.given=this.value;oInvSumDraw()}"></div>
+          <div id="o_inv_paybox">
+            <div class="pb-two" style="margin-top:.4rem">
+              <div><label for="o_inv_pm">Payment method</label><select id="o_inv_pm" onchange="OINV.method=this.value;oInvSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
+              <div id="o_inv_gwrap"><label id="o_inv_glbl" for="o_inv_given">Customer money given (₱)</label><input id="o_inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(OINV.given)}" oninput="if(OINV&&OINV.method==='cash'){OINV.given=this.value;oInvSumDraw()}"></div>
+            </div>
+            <div id="o_inv_rwrap" style="display:none;margin-top:.4rem"><label for="o_inv_ref">GCash Reference No. (13 digits)</label><input id="o_inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(OINV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);OINV.gcashRef=this.value"></div>
           </div>
-          <div id="o_inv_rwrap" style="display:none;margin-top:.4rem"><label for="o_inv_ref">GCash Reference No. (13 digits)</label><input id="o_inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(OINV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);OINV.gcashRef=this.value"></div>
           ${a ? '<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(OINV)OINV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>' : ""}
           <div id="o_invs"></div>
-          ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a ? '<button class="btn w" onclick="oSaveInv(false)">Save bill only</button>' : ""}<button class="btn" onclick="oSaveInv(true)">Pay &amp; Show Receipt</button>`)}
+          ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a ? '<button class="btn w" id="o_inv_saveonly" onclick="oSaveInv(false)">Save bill only</button>' : ""}<button class="btn" id="o_inv_paybtn" onclick="oSaveInv(true)">Pay &amp; Show Receipt</button>`)}
         </div>`);
         oInvDraw(); oDiscDraw();
         if (a && (a.customerId || a.phone)) oInvLoadLoy(a.customerId, a.phone);
@@ -1812,7 +1820,10 @@ ${payoutRows(techPayouts)}`;
         const isDirectPos = !OINV.id, shouldAutoDone = isDirectPos || !!OINV.autoDone;
         const m = OINV.method || "cash", hasGiven = m === "cash" && OINV.given !== "", givenVal = hasGiven ? +OINV.given : 0;
         const gcashRef = m === "gcash_counter" ? String(OINV.gcashRef || "").replace(/\D/g, "") : "";
-        if (payNow && m === "gcash_counter" && !/^\d{13}$/.test(gcashRef)) return toast("Enter the 13-digit numeric GCash Reference No.");
+        const subEst = lines.reduce((sum, l) => sum + (+l.unit_price || 0), 0);
+        const discPct = ODISC.type === "loyalty10" ? 10 : ODISC.type === "loyalty5" ? 5 : 0;
+        const estDue = Math.max(0, subEst - Math.round(subEst * discPct) / 100 - (OINV && OINV.dep ? OINV.dep : 0));
+        if (payNow && estDue > 0 && m === "gcash_counter" && !/^\d{13}$/.test(gcashRef)) return toast("Enter the 13-digit numeric GCash Reference No.");
         const disc = ODISC.type === "none" ? null
           : ODISC.type === "loyalty5" ? { type: "loyalty", value: 5, reason: "Loyalty Card (5th visit - 5%)" }
           : ODISC.type === "loyalty10" ? { type: "loyalty", value: 10, reason: "Loyalty Card (10th visit - 10%)" } : null;
@@ -1922,7 +1933,7 @@ ${payoutRows(techPayouts)}`;
           const gcashRefs = [...new Set([...paidRows.map((p) => p.reference_no).filter(Boolean), ...(payInfo && payInfo.refNo ? [payInfo.refNo] : [])])];
           modal(`<div class="rcp-sheet">
             <div class="rcp-top">
-              <div class="rcp-meta"><div><b>Date:</b> ${esc(whenTxt)}</div><div><b>Receipt No.:</b> ${esc(refNo)}</div><div><b>Customer:</b> ${esc(custName)}</div>${gcashRefs.length ? `<div><b>GCash Ref No.:</b> ${esc(gcashRefs.join(", "))}</div>` : ""}</div>
+              <div class="rcp-meta"><div><b>Date:</b> ${esc(whenTxt)}</div><div><b>Receipt No.:</b> ${esc(refNo)}</div><div><b>Customer:</b> ${esc(custName)}</div>${+s.balance_due <= 0 ? '<div><b>Payment Status:</b> <span style="color:var(--deep);font-weight:600">Fully Paid</span></div>' : ""}${gcashRefs.length ? `<div><b>GCash Ref No.:</b> ${esc(gcashRefs.join(", "))}</div>` : ""}</div>
               <div class="rcp-brand"><h3>fairytale nails</h3><small>NAIL ART STUDIO</small></div>
             </div>
             <table class="rcp-tbl"><tr><th>Description</th><th>Qty</th><th>Price</th><th>Total</th></tr>${rowsHtml}</table>
@@ -1932,7 +1943,7 @@ ${payoutRows(techPayouts)}`;
                 <div class="rcp-trow"><span>Sub Total</span><span>${oPhp(s.subtotal)}</span></div>
                 ${disc ? `<div class="rcp-trow"><span>Discount (${esc(s.discount_reason || s.discount_type)})</span><span style="color:var(--red)">−${oPhp(s.discount_amount)}</span></div>` : ""}
                 <div class="rcp-trow sub"><span>Total</span><span>${oPhp(s.total)}</span></div>
-                ${+s.deposit_applied > 0 ? `<div class="rcp-trow" style="color:var(--deep)"><span>Less: Down payment paid</span><b>−${oPhp(s.deposit_applied)}</b></div>` : ""}
+                ${+s.deposit_applied > 0 ? `<div class="rcp-trow" style="color:var(--deep)"><span>${+s.deposit_applied >= +s.total && +s.total > 0 ? "Less: Full payment paid online" : "Less: Down payment paid"}</span><b>−${oPhp(s.deposit_applied)}</b></div>` : ""}
                 <div class="rcp-trow pay"><span>Total Paid (${esc(methods)})</span><b>${oPhp(paidTot)}</b></div>
                 ${cashTend > 0 ? `<div class="rcp-trow"><span>Cash Given</span><span>${oPhp(cashTend)}</span></div><div class="rcp-trow" style="color:var(--deep);font-weight:600"><span>Change (${oPhp(cashTend)} − ${oPhp(counterPaid)})</span><b>${oPhp(cashChg)}</b></div>` : ""}
                 ${+s.balance_due > 0 ? `<div class="rcp-trow"><span style="color:var(--red)">Remaining Balance</span><b style="color:var(--red)">${oPhp(s.balance_due)}</b></div>` : ""}

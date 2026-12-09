@@ -652,6 +652,10 @@ function invSumDraw(){
   else if(DISC.type==="loyalty10"){discAmt=Math.round(sub*10)/100;discLbl="Loyalty Card (10% · 10th visit)";}
   const est=Math.max(0,sub-discAmt),paidOnline=INV&&INV.dep?INV.dep:0,overDisc=discAmt>0&&est<paidOnline;
   const dep=Math.min(paidOnline,est),due=Math.max(0,est-dep);
+  const isFullyPaidOnline=due<=0&&paidOnline>0&&est>0;
+  const payBox=$("#inv_paybox");if(payBox)payBox.style.display=due>0?"block":"none";
+  const saveOnlyBtn=$("#inv_saveonly");if(saveOnlyBtn)saveOnlyBtn.style.display=due>0?"":"none";
+  const payBtn=$("#inv_paybtn");if(payBtn)payBtn.textContent=due>0?"Pay & Show Receipt":"Complete & Show Receipt";
   const isCash=!INV||INV.method==="cash";
   const gWrap=$("#inv_gwrap");if(gWrap)gWrap.style.display="block";
   const gLbl=$("#inv_glbl");if(gLbl)gLbl.textContent=isCash?"Customer money given (₱)":"GCash payment amount (₱)";
@@ -665,20 +669,22 @@ function invSumDraw(){
       gInp.value=INV?INV.given:"";
     }
   }
-  const rWrap=$("#inv_rwrap");if(rWrap)rWrap.style.display=isCash?"none":"block";
-  const hasGiven=isCash&&INV&&INV.given!=="",given=hasGiven?Math.max(0,+INV.given||0):0,diff=given-due;
-  const chgHtml=!isCash
-    ?`<div class="inv-sum-row" style="color:var(--deep)"><span>Exact payment via ${payLbl(INV.method)}</span><b>${php(due)}</b></div>`
-    :hasGiven
-      ?(diff>=0
-        ?`<div class="inv-sum-row"><span>Money given by customer</span><span>${php(given)}</span></div><div class="inv-sum-row" style="color:var(--deep);font-weight:600"><span>Change (${php(given)} − ${php(due)})</span><b>${php(diff)}</b></div>`
-        :`<div class="msg" style="margin:.45rem 0 0">Money given (${php(given)}) is short by <b>${php(Math.abs(diff))}</b>.</div>`)
-      :"";
+  const rWrap=$("#inv_rwrap");if(rWrap)rWrap.style.display=due>0&&!isCash?"block":"none";
+  const hasGiven=due>0&&isCash&&INV&&INV.given!=="",given=hasGiven?Math.max(0,+INV.given||0):0,diff=given-due;
+  const chgHtml=due<=0
+    ?`<div class="inv-sum-row" style="color:var(--deep);font-weight:600"><span>Payment status</span><span>✓ Fully Paid</span></div>`
+    :!isCash
+      ?`<div class="inv-sum-row" style="color:var(--deep)"><span>Exact payment via ${payLbl(INV.method)}</span><b>${php(due)}</b></div>`
+      :hasGiven
+        ?(diff>=0
+          ?`<div class="inv-sum-row"><span>Money given by customer</span><span>${php(given)}</span></div><div class="inv-sum-row" style="color:var(--deep);font-weight:600"><span>Change (${php(given)} − ${php(due)})</span><b>${php(diff)}</b></div>`
+          :`<div class="msg" style="margin:.45rem 0 0">Money given (${php(given)}) is short by <b>${php(Math.abs(diff))}</b>.</div>`)
+        :"";
   box.innerHTML=`<div class="inv-sum">
     <div class="inv-sum-row"><span>Services subtotal</span><span>${php(sub)}</span></div>
     ${discAmt>0?`<div class="inv-sum-row"><span>Discount (${esc(discLbl)})</span><span style="color:var(--red)">−${php(discAmt)}</span></div>`:""}
     <div class="inv-sum-row"${paidOnline>0?' style="font-weight:600;color:var(--ink)"':""}><span>Service total</span><span>${php(est)}</span></div>
-    ${paidOnline>0?`<div class="inv-sum-row" style="color:var(--deep)"><span>Less: Down payment already paid</span><b>−${php(dep)}</b></div>`:""}
+    ${paidOnline>0?`<div class="inv-sum-row" style="color:var(--deep)"><span>${isFullyPaidOnline?"Less: Full payment already paid":"Less: Down payment already paid"}</span><b>−${php(dep)}</b></div>`:""}
     <div class="inv-sum-row tot"><span>${paidOnline>0?"Remaining balance to pay":"Total to pay"}</span><b>${php(due)}</b></div>
     ${overDisc?`<div class="msg" style="margin:.45rem 0 0">Loyalty discount cannot reduce the total below the <b>${php(paidOnline)}</b> already paid online (no-refund policy).</div>`:""}
     ${chgHtml}
@@ -791,14 +797,16 @@ function invoice(id){
       <option id="d_opt10" value="loyalty10" ${DISC.type==="loyalty10"?"selected":""} ${DISC.type==="loyalty10"?"":"disabled"}>Loyalty Card — 10% off (10th visit)</option>
     </select>
     <div id="invd">${a&&(a.customer_id||a.customer_phone)?'<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>':'<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) are tracked by account or mobile number.</small>'}</div>
-    <div class="pb-two" style="margin-top:.4rem">
-      <div><label for="inv_pm">Payment method</label><select id="inv_pm" onchange="INV.method=this.value;invSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
-      <div id="inv_gwrap"><label id="inv_glbl" for="inv_given">Customer money given (₱)</label><input id="inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(INV.given)}" oninput="if(INV&&INV.method==='cash'){INV.given=this.value;invSumDraw()}"></div>
+    <div id="inv_paybox">
+      <div class="pb-two" style="margin-top:.4rem">
+        <div><label for="inv_pm">Payment method</label><select id="inv_pm" onchange="INV.method=this.value;invSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
+        <div id="inv_gwrap"><label id="inv_glbl" for="inv_given">Customer money given (₱)</label><input id="inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(INV.given)}" oninput="if(INV&&INV.method==='cash'){INV.given=this.value;invSumDraw()}"></div>
+      </div>
+      <div id="inv_rwrap" style="display:none;margin-top:.4rem"><label for="inv_ref">GCash Reference No. (13 digits)</label><input id="inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(INV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);INV.gcashRef=this.value"></div>
     </div>
-    <div id="inv_rwrap" style="display:none;margin-top:.4rem"><label for="inv_ref">GCash Reference No. (13 digits)</label><input id="inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(INV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);INV.gcashRef=this.value"></div>
     ${a?'<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(INV)INV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>':""}
     <div id="invs"></div>
-    ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a?'<button class="btn w" onclick="saveInv(false)">Save bill only</button>':""}<button class="btn" onclick="saveInv(true)">Pay &amp; Show Receipt</button>`)}
+    ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a?'<button class="btn w" id="inv_saveonly" onclick="saveInv(false)">Save bill only</button>':""}<button class="btn" id="inv_paybtn" onclick="saveInv(true)">Pay &amp; Show Receipt</button>`)}
   </div>`);
   invDraw();discDraw();
   if(a&&(a.customer_id||a.customer_phone))invLoadLoy(a.customer_id,a.customer_phone);
@@ -820,7 +828,10 @@ async function saveInv(payNow=true){
   const isDirectPos=!INV.id,shouldAutoDone=isDirectPos||!!INV.autoDone;
   const m=INV.method||"cash",hasGiven=m==="cash"&&INV.given!=="",givenVal=hasGiven?+INV.given:0;
   const gcashRef=m==="gcash_counter"?String(INV.gcashRef||"").replace(/\D/g,""):"";
-  if(payNow&&m==="gcash_counter"&&!/^\d{13}$/.test(gcashRef))return toast("Enter the 13-digit numeric GCash Reference No.");
+  const subEst=lines.reduce((sum,l)=>sum+(+l.unit_price||0),0);
+  const discPct=DISC.type==="loyalty10"?10:DISC.type==="loyalty5"?5:0;
+  const estDue=Math.max(0,subEst-Math.round(subEst*discPct)/100-(INV&&INV.dep?INV.dep:0));
+  if(payNow&&estDue>0&&m==="gcash_counter"&&!/^\d{13}$/.test(gcashRef))return toast("Enter the 13-digit numeric GCash Reference No.");
   const disc=DISC.type==="none"?null
     :DISC.type==="loyalty5"?{type:"loyalty",value:5,reason:"Loyalty Card (5th visit - 5%)"}
     :DISC.type==="loyalty10"?{type:"loyalty",value:10,reason:"Loyalty Card (10th visit - 10%)"}:null;
@@ -989,6 +1000,7 @@ async function rcpt(sid,payInfo){
           <div><b>Date:</b> ${esc(whenTxt)}</div>
           <div><b>Receipt No.:</b> ${esc(refNo)}</div>
           <div><b>Customer:</b> ${esc(custName)}</div>
+          ${+s.balance_due<=0?'<div><b>Payment Status:</b> <span style="color:var(--deep);font-weight:600">Fully Paid</span></div>':""}
           ${gcashRefs.length?`<div><b>GCash Ref No.:</b> ${esc(gcashRefs.join(", "))}</div>`:""}
         </div>
         <div class="rcp-brand">
@@ -1006,7 +1018,7 @@ async function rcpt(sid,payInfo){
           <div class="rcp-trow"><span>Sub Total</span><span>${php(s.subtotal)}</span></div>
           ${disc?`<div class="rcp-trow"><span>Discount (${esc(s.discount_reason||s.discount_type)})</span><span style="color:var(--red)">−${php(s.discount_amount)}</span></div>`:""}
           <div class="rcp-trow sub"><span>Total</span><span>${php(s.total)}</span></div>
-          ${+s.deposit_applied>0?`<div class="rcp-trow" style="color:var(--deep)"><span>Less: Down payment paid</span><b>−${php(s.deposit_applied)}</b></div>`:""}
+          ${+s.deposit_applied>0?`<div class="rcp-trow" style="color:var(--deep)"><span>${+s.deposit_applied>=+s.total&&+s.total>0?"Less: Full payment paid online":"Less: Down payment paid"}</span><b>−${php(s.deposit_applied)}</b></div>`:""}
           <div class="rcp-trow pay"><span>Total Paid (${esc(methods)})</span><b>${php(paidTot)}</b></div>
           ${cashTend>0?`<div class="rcp-trow"><span>Cash Given</span><span>${php(cashTend)}</span></div><div class="rcp-trow" style="color:var(--deep);font-weight:600"><span>Change (${php(cashTend)} − ${php(counterPaid)})</span><b>${php(cashChg)}</b></div>`:""}
           ${+s.balance_due>0?`<div class="rcp-trow"><span style="color:var(--red)">Remaining Balance</span><b style="color:var(--red)">${php(s.balance_due)}</b></div>`:""}
