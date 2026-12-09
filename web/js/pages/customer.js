@@ -691,8 +691,20 @@ ${reviewsSection()}
       const DP_MIN = 500, needsDown = (lo) => lo >= DP_MIN;
       // The payment choice that applies: under the threshold it is always the full amount, whatever was picked before.
       const payOptFor = (lo, opt) => (needsDown(lo) ? opt || "down" : "full");
+      // A loyalty reward (5% / 10%) comes off a full online payment; the database works out the same amount.
+      const loyCut = (lo, pct) => (lo > 0 && pct > 0 ? Math.round(lo * pct) / 100 : 0);
       const downFor = (lo) => (lo > 0 ? Math.min(DB.deposit, lo) : DB.deposit),
-        fullFor = (lo) => (lo > 0 ? lo : DB.deposit);
+        fullFor = (lo, pct = 0) => (lo > 0 ? Math.round((lo - loyCut(lo, pct)) * 100) / 100 : DB.deposit);
+      // The reward a new booking gets online: only when it is the customer's next visit, i.e. no other booking of
+      // theirs is in progress (the same rule as the database).
+      const bookLoy = () => {
+        const pct = (U && LOY && +LOY.reward_percent) || 0;
+        const busy = (DB.appts || []).some((a) => ["verifying", "confirmed", "waiting", "service"].includes(a.status)
+          || (a.status === "pending" && a.exp && new Date(a.exp) > Date.now()));
+        return pct > 0 && !busy ? pct : 0;
+      };
+      // "Includes your 5% loyalty reward (−₱20)." under a full payment, when there is one.
+      const loyNote = (lo, pct) => (pct > 0 ? ` Includes your ${pct}% loyalty reward (−${php(loyCut(lo, pct))}).` : "");
       // TC-02: nail art and add-ons are done on top of a base service.
       const isAddOn = (s) => /add-on/i.test(s.g || ""),
         onlyAddOns = () => sel().length > 0 && sel().every(isAddOn);
@@ -928,12 +940,12 @@ ${reviewsSection()}
           h = `<h3>Review your booking</h3><small>Check the details below, then add a note for the salon if you need to.</small><div class="card" style="margin:.8rem 0"><dl class="sumlist" style="margin:0">${row("Services", sel().map((s) => esc(s.n)).join(", "))}${row("Technician", B.tech ? esc(te(B.tech)) : "Any available technician")}${row("Date &amp; time", B.date && B.slot != null ? `${bfl(B.date)} at ${m2t(B.slot)}` : "")}${row("Estimated duration", dur())}${row("Estimated total", prr())}${sN ? "" : row("Name", esc(n))}${sP ? "" : row("Mobile", esc(fmtPhone(p)))}${sE ? "" : row("Email", esc(e))}</dl><small class="mute">Your name and contact details come from your account. To change them, go to Account.</small></div>${sN && !(n || "").trim() ? `<div class="msg ok">We don't have your name on file yet. Enter it once and we will remember it for your next bookings.</div>` : ""}${p && sP ? `<div class="msg">Your saved mobile number "${esc(p)}" is not a complete 11-digit number. Please enter it again.</div>` : ""}${sN ? fld("b_n", "Name", "text", n) : ""}${sP ? phoneFld("b_p", "Mobile number", (p || "").replace(/\D/g, "").slice(0, 11)) : ""}${sE ? fld("b_e", "Email", "email", e) : ""}<label for="b_t">Note for the salon (optional)</label><textarea id="b_t" rows="3" maxlength="500" placeholder="e.g. design ideas, allergies, or anything the technician should know">${esc(B.notes || "")}</textarea>${B.err ? `<div class="msg">${B.err}</div>` : ""}`;
         }
         if (k === "confirm") {
-          const lo = sm("p"), hi = sm("p", "px"), dn = needsDown(lo), opt = dn ? B.opt || "down" : (B.opt = "full");
-          const fullTxt = lo === hi ? "Pay the whole estimated amount now." : "Pay the starting price now. Any difference is settled at the salon.";
+          const lo = sm("p"), hi = sm("p", "px"), dn = needsDown(lo), opt = dn ? B.opt || "down" : (B.opt = "full"), bl = bookLoy();
+          const fullTxt = (lo === hi ? "Pay the whole estimated amount now." : "Pay the starting price now. Any difference is settled at the salon.") + loyNote(lo, bl);
           // TC-04: when the total is at or below the down payment there is nothing to choose, so show a plain summary.
           h = (dn
-            ? `<h3>How much would you like to pay now?</h3><small>You pay by GCash on the next screen.</small><div class="sg" style="margin-top:.6rem">${payOpt("down", opt, "Down payment", "Reserve your slot now and pay the rest at the salon.", downFor(lo), "B.opt")}${payOpt("full", opt, "Full payment", fullTxt, fullFor(lo), "B.opt")}</div>`
-            : `<h3>Payment summary</h3><small>You pay by GCash on the next screen.</small><div class="card paysum" style="margin-top:.6rem"><div class="row"><span><b>Full payment</b><br><small>${lo === hi ? `Bookings under ₱${DP_MIN} don't need a down payment, so you pay the full amount now.` : `Bookings under ₱${DP_MIN} don't need a down payment. You pay the starting price now; any difference is settled at the salon.`}</small></span><b class="pr">${php(fullFor(lo))}</b></div></div>`)
+            ? `<h3>How much would you like to pay now?</h3><small>You pay by GCash on the next screen.</small><div class="sg" style="margin-top:.6rem">${payOpt("down", opt, "Down payment", "Reserve your slot now and pay the rest at the salon." + (bl ? ` Your ${bl}% loyalty reward comes off the bill at the salon.` : ""), downFor(lo), "B.opt")}${payOpt("full", opt, "Full payment", fullTxt, fullFor(lo, bl), "B.opt")}</div>`
+            : `<h3>Payment summary</h3><small>You pay by GCash on the next screen.</small><div class="card paysum" style="margin-top:.6rem"><div class="row"><span><b>Full payment</b><br><small>${lo === hi ? `Bookings under ₱${DP_MIN} don't need a down payment, so you pay the full amount now.` : `Bookings under ₱${DP_MIN} don't need a down payment. You pay the starting price now; any difference is settled at the salon.`}${loyNote(lo, bl)}</small></span><b class="pr">${php(fullFor(lo, bl))}</b></div></div>`)
             + `<div class="card" style="margin-top:.8rem"><p style="margin:0">After you confirm, we hold your slot for <b>${DB.hold} minutes</b> while you send the payment and upload your receipt. Your booking is confirmed once the salon has checked your payment.</p></div>${B.err ? `<div class="msg">${B.err}</div>` : ""}<p class="mute">${dn ? "The down payment is deducted from your final bill and may be forfeited if you cancel." : "Your payment is deducted from your final bill and may be forfeited if you cancel."}</p>`;
         }
         // Back / Continue sit under the floating "Your booking" card, so they stay in view while you scroll the list.
@@ -975,7 +987,7 @@ ${reviewsSection()}
       }
       function askSubmit() {
         if (B.busy) return;
-        const lo = sm("p"), opt = payOptFor(lo, B.opt), amt = opt === "full" ? fullFor(lo) : downFor(lo);
+        const lo = sm("p"), opt = payOptFor(lo, B.opt), amt = opt === "full" ? fullFor(lo, bookLoy()) : downFor(lo);
         B.opt = opt;
         ask("Reserve this appointment?",
           `<p>${sel().map((s) => esc(s.n)).join(", ")}<br><b>${bfl(B.date)} at ${m2t(B.slot)}</b></p><label class="agree"><input type="checkbox" id="agree" onchange="$('#dlg_yes').disabled=!this.checked"> I will send ${php(amt)} and upload the receipt within ${DB.hold} minutes. I understand ${needsDown(lo) ? "the down payment" : "this payment"} may be forfeited if I cancel.</label>`,
@@ -1338,7 +1350,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           id: r.id, code: r.code, uid: r.customer_id, name: r.customer_name,
           svc: it.map((i) => i.name).join(", "),
           date: `${p.year}-${p.month}-${p.day}`, start: +p.hour * 60 + +p.minute, dur,
-          price: lo, estP: sale && sale.status === "paid" ? php(sale.total) : lo === hi ? php(lo) : php(lo) + " to " + php(hi),
+          price: lo, loy: +r.loyalty_pct || 0, estP: sale && sale.status === "paid" ? php(sale.total) : lo === hi ? php(lo) : php(lo) + " to " + php(hi),
           estD: durT(dur), notes: r.notes || "", startISO: r.start_at,
           paid: (r.payments || []).filter((x) => x.status === "paid").reduce((t, x) => t + +x.amount, 0),
           req: reqOf(r),
@@ -1371,7 +1383,9 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       let LOY = { completed_visits: 0, cycle_stamps: 0, next_visit_no: 1, reward_percent: 0 }, MY_REV = {}, PUB_REV = [];
       function loyaltyCardHtml() {
         const done = LOY.completed_visits || 0, stamps = LOY.cycle_stamps || 0, next = LOY.next_visit_no || 1, pct = LOY.reward_percent || 0;
-        const msg = pct === 10
+        const msg = pct && LOY.carried
+          ? `Your <b>${pct}% OFF</b> reward from visit #${LOY.carried_from_visit} is saved for your next visit.`
+          : pct === 10
           ? `Your next visit (#10) unlocks <b>10% OFF</b>!`
           : pct === 5
             ? `Your next visit (#5) unlocks <b>5% OFF</b>!`
@@ -1854,7 +1868,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         PAY = { id, opt: opt || "down", exp: a && a.exp, file: null, err: "" };
         P = "book"; render(); scrollTo(0, 0);
       }
-      const payAmt = (a) => (payOptFor(a.price, PAY.opt) === "full" ? fullFor(a.price) : downFor(a.price));
+      const payAmt = (a) => (payOptFor(a.price, PAY.opt) === "full" ? fullFor(a.price, a.loy) : downFor(a.price));
       const RCPT = {}; // receipt file -> short-lived link for the preview
       // Preview of the receipt the customer sent: the file just picked, or the stored copy after a refresh (TC-15).
       function rcptHtml(sp) {
@@ -2018,8 +2032,8 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
 <div class="card"><div class="row"><span>Booking <b>${esc(a.code)}</b><br><small>${esc(a.svc)} · ${bfl(a.date)} at ${m2t(a.start)}${a.staff ? " · with " + esc(te(a.staff)) : ""}</small></span><span class="paytimer" aria-live="polite">Time left <b id="paycd">${cdText()}</b></span></div></div>
 ${a.rej ? `<div class="msg" style="margin:.7rem 0"><b>New receipt requested:</b> ${esc(a.rej)}. Your time slot is still held — please upload a clearer receipt before the timer runs out.</div>` : ""}
 <h3 class="payh">1. Amount to pay</h3>${!needsDown(a.price)
-  ? `<div class="card paysum"><div class="row"><span><b>Full payment</b><br><small>Bookings under ₱${DP_MIN} don't need a down payment, so you pay the full amount now.</small></span><b class="pr">${php(fullFor(a.price))}</b></div></div>`
-  : `<div class="sg">${payOpt("down", PAY.opt, "Down payment", "Pay the rest at the salon.", downFor(a.price), "PAY.opt")}${payOpt("full", PAY.opt, "Full payment", "Pay the estimated total now.", fullFor(a.price), "PAY.opt")}</div>`}
+  ? `<div class="card paysum"><div class="row"><span><b>Full payment</b><br><small>Bookings under ₱${DP_MIN} don't need a down payment, so you pay the full amount now.${loyNote(a.price, a.loy)}</small></span><b class="pr">${php(fullFor(a.price, a.loy))}</b></div></div>`
+  : `<div class="sg">${payOpt("down", PAY.opt, "Down payment", "Pay the rest at the salon." + (a.loy ? ` Your ${a.loy}% loyalty reward comes off the bill at the salon.` : ""), downFor(a.price), "PAY.opt")}${payOpt("full", PAY.opt, "Full payment", "Pay the estimated total now." + loyNote(a.price, a.loy), fullFor(a.price, a.loy), "PAY.opt")}</div>`}
 ${hasPay ? `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="card payto">${qr ? `<figure class="payqrw"><img class="payqr" src="${esc(qr)}" alt="GCash payment QR code"><figcaption><span class="plogo sm gcash">GCash</span> Scan with GCash</figcaption></figure>` : ""}<div>${num ? `<div class="payacct"><span class="plogo sm gcash">GCash</span>${nm ? `<br><small>Account name: ${esc(nm)}</small>` : ""}<br><span class="paynum">${esc(fmtPhone(num))}</span> <button class="btn sm w" type="button" onclick="copyNum('${esc(num)}',this)">Copy number</button></div>` : '<p class="mute" style="margin:0">Scan the QR code with your GCash app.</p>'}${pay.note ? `<p class="mute" style="margin:.6rem 0 0">${esc(pay.note)}</p>` : ""}<p class="mute" style="margin:.6rem 0 0">Please put your booking number <b>${esc(a.code)}</b> in the message, if your app allows it.</p></div></div>` : `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="msg">The salon hasn't added its GCash details yet, so please don't send money yet. Contact the salon to arrange your payment.${contactHtml("stack")}</div>`}
 <h3 class="payh">3. Upload your GCash receipt</h3><div class="card"><b style="font-size:.9rem">Screenshot, photo or PDF of your GCash receipt</b>${dropZone({ id: "pf", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf", onchange: "pickRcpt(this)", file: PAY.file, title: "Drop your receipt here or <u>browse</u>", hint: "Required. JPG, PNG, WEBP or PDF, up to 10 MB. Make sure the amount and 13-digit Ref No. are clearly visible." })}${rcptPrev()}
 <label for="pref">GCash reference number (13 digits)</label><input id="pref" type="text" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autocomplete="off" spellcheck="false" placeholder="e.g. 9015123456789" value="${esc(refClean(PAY.ref || ""))}" oninput="const d=refClean(this.value);if(this.value!==d)this.value=d;PAY.ref=d;PAY.refTyped=true;refState()"><small class="fhint" id="prefst">${refHint()}</small>${PAY.err ? `<div class="msg">${esc(PAY.err)}</div>` : ""}<p style="margin-bottom:0"><button class="btn" id="psend" ${PAY.busy || !sendReady() ? "disabled" : ""} onclick="sendReceipt()">${PAY.busy ? "Sending..." : "Send receipt"}</button> <button class="btn w" onclick="${done()}">Pay later</button></p>${PAY.busy ? "" : `<small class="mute" id="pready">${sendReady() ? "" : "Upload your GCash receipt and enter the 13-digit reference number to turn on Send receipt."}</small>`}</div>`, 720);
@@ -2227,7 +2241,7 @@ ${hasPay ? `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="card 
       const POLICY = "You can reschedule online up to 2 hours before your appointment (the salon approves the new time) and cancel online any time before it starts. While the salon is checking your payment, or within 2 hours of your appointment, please contact the salon instead.";
       const askCancel = (id) => {
         const a = DB.appts.find((x) => x.id === id);
-        const money = !a || a.status === "pending" ? "You haven't sent a payment for this booking, so nothing is charged." : `Your ${php(a.paid || (needsDown(a.price) ? downFor(a.price) : fullFor(a.price)))} payment may be forfeited if you cancel.`;
+        const money = !a || a.status === "pending" ? "You haven't sent a payment for this booking, so nothing is charged." : `Your ${php(a.paid || (needsDown(a.price) ? downFor(a.price) : fullFor(a.price, a.loy)))} payment may be forfeited if you cancel.`;
         modal(`<h3>Cancel this appointment?</h3><p>${money}</p><p class="mute"><small>${POLICY}</small></p>${MF(`<button class="btn" onclick="modal()">Keep appointment</button><button class="btn danger" onclick="askCancel2('${id}')">Cancel</button>`)}`);
       };
       // Second check so a booking is never cancelled by a stray tap.

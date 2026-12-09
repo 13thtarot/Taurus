@@ -24,11 +24,11 @@ Everyone signs in from one page, `/#/login`, with one shared Supabase Auth sessi
 ## Key Features
 
 ### Customer Portal (`/`)
-- **Services & Prices** with real studio nail photography, duration estimates, package deals, and VAT-inclusive pricing.
+- **Services & Prices** with real studio nail photography, duration estimates, package deals, and prices with no VAT added.
 - **Online Booking** with server-side slot locking (`get_available_slots`, `create_booking_hold`), optional nail art reference photo upload, and 15-minute payment hold.
-- **GCash-only Receipt Upload** (₱250 down payment for ₱500+ bookings; full payment under ₱500). The 13-digit numeric GCash reference number is read from the screenshot on the customer's device (OCR, including dark-mode screenshots) and can always be corrected by hand. Re-upload is supported if staff ask for a clearer screenshot.
+- **GCash-only Receipt Upload** (₱250 down payment for ₱500+ bookings; full payment under ₱500; on a loyalty reward visit the 5% / 10% comes off a full payment). The 13-digit numeric GCash reference number is read from the screenshot on the customer's device (OCR, including dark-mode screenshots) and can always be corrected by hand. Re-upload is supported if staff ask for a clearer screenshot.
 - **Profile pictures**, booking details with the uploaded receipt, and a GPS map of the studio on the Home and About Us pages.
-- **Digital Loyalty Card** (10-stamp repeating cycle: **5% off on 5th visit**, **10% off on 10th visit**).
+- **Digital Loyalty Card** (10-stamp repeating cycle: **5% off on 5th visit**, **10% off on 10th visit**). A reward that couldn't be taken off because that visit was already paid in full in advance is kept for the next visit.
 - **Verified Reviews & Ratings** on completed visits, displayed on the Home & About Us pages.
 - **About Us, FAQ, Privacy Policy (RA 10173)** (`#/privacy`), and **Terms & Booking Policy** (`#/terms`).
 
@@ -38,9 +38,10 @@ Everyone signs in from one page, `/#/login`, with one shared Supabase Auth sessi
 - **Appointments** with customer details (notes, phone, nail reference photos, timeline), staff-initiated rescheduling, and scheduled bookings for walk-in customers without an account (down payment or full payment).
 - **Unified Approvals Queue** (`Payment checks` + `Reschedule requests`) with **Approve**, **Ask to re-upload (15m grace)**, and **Reject & cancel**.
 - **Billing & Receipts** for Cash and counter GCash (counter GCash requires the 13-digit reference number, printed on the receipt). Cash tendered and change are saved, so reprinted receipts match.
-- **Loyalty-only discounts** (5% on the 5th visit, 10% on the 10th), checked in the database. Walk-ins are tracked by mobile number and linked automatically when they sign up.
+- **Loyalty-only discounts** (5% on the 5th visit, 10% on the 10th), checked in the database. Walk-in visits count toward the card by mobile number; past walk-in bookings are not attached to an account automatically (that exposed other people's records).
+- **Billing checks** in the database: price inside the service's range, a technician on every line, no edits after a counter payment. Billing a booking that hasn't started moves it to In Service.
 - **End-of-Day (EOD) Shift Closing** comparing expected vs. counted Cash and GCash.
-- **Automatic No-Show Sweep** for confirmed bookings past their scheduled time + grace period, with same-day **reopen** for accidental no-shows (deposit kept).
+- **Automatic No-Show Sweep** for confirmed bookings past their scheduled time + grace period, with same-day **reopen** for accidental no-shows (deposit kept). Billed bookings are never marked no-show, and a booking whose receipt is still waiting stays in Approvals (the customer is told once).
 - Owner and Staff portals stay in sync live (`js/sync.js`), including technician shift toggles.
 
 ### Owner Portal (`/owner`)
@@ -64,7 +65,7 @@ Taurus/
 ├── scripts/
 │   └── verify.mjs                  # Smoke tests & regression checks
 ├── supabase/
-│   ├── migrations/                 # Ordered SQL migrations (20260101000008 .. 20260101000035)
+│   ├── migrations/                 # Ordered SQL migrations (20260101000008 .. 20260101000038)
 │   └── functions/
 │       └── send-notification/      # Optional Resend email notification Edge Function
 └── web/
@@ -88,7 +89,7 @@ Taurus/
 ## Setup & Deployment
 
 ### 1. Supabase Database Migrations
-Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` through `0035`) inside the **Supabase SQL Editor**. Recent ones:
+Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` through `0038`) inside the **Supabase SQL Editor**. Recent ones:
 - `0024_downpayment_threshold.sql` — Full payment under ₱500, ₱250 down payment from ₱500
 - `0025_profile_pictures.sql` — Customer profile pictures (`avatars` storage bucket)
 - `0026_priority1_salon_flow.sql` — Staff reschedule & receipt re-upload grace window
@@ -100,7 +101,10 @@ Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` throug
 - `0032_appointment_reminders.sql` — Automated 24-hour appointment reminders + hourly `pg_cron` job
 - `0033_logic_integrity_fixes.sql` — Loyalty-only discounts, cash tendered/change on receipts, walk-in hours & capacity check, no-show reopen, early completion frees the slot
 - `0034_gcash_only_and_flow_fixes.sql` — GCash-only payments, strict 13-digit reference number, customers can read their own receipts
-- `0035_phone_loyalty_and_counter_gcash_ref.sql` — Walk-in loyalty by mobile number (auto-linked on sign-up) and 13-digit reference for counter GCash
+- `0035_phone_loyalty_and_counter_gcash_ref.sql` — Walk-in loyalty by mobile number and 13-digit reference for counter GCash (its auto-link on sign-up is removed in 0038)
+- `0036_google_oauth_profile_sync.sql` — Google sign-in fills in the customer's profile
+- `0037_no_double_booking_no_vat.sql` — A customer can't book two overlapping appointments; VAT removed (0%)
+- `0038_billing_loyalty_receipt_fixes.sql` — Billing checks restored and billing moves a booking to In Service; billed bookings never become no-shows; receipts still waiting stay in Approvals after the booking time; loyalty reward on full online payments and kept after a prepaid visit; phone-number auto-link removed. Run it before deploying the matching site changes.
 
 ### 2. Automated Verification
 Run the built-in smoke test suite to check JS syntax, `vercel.json` routes & CSP, HTML metadata, asset links, and regression guards:

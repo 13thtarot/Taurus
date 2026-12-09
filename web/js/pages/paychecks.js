@@ -66,7 +66,7 @@ async function pckView(id) {
     : '<p class="mute" style="margin:.4rem 0">No reference number was given.</p>';
   var methodLbl = p.method === "maya" ? "Maya (legacy)" : "GCash";
   var pastWarn = a.start_at && new Date(a.start_at) < new Date()
-    ? '<div class="msg" style="margin:.45rem 0"><b>Past scheduled time:</b> This booking\'s scheduled time (' + pckWhen(a.start_at) + ') has already passed. Confirm with the customer or reschedule before approving.</div>'
+    ? '<div class="msg" style="margin:.45rem 0"><b>Booking time has passed:</b> This booking was for ' + pckWhen(a.start_at) + '. The customer already sent this payment, so it stays here until you decide. If you approve it, check the customer in or reschedule the booking right away; otherwise it is marked as a no-show when the grace period ends. If the payment is not real, reject it.</div>'
     : "";
   var verifyBox = '<div style="margin:.85rem 0 .2rem;padding:.75rem .9rem;border:1px solid var(--line);border-radius:12px;background:var(--bg)">' +
     '<small class="mute" style="display:block;margin-bottom:.4rem"><b>Before approving:</b> Match expected <b>' + pckMoney(p.amount) + '</b> via <b>' + methodLbl + '</b>' + (p.reference_no ? ' · Ref <b>' + esc(p.reference_no) + '</b>' : '') + ' against your ' + methodLbl + ' account history.</small>' +
@@ -93,10 +93,12 @@ function pckToggleVerify(cb) {
 async function pckApprove(id) {
   var cb = document.getElementById("pck_vfy");
   if (cb && !cb.checked) return toast("Please tick 'I verify' after checking the receipt before approving.");
+  var p = PCK.list.find(function (x) { return x.id === id; }), a = (p && p.appointments) || {};
+  var late = a.start_at && new Date(a.start_at) < new Date();
   try {
     await FN.reviewPayment(id, true);
     if (window.FN_SYNC) FN_SYNC.emit("appts", { payment: id });
-    modal(); toast("Payment approved. The booking is confirmed.");
+    modal(); toast(late ? "Payment approved. The booking time has passed, so check the customer in or reschedule " + (a.code || "the booking") + " now." : "Payment approved. The booking is confirmed.");
   } catch (e) { toast(pckErr(e)); }
   await pckSyncHost();
 }

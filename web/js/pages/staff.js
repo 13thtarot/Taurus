@@ -30,7 +30,7 @@ srcTag=a=>{
   return `<span class="src-tag ${k}">${k==="walkin"?"Walk-in":k==="phone"?"Phone":"Online"}</span>`;
 },
 depPaidOf=a=>((a&&a.payments)||[]).filter(p=>p.status==="paid"&&p.kind==="deposit").reduce((t,p)=>t+ +p.amount,0),
-ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NO_TECH_AVAILABLE:"All on-duty technicians are currently busy.",SALON_CLOSED:"The salon is currently outside operating hours.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",LOYALTY_NOT_ELIGIBLE:"Only registered loyalty members on their 5th (5%) or 10th (10%) visit qualify for a Loyalty Card discount.",DISCOUNT_EXCEEDS_UNPAID_BALANCE:"That discount would drop the total below what the customer already paid online.",DISCOUNT_EXCEEDS_PAID_DEPOSIT:"Loyalty discount cannot reduce the bill below the amount already paid online (no-refund policy). Set discount to No discount or add extra services.",INVALID_DISCOUNT:"Only Loyalty Card (5% / 10%) discounts are supported.",REOPEN_SAME_DAY_ONLY:"No-shows can only be reopened on the same day.",NOT_NOSHOW:"This appointment is not marked as a no-show.",REASON_REQUIRED:"Enter a short reason.",FORBIDDEN:"This account isn't allowed to do that."},
+ERR={NOT_IN_SERVICE:"Only appointments that are in service can be marked as completed.",BILL_FIRST:"Create the bill and collect payment first.",BALANCE_DUE:"Collect the remaining balance first.",STATUS_LOCKED:"This appointment can no longer be changed.",ASSIGN_TECHNICIAN_FIRST:"Assign a technician first.",TECH_OR_STATION_BUSY:"That technician or station is busy at that time.",NO_TECH_AVAILABLE:"All on-duty technicians are currently busy.",SALON_CLOSED:"The salon is currently outside operating hours.",NOT_BILLABLE:"This appointment can't be billed.",INVOICE_LOCKED:"This invoice already has a payment, so it can't be edited.",PRICE_OUT_OF_RANGE:"That price is outside the service's price range.",INVALID_SERVICE:"One of the services on this bill no longer exists. Remove it and pick the service again.",SALE_CLOSED:"This bill is already closed (paid or voided), so it can't be changed.",NAME_REQUIRED:"Enter the customer's name.",NO_LINES:"Add at least one service.",TECHNICIAN_REQUIRED:"Pick a technician for every line.",INVALID_METHOD:"Pick a payment method.",SLOT_UNAVAILABLE:"That time slot is no longer available.",NOT_RESCHEDULABLE:"This appointment can no longer be rescheduled.",LOYALTY_NOT_ELIGIBLE:"Only registered loyalty members on their 5th (5%) or 10th (10%) visit qualify for a Loyalty Card discount.",DISCOUNT_EXCEEDS_UNPAID_BALANCE:"That discount would drop the total below what the customer already paid online.",DISCOUNT_EXCEEDS_PAID_DEPOSIT:"The loyalty discount can't bring the bill below what was already paid in advance. Set the discount to No discount (the reward stays on the customer's card for their next visit) or add another service.",INVALID_DISCOUNT:"Only Loyalty Card (5% / 10%) discounts are supported.",REOPEN_SAME_DAY_ONLY:"No-shows can only be reopened on the same day.",NOT_NOSHOW:"This appointment is not marked as a no-show.",REASON_REQUIRED:"Enter a short reason.",FORBIDDEN:"This account isn't allowed to do that."},
 toast=(m,tone)=>{
   const text=String(m||""),
     k=tone||(/cannot|can't|failed|error|short|invalid|not allowed|must be|less than|something went wrong|could not|enter |pick |please tick|please give|tell the customer|add at least/i.test(text)?"err"
@@ -48,7 +48,10 @@ toast=(m,tone)=>{
   stack.appendChild(d);
   setTimeout(()=>{d.classList.add("out");setTimeout(()=>d.remove(),220)},dur);
 },
-fail=e=>toast(ERR[String((e&&e.message)||"").trim()]||(e&&e.message)||"Something went wrong.","err"),
+errOf=e=>ERR[String((e&&e.message)||"").trim()]||(e&&e.message)||"Something went wrong.",
+fail=e=>toast(errOf(e),"err"),
+// Payment went through but "mark as completed" did not: say so instead of hiding it.
+doneNote=e=>" But the appointment couldn't be marked as completed: "+errOf(e),
 modal=h=>{document.body.classList.remove("rcp");$("#md").innerHTML=h?`<div class="mb" onclick="if(event.target===this)modal()"><div class="mc">${h}</div></div>`:""},
 MF=c=>`<p class="row" style="justify-content:flex-end;margin-bottom:0">${c}</p>`,
 box=(t,v,s,tip)=>`<div class="stat"${tip?` data-tip="${esc(tip)}"`:""}><small>${t}</small><b>${v}</b><small>${s||""}</small></div>`,
@@ -711,10 +714,10 @@ function invLoadLoy(custId,phone=""){
       const afterDisc=subNow-Math.round(subNow*loy.reward_percent)/100;
       const canAuto=!(INV.dep>0&&subNow>0&&afterDisc<INV.dep);
       if(canAuto){
-        b.innerHTML=`<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Auto-Applied!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="applyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+        b.innerHTML=`<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Auto-Applied!</b> ${loy.carried?`${loy.reward_percent}% OFF kept from visit #${loy.carried_from_visit}`:`Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)`}</span><button type="button" class="btn sm" onclick="applyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
         if(DISC.type==="none")applyLoyalty(loy.reward_percent);
       }else{
-        b.innerHTML=`<small class="mute" style="display:block;margin-bottom:.4rem">★ Loyalty Reward (${loy.reward_percent}% OFF) unlocked, but this booking was already paid in full online (no-refund policy). Add extra services to use it now, or redeem on the next visit.</small>`;
+        b.innerHTML=`<small class="mute" style="display:block;margin-bottom:.4rem">★ Loyalty Reward (${loy.reward_percent}% OFF) can't be taken off today because this visit was already paid in full in advance. It stays on the customer's Loyalty Card for their next visit. To use it today instead, add another service.</small>`;
       }
     }else{
       b.innerHTML=`<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits===1?"":"s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
@@ -798,6 +801,12 @@ async function saveInv(payNow=true){
   });
   if(!lines.length)return toast(ERR.NO_LINES);
   if(lines.some(l=>!l.technician_id))return toast(ERR.TECHNICIAN_REQUIRED);
+  // The price must stay inside the service's range (the database refuses it otherwise).
+  for(const l of lines){
+    const sv=DB.SV.find(x=>x.id==l.service_id);if(!sv)continue;
+    const lo=+sv.p,hi=Math.max(+sv.p,+(sv.px||sv.p));
+    if(l.unit_price<lo||l.unit_price>hi)return toast(lo===hi?`The price for ${sv.n} must be ${php(lo)}.`:`The price for ${sv.n} must be between ${php(lo)} and ${php(hi)}.`);
+  }
   const isDirectPos=!INV.id,shouldAutoDone=isDirectPos||!!INV.autoDone;
   const m=INV.method||"cash",hasGiven=m==="cash"&&INV.given!=="",givenVal=hasGiven?+INV.given:0;
   const gcashRef=m==="gcash_counter"?String(INV.gcashRef||"").replace(/\D/g,""):"";
@@ -807,6 +816,7 @@ async function saveInv(payNow=true){
     :DISC.type==="loyalty10"?{type:"loyalty",value:10,reason:"Loyalty Card (10th visit - 10%)"}:null;
   try{
     const r=await FN.createInvoice(INV.id,INV.id?null:($("#iw")||{}).value,lines,disc,isDirectPos?INV.custId:null);
+    let doneErr=null;
     if(payNow&&r&&r.status==="open"&&+r.balance_due>0){
       const due=+r.balance_due;
       if(hasGiven&&givenVal<due){
@@ -819,19 +829,20 @@ async function saveInv(payNow=true){
       FN.newPaymentAttempt();
       const tend=m==="cash"?(hasGiven?givenVal:due):0,chg=m==="cash"?Math.max(0,tend-due):0;
       if(m==="cash"&&FN.recordSaleCashTender)await (FN.raw||FN).recordSaleCashTender(r.id,tend,chg);
-      if(shouldAutoDone&&r.appointment_id)await (FN.raw||FN).completeAppointment(r.appointment_id).catch(()=>{});
+      if(shouldAutoDone&&r.appointment_id)await (FN.raw||FN).completeAppointment(r.appointment_id).catch(e=>{doneErr=e});
       if(window.FN_SYNC)FN_SYNC.emit("sales",{day:DAY,sid:r.id});
       await refresh();
-      toast(chg>0?`Paid${shouldAutoDone?" & completed":""} · Change: ${php(chg)}`:shouldAutoDone?"Paid & appointment completed":"Payment recorded");
+      const doneOk=shouldAutoDone&&!doneErr;
+      toast((chg>0?`Paid${doneOk?" & completed":""} · Change: ${php(chg)}`:doneOk?"Paid & appointment completed":"Payment recorded")+(doneErr?"."+doneNote(doneErr):""),doneErr?"err":undefined);
       return await rcpt(r.id,{method:m,paid:due,tendered:tend,change:chg,refNo:gcashRef});
     }
     if(payNow&&shouldAutoDone&&r&&r.status==="paid"&&r.appointment_id){
-      await (FN.raw||FN).completeAppointment(r.appointment_id).catch(()=>{});
+      await (FN.raw||FN).completeAppointment(r.appointment_id).catch(e=>{doneErr=e});
     }
     if(window.FN_SYNC)FN_SYNC.emit("sales",{day:DAY,sid:r&&r.id});
     await refresh();
     if(r&&r.status==="paid"){
-      toast(payNow&&shouldAutoDone?"Bill settled & appointment completed":"Bill fully paid.");
+      toast(doneErr?"Bill fully paid."+doneNote(doneErr):payNow&&shouldAutoDone?"Bill settled & appointment completed":"Bill fully paid.",doneErr?"err":undefined);
       return await rcpt(r.id);
     }
     modal();
@@ -875,9 +886,11 @@ async function savePay(sid,bal,apptId){
     const cashIn=m==="cash"?(tend||amt):0,chg=m==="cash"&&cashIn>amt?cashIn-amt:0;
     await FN.recordCounterPayment(sid,amt,m,gcashRef);FN.newPaymentAttempt();
     if(m==="cash"&&FN.recordSaleCashTender)await (FN.raw||FN).recordSaleCashTender(sid,cashIn,chg);
-    if(doDone)await (FN.raw||FN).completeAppointment(apptId).catch(()=>{});
+    let doneErr=null;
+    if(doDone)await (FN.raw||FN).completeAppointment(apptId).catch(e=>{doneErr=e});
     if(window.FN_SYNC)FN_SYNC.emit("sales",{day:DAY,sid});
-    toast(chg>0?`Payment recorded${doDone?" & completed":""} · Change: ${php(chg)}`:doDone?"Payment recorded & completed":"Payment recorded");
+    const doneOk=doDone&&!doneErr;
+    toast((chg>0?`Payment recorded${doneOk?" & completed":""} · Change: ${php(chg)}`:doneOk?"Payment recorded & completed":"Payment recorded")+(doneErr?"."+doneNote(doneErr):""),doneErr?"err":undefined);
     await refresh();
     await rcpt(sid,{method:m,paid:amt,tendered:cashIn,change:chg,refNo:gcashRef});
   }catch(e){fail(e)}

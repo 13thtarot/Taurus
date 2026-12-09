@@ -131,8 +131,25 @@ for (const m of [
   "20260101000035_phone_loyalty_and_counter_gcash_ref.sql",
   "20260101000036_google_oauth_profile_sync.sql",
   "20260101000037_no_double_booking_no_vat.sql",
+  "20260101000038_billing_loyalty_receipt_fixes.sql",
 ]) {
   check(`Migration present: ${m}`, migs.includes(m));
+}
+{
+  const m38 = fs.readFileSync(path.join(ROOT, "supabase/migrations/20260101000038_billing_loyalty_receipt_fixes.sql"), "utf8");
+  check("0038: billing checks restored (price range, technician, lock after a counter payment, history line)",
+    ["PRICE_OUT_OF_RANGE", "TECHNICIAN_REQUIRED", "INVOICE_LOCKED", "Invoice generated"].every((k) => m38.includes(k)));
+  check("0038: billing a Confirmed / Waiting booking moves it to In Service", m38.includes("update appointments set status = 'service'"));
+  check("0038: billed bookings never become auto no-shows; receipts still waiting are not expired",
+    m38.includes("not exists (select 1 from sales s where s.appointment_id = ap.id") && m38.includes("if a.has_receipt then"));
+  check("0038: loyalty reward on full online payments and kept after a prepaid visit",
+    m38.includes("loyalty_pct") && m38.includes("'carried', v_carry"));
+  check("0038: phone-number auto-link removed", m38.includes("drop trigger if exists trg_profiles_link_walkin_history"));
+  const stTxt = fs.readFileSync(path.join(ROOT, "web/js/pages/staff.js"), "utf8");
+  const owTxt = fs.readFileSync(path.join(ROOT, "web/js/pages/owner.js"), "utf8");
+  check("Staff & Owner billing no longer hide 'mark as completed' errors",
+    !/completeAppointment\([^)]*\)\.catch\(\(\)\s*=>\s*\{\s*\}\)/.test(stTxt + owTxt) && stTxt.includes("doneNote(") && owTxt.includes("doneNote("));
+  check("Staff & Owner billing check the price range before saving", stTxt.includes("must be between") && owTxt.includes("must be between"));
 }
 for (const f of ["web/js/pages/customer.js", "web/js/pages/staff.js", "web/js/pages/owner.js"]) {
   const txt = fs.readFileSync(path.join(ROOT, f), "utf8");

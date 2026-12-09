@@ -801,6 +801,9 @@ ${eodCard()}`;
         NOT_BILLABLE: "This appointment can't be billed.",
         INVOICE_LOCKED: "This invoice already has a payment, so it can't be edited.",
         PRICE_OUT_OF_RANGE: "That price is outside the service's price range.",
+        INVALID_SERVICE: "One of the services on this bill no longer exists. Remove it and pick the service again.",
+        SALE_CLOSED: "This bill is already closed (paid or voided), so it can't be changed.",
+        DISCOUNT_EXCEEDS_PAID_DEPOSIT: "The loyalty discount can't bring the bill below what was already paid in advance. Set the discount to No discount (the reward stays on the customer's card for their next visit) or add another service.",
         NAME_REQUIRED: "Enter the customer's name.",
         NO_LINES: "Add at least one service.",
         TECHNICIAN_REQUIRED: "Pick a technician for every service line.",
@@ -815,7 +818,10 @@ ${eodCard()}`;
         REASON_REQUIRED: "Enter a short reason.",
         FORBIDDEN: "This account isn't allowed to do that.",
       };
-      const fail = (e) => toast(OERR[String((e && e.message) || "").trim()] || (e && e.message) || "Something went wrong.", "err");
+      const errOf = (e) => OERR[String((e && e.message) || "").trim()] || (e && e.message) || "Something went wrong.";
+      const fail = (e) => toast(errOf(e), "err");
+      // Payment went through but "mark as completed" did not: say so instead of hiding it.
+      const doneNote = (e) => " But the appointment couldn't be marked as completed: " + errOf(e);
       async function svSet(id, f, v) {
         const s = X(id), old = { ...s };
         s[f] = ["n", "g"].includes(f) ? String(v).trim() || s[f] : Math.max(0, +v || 0);
@@ -1709,10 +1715,10 @@ ${payoutRows(techPayouts)}`;
             const afterDisc = subNow - Math.round(subNow * loy.reward_percent) / 100;
             const canAuto = !(OINV.dep > 0 && subNow > 0 && afterDisc < OINV.dep);
             if (canAuto) {
-              b.innerHTML = `<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Auto-Applied!</b> Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)</span><button type="button" class="btn sm" onclick="oApplyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
+              b.innerHTML = `<div class="msg ok" style="margin:.4rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span>★ <b>Loyalty Reward Auto-Applied!</b> ${loy.carried ? `${loy.reward_percent}% OFF kept from visit #${loy.carried_from_visit}` : `Visit #${loy.next_visit_no} (${loy.reward_percent}% OFF)`}</span><button type="button" class="btn sm" onclick="oApplyLoyalty(${loy.reward_percent})">Apply ${loy.reward_percent}%</button></div>`;
               if (ODISC.type === "none") oApplyLoyalty(loy.reward_percent);
             } else {
-              b.innerHTML = `<small class="mute" style="display:block;margin-bottom:.4rem">★ Loyalty Reward (${loy.reward_percent}% OFF) unlocked, but this booking was already paid in full online (no-refund policy). Add extra services to use it now, or redeem on the next visit.</small>`;
+              b.innerHTML = `<small class="mute" style="display:block;margin-bottom:.4rem">★ Loyalty Reward (${loy.reward_percent}% OFF) can't be taken off today because this visit was already paid in full in advance. It stays on the customer's Loyalty Card for their next visit. To use it today instead, add another service.</small>`;
             }
           } else {
             b.innerHTML = `<small class="mute" style="display:block;margin-bottom:.4rem">Loyalty Card: ${loy.cycle_stamps}/10 stamps (${loy.completed_visits} completed visit${loy.completed_visits === 1 ? "" : "s"} — 5% unlocks on 5th, 10% on 10th)</small>`;
@@ -1799,6 +1805,12 @@ ${payoutRows(techPayouts)}`;
         });
         if (!lines.length) return toast(OERR.NO_LINES);
         if (lines.some((l) => !l.technician_id)) return toast(OERR.TECHNICIAN_REQUIRED);
+        // The price must stay inside the service's range (the database refuses it otherwise).
+        for (const l of lines) {
+          const sv = DB.SV.find((x) => x.id == l.service_id); if (!sv) continue;
+          const lo = +sv.p, hi = Math.max(+sv.p, +(sv.px || sv.p));
+          if (l.unit_price < lo || l.unit_price > hi) return toast(lo === hi ? `The price for ${sv.n} must be ${oPhp(lo)}.` : `The price for ${sv.n} must be between ${oPhp(lo)} and ${oPhp(hi)}.`, "err");
+        }
         const isDirectPos = !OINV.id, shouldAutoDone = isDirectPos || !!OINV.autoDone;
         const m = OINV.method || "cash", hasGiven = m === "cash" && OINV.given !== "", givenVal = hasGiven ? +OINV.given : 0;
         const gcashRef = m === "gcash_counter" ? String(OINV.gcashRef || "").replace(/\D/g, "") : "";
@@ -1808,6 +1820,7 @@ ${payoutRows(techPayouts)}`;
           : ODISC.type === "loyalty10" ? { type: "loyalty", value: 10, reason: "Loyalty Card (10th visit - 10%)" } : null;
         try {
           const r = await FN.createInvoice(OINV.id, OINV.id ? null : ($("#o_iw") || {}).value, lines, disc, isDirectPos ? OINV.custId : null);
+          let doneErr = null;
           if (payNow && r && r.status === "open" && +r.balance_due > 0) {
             const due = +r.balance_due;
             if (hasGiven && givenVal < due) {
@@ -1820,19 +1833,20 @@ ${payoutRows(techPayouts)}`;
             FN.newPaymentAttempt();
             const tend = m === "cash" ? (hasGiven ? givenVal : due) : 0, chg = m === "cash" ? Math.max(0, tend - due) : 0;
             if (m === "cash" && FN.recordSaleCashTender) await (FN.raw || FN).recordSaleCashTender(r.id, tend, chg);
-            if (shouldAutoDone && r.appointment_id) await (FN.raw || FN).completeAppointment(r.appointment_id).catch(() => {});
+            if (shouldAutoDone && r.appointment_id) await (FN.raw || FN).completeAppointment(r.appointment_id).catch((e) => { doneErr = e; });
             if (window.FN_SYNC) FN_SYNC.emit("sales", { sid: r.id });
             await loadAppts(); FINK = ""; render();
-            toast(chg > 0 ? `Paid${shouldAutoDone ? " & completed" : ""} · Change: ${oPhp(chg)}` : shouldAutoDone ? "Paid & appointment completed" : "Payment recorded");
+            const doneOk = shouldAutoDone && !doneErr;
+            toast((chg > 0 ? `Paid${doneOk ? " & completed" : ""} · Change: ${oPhp(chg)}` : doneOk ? "Paid & appointment completed" : "Payment recorded") + (doneErr ? "." + doneNote(doneErr) : ""), doneErr ? "err" : undefined);
             return await oRcpt(r.id, { method: m, paid: due, tendered: tend, change: chg, refNo: gcashRef });
           }
           if (payNow && shouldAutoDone && r && r.status === "paid" && r.appointment_id) {
-            await (FN.raw || FN).completeAppointment(r.appointment_id).catch(() => {});
+            await (FN.raw || FN).completeAppointment(r.appointment_id).catch((e) => { doneErr = e; });
           }
           if (window.FN_SYNC) FN_SYNC.emit("sales", { sid: r && r.id });
           await loadAppts(); FINK = ""; render();
           if (r && r.status === "paid") {
-            toast(payNow && shouldAutoDone ? "Bill settled & appointment completed" : "Bill fully paid.");
+            toast(doneErr ? "Bill fully paid." + doneNote(doneErr) : payNow && shouldAutoDone ? "Bill settled & appointment completed" : "Bill fully paid.", doneErr ? "err" : undefined);
             return await oRcpt(r.id);
           }
           modal(); toast("Bill saved");
@@ -1875,9 +1889,11 @@ ${payoutRows(techPayouts)}`;
           const cashIn = m === "cash" ? (tend || amt) : 0, chg = m === "cash" && cashIn > amt ? cashIn - amt : 0;
           await FN.recordCounterPayment(sid, amt, m, gcashRef); FN.newPaymentAttempt();
           if (m === "cash" && FN.recordSaleCashTender) await (FN.raw || FN).recordSaleCashTender(sid, cashIn, chg);
-          if (doDone) await (FN.raw || FN).completeAppointment(apptId).catch(() => {});
+          let doneErr = null;
+          if (doDone) await (FN.raw || FN).completeAppointment(apptId).catch((e) => { doneErr = e; });
           if (window.FN_SYNC) FN_SYNC.emit("sales", { sid });
-          toast(chg > 0 ? `Payment recorded${doDone ? " & completed" : ""} · Change: ${oPhp(chg)}` : doDone ? "Payment recorded & completed" : "Payment recorded");
+          const doneOk = doDone && !doneErr;
+          toast((chg > 0 ? `Payment recorded${doneOk ? " & completed" : ""} · Change: ${oPhp(chg)}` : doneOk ? "Payment recorded & completed" : "Payment recorded") + (doneErr ? "." + doneNote(doneErr) : ""), doneErr ? "err" : undefined);
           await loadAppts(); FINK = ""; render();
           await oRcpt(sid, { method: m, paid: amt, tendered: cashIn, change: chg, refNo: gcashRef });
         } catch (e) { fail(e); }
