@@ -1024,7 +1024,7 @@ ${reviewsSection()}
               "",
             )}</div>${dayNote(days, dmax(), tid)}${B.warn ? `<div class="msg">${B.warn}</div>` : ""}${
             B.date
-              ? timeChips(B.date, dmax(), tid, B.slot, `${rs}B.warn='';B.slot=`)
+              ? `<p class="daypick" style="margin:.9rem 0 0;font-weight:600">Times on ${bfl(B.date)}</p>` + timeChips(B.date, dmax(), tid, B.slot, `${rs}B.warn='';B.slot=`)
               : '<p class="mute">Pick a day to see the available times.</p>'
           }`;
         }
