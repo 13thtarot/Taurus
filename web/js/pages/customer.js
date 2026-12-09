@@ -1391,19 +1391,30 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         RATE_ST = { id, stars: presetStars || (prev ? prev.rating : 5), comment: prev ? prev.comment : "", tags: [] };
         drawRate(a);
       }
+      function rateStarsHtml() {
+        return [1, 2, 3, 4, 5].map((n) => `<button type="button" class="rate-star-btn" onclick="setRateStars(${n})" aria-label="${n} out of 5 stars">${starSvg(n <= RATE_ST.stars, 36)}</button>`).join("");
+      }
+      function rateTagsHtml() {
+        return RATE_TAGS.map((t) => {
+          const on = RATE_ST.tags.includes(t);
+          return `<button type="button" class="rate-tag ${on ? "on" : ""}" onclick="toggleRateTag('${t}')">${on ? "✓ " : "+ "}${t}</button>`;
+        }).join("");
+      }
+      function setRateStars(n) {
+        RATE_ST.stars = n;
+        const row = $("#rt_stars"), lbl = $("#rt_lbl");
+        if (row) row.innerHTML = rateStarsHtml();
+        if (lbl) lbl.textContent = STAR_LBL[n] || "";
+      }
       function toggleRateTag(tag) {
         const i = RATE_ST.tags.indexOf(tag);
         if (i >= 0) RATE_ST.tags.splice(i, 1); else RATE_ST.tags.push(tag);
-        drawRate();
+        const box = $("#rt_tags");
+        if (box) box.innerHTML = rateTagsHtml();
       }
       function drawRate(a) {
         a = a || DB.appts.find((x) => x.id === RATE_ST.id);
         const hasTech = !!(a && a.staff), tName = hasTech ? te(a.staff) : "our salon team";
-        const btns = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="rate-star-btn" onclick="RATE_ST.stars=${n};drawRate()" aria-label="${n} out of 5 stars">${starSvg(n <= RATE_ST.stars, 36)}</button>`).join("");
-        const tagBtns = RATE_TAGS.map((t) => {
-          const on = RATE_ST.tags.includes(t);
-          return `<button type="button" class="rate-tag ${on ? "on" : ""}" onclick="toggleRateTag('${t}')">${on ? "✓ " : "+ "}${t}</button>`;
-        }).join("");
         modal(`<div class="rate-modal">
           <div class="rate-hero">
             <div class="rate-hero-l">
@@ -1418,12 +1429,12 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           </div>
           <div class="rate-body">
             <div class="rate-open-stars">
-              <div class="star-row">${btns}</div>
-              <p class="rate-star-lbl">${STAR_LBL[RATE_ST.stars] || ""}</p>
+              <div class="star-row" id="rt_stars">${rateStarsHtml()}</div>
+              <p class="rate-star-lbl" id="rt_lbl">${STAR_LBL[RATE_ST.stars] || ""}</p>
             </div>
             <hr class="rate-sep">
             <span class="rate-sec-lbl">Highlights <span>(tap any)</span></span>
-            <div class="rate-tags">${tagBtns}</div>
+            <div class="rate-tags" id="rt_tags">${rateTagsHtml()}</div>
             <div class="rate-field-h">
               <label for="rt_c">Written feedback <span>(optional)</span></label>
               <span class="rate-cnt" id="rt_cnt">${(RATE_ST.comment || "").length} / 500</span>
