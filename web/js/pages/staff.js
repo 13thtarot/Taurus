@@ -102,7 +102,7 @@ let PENDING_LINK=(()=>{
     return (tab||date||bill)?{tab:tab||(bill?"bill":""),date,bill}:null;
   }catch(e){return null}
 })();
-const findAppt=id=>DB.appts.find(x=>x.id===id)||(DB.openSvc||[]).find(x=>x.id===id);
+const findAppt=id=>DB.appts.find(x=>x.id===id)||(DB.openSvc||[]).find(x=>x.id===id)||(DB.allAppts||[]).find(x=>x.id===id);
 function paginate(list,key,per=10){
   const total=list.length,pages=Math.max(1,Math.ceil(total/per));
   let cur=PG_NO[key]||1;if(cur>pages)cur=pages;if(cur<1)cur=1;PG_NO[key]=cur;
@@ -121,8 +121,8 @@ async function loadDay(q){
     (FN.raw||FN).autoMarkNoshows().catch(()=>0),
     (FN.raw||FN).sendDueReminders().catch(()=>0),
   ]);
-  const [a,w,s,os]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(DAY),api(q).openActiveAppointments().catch(()=>[])]);
-  DB.appts=a;DB.walk=w;DB.sales=s;DB.openSvc=os||[];
+  const [a,w,s,os,allA]=await Promise.all([api(q).appointmentsForDay(DAY),api(q).walkinQueue(),api(q).todaysSales(DAY),api(q).openActiveAppointments().catch(()=>[]),api(q).allAppointments().catch(()=>[])]);
+  DB.appts=a;DB.walk=w;DB.sales=s;DB.openSvc=os||[];DB.allAppts=allA||[];
 }
 let ST_FILT="",BILL_FILT="",APPT_TAB="active",APPT_TAB_USER=false,APPT_Q="",BILL_Q="",WALK_TAB="active",WALK_TAB_USER=false,WALK_Q="",Q_TAB="all",Q_Q="",SHOW_ARCH_USER=false;
 const isWalkRec=a=>!!(a.is_walkin||a.book_method==="walkin"||a.book_method==="pos_walkin");
@@ -308,9 +308,13 @@ function appts(){
   const schedOnly=DB.appts.filter(a=>!isWalkRec(a));
   const isAct=a=>["held","confirmed","waiting","service"].includes(a.status),
     isArch=a=>["cancelled","expired","noshow","voided"].includes(a.status);
-  const nAct=schedOnly.filter(isAct).length,nDone=schedOnly.filter(a=>a.status==="completed").length,nArch=schedOnly.filter(isArch).length;
-  if(!APPT_TAB_USER&&!ST_FILT&&APPT_TAB==="active"&&nAct===0&&schedOnly.length>0)APPT_TAB="all";
-  let baseList=[...schedOnly];
+  const upList=(DB.allAppts||[]).filter(a=>!isWalkRec(a)&&dOf(a.start_at)>=today()&&isAct(a)).sort((x,y)=>String(x.start_at).localeCompare(String(y.start_at)));
+  const nAct=schedOnly.filter(isAct).length,nUp=upList.length,nDone=schedOnly.filter(a=>a.status==="completed").length,nArch=schedOnly.filter(isArch).length;
+  if(!APPT_TAB_USER&&!ST_FILT&&APPT_TAB==="active"&&nAct===0){
+    if(nUp>0)APPT_TAB="upcoming";
+    else if(schedOnly.length>0)APPT_TAB="all";
+  }
+  let baseList=APPT_TAB==="upcoming"&&!ST_FILT?[...upList]:[...schedOnly];
   if(!ST_FILT){
     if(APPT_TAB==="active")baseList=baseList.filter(isAct);
     else if(APPT_TAB==="completed")baseList=baseList.filter(a=>a.status==="completed");
@@ -324,11 +328,11 @@ function appts(){
     return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${refs||note?`<br><small class="mute">${refs?refs+" ref photo"+(refs>1?"s":""):""}${refs&&note?" · ":""}${note?"Has note":""}</small>`:""}</td>
   <td class="nowrap">${live(a)&&!a.technician_id?`<select onchange="assign('${a.id}',this.value,'')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:`<b>${esc(who(a.technician_id))}</b>`}</td>
   <td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
-  const tabBar=`<div class="subtabs">${[["active",`Active (${nAct})`],["completed",`Completed (${nDone})`],["archived",`Cancelled / Expired (${nArch})`],["all",`All (${schedOnly.length})`]].map(([k,l])=>`<button type="button" class="subtab ${!ST_FILT&&APPT_TAB===k?"on":""}" onclick="APPT_TAB='${k}';APPT_TAB_USER=true;ST_FILT='';PG_NO.appts=1;render()">${l}</button>`).join("")}</div>`;
+  const tabBar=`<div class="subtabs">${[["active",`Active (${nAct})`],["upcoming",`Upcoming (${nUp})`],["completed",`Completed (${nDone})`],["archived",`Cancelled / Expired (${nArch})`],["all",`All (${schedOnly.length})`]].map(([k,l])=>`<button type="button" class="subtab ${!ST_FILT&&APPT_TAB===k?"on":""}" onclick="APPT_TAB='${k}';APPT_TAB_USER=true;ST_FILT='';PG_NO.appts=1;render()">${l}</button>`).join("")}</div>`;
   const fBar=ST_FILT?`<div class="filter-banner"><span>Showing stage: <b>${esc(LB[ST_FILT]||ST_FILT)}</b> (${list.length})</span><button type="button" class="btn w sm" onclick="ST_FILT='';PG_NO.appts=1;render()">Show all</button></div>`:"";
   const dayCtl=`<div class="date-range"><button type="button" class="btn w sm" onclick="shiftDay(-1)" title="Previous day">←</button><span class="dr-lbl">Day</span><input type="date" aria-label="Appointment date" value="${DAY}" onchange="setDay(this.value)"><button type="button" class="btn w sm" onclick="shiftDay(1)" title="Next day">→</button>${DAY!==today()?'<button type="button" class="btn w sm" onclick="setDay(today())">Today</button>':""}</div>`;
   return `${tabBar}<div class="toolbar"><div class="toolbar-l">${dayCtl}<input id="st_ap_q" type="search" placeholder="Search name, ref code, phone, service…" value="${esc(APPT_Q)}" oninput="liveStaffInp('st_ap_q',v=>{APPT_Q=v;PG_NO.appts=1})"><select aria-label="Filter by status" onchange="ST_FILT=this.value;PG_NO.appts=1;render()"><option value="">All statuses</option>${["held","confirmed","waiting","service","completed","noshow","cancelled","expired"].map(k=>`<option value="${k}" ${ST_FILT===k?"selected":""}>${LB[k]}</option>`).join("")}</select></div><div class="row" style="gap:.4rem"><button class="btn sm ${AV.grid?"w":""}" onclick="AV.grid=false;render()">List</button><button class="btn sm ${AV.grid?"":"w"}" onclick="AV.grid=true;render()">Schedule grid</button><button class="btn w sm" onclick="openAll()">All dates</button><button class="btn sm" onclick="pbOpen('account')">+ New appointment</button></div></div>${fBar}
-  <div class="card"><p class="mute" style="margin:0 0 .7rem">Scheduled appointments for <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""}</p>
+  <div class="card"><p class="mute" style="margin:0 0 .7rem">${APPT_TAB==="upcoming"&&!ST_FILT?"All upcoming scheduled appointments (today and future dates)":`Scheduled appointments for <b>${esc(fmtDayLong(DAY))}</b>${DAY===today()?" (Today)":""}`}</p>
   ${AV.grid?scheduleGrid():(rows?`<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No appointments match “${esc(APPT_Q)}”. <a class="pr" style="cursor:pointer" onclick="APPT_Q='';render()">Clear search</a>`:ST_FILT?`No ${esc(LB[ST_FILT]||ST_FILT).toLowerCase()} appointments on this day. <a class="pr" style="cursor:pointer" onclick="ST_FILT='';render()">Show all</a>`:APPT_TAB==="active"&&schedOnly.length?'No active appointments on this day. <a class="pr" style="cursor:pointer" onclick="APPT_TAB=\'all\';render()">View all ('+schedOnly.length+')</a>':"No scheduled appointments on this day."}</p>`)}</div>`;
 }
 function activeQueue(){
