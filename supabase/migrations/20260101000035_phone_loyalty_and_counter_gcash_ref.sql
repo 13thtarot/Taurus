@@ -187,7 +187,11 @@ begin
 
   for ln in select * from jsonb_array_elements(p_lines) loop
     v_qty := coalesce((ln->>'qty')::int, 1);
-    v_unit := coalesce((ln->>'unit_price')::numeric, 0);
+    v_unit := (ln->>'unit_price')::numeric;
+    if v_unit is null and nullif((ln->>'service_id')::int, 0) is not null then
+      select price into v_unit from services where id = (ln->>'service_id')::int;
+    end if;
+    v_unit := coalesce(v_unit, 0);
     if v_qty < 1 or v_unit < 0 then raise exception 'INVALID_LINE'; end if;
     v_sub := v_sub + round(v_qty * v_unit, 2);
     v_cnt := v_cnt + 1;
@@ -209,7 +213,7 @@ begin
 
   if v_disc > v_sub then v_disc := v_sub; end if;
   v_tot := greatest(0, round(v_sub - v_disc, 2));
-  if v_tot < v_dep then raise exception 'DISCOUNT_EXCEEDS_PAID_DEPOSIT'; end if;
+  if v_disc > 0 and v_tot < v_dep then raise exception 'DISCOUNT_EXCEEDS_PAID_DEPOSIT'; end if;
   v_tax := case when v_rate > 0 then round(v_tot - (v_tot / (1 + v_rate)), 2) else 0 end;
 
   select * into s from sales where appointment_id = p_appt for update;
@@ -236,7 +240,11 @@ begin
 
   for ln in select * from jsonb_array_elements(p_lines) loop
     v_qty := coalesce((ln->>'qty')::int, 1);
-    v_unit := coalesce((ln->>'unit_price')::numeric, 0);
+    v_unit := (ln->>'unit_price')::numeric;
+    if v_unit is null and nullif((ln->>'service_id')::int, 0) is not null then
+      select price into v_unit from services where id = (ln->>'service_id')::int;
+    end if;
+    v_unit := coalesce(v_unit, 0);
     v_line_sub := round(v_qty * v_unit, 2);
     v_tech := coalesce(nullif((ln->>'technician_id')::int, 0), a.technician_id);
     v_tech_rate := 0;
@@ -244,7 +252,8 @@ begin
       select coalesce(commission_rate, 0) into v_tech_rate from technicians where id = v_tech;
     end if;
     insert into sale_items(sale_id, service_id, name, qty, unit_price, line_total, technician_id, commission_rate, commission_amount)
-    values (s.id, nullif((ln->>'service_id')::int, 0), left(trim(coalesce(ln->>'name', 'Service')), 120),
+    values (s.id, nullif((ln->>'service_id')::int, 0),
+            left(trim(coalesce(nullif(ln->>'name', ''), (select name from services where id = nullif((ln->>'service_id')::int, 0)), 'Service')), 120),
             v_qty, v_unit, v_line_sub, v_tech, v_tech_rate, round(v_line_sub * v_tech_rate, 2));
   end loop;
 

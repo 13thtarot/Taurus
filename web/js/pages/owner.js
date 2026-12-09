@@ -1772,7 +1772,11 @@ ${payoutRows(techPayouts)}`;
         if (a && (a.customerId || a.phone)) oInvLoadLoy(a.customerId, a.phone);
       }
       async function oSaveInv(payNow = true) {
-        const lines = OLN.filter((l) => l.service_id).map((l) => ({ service_id: +l.service_id, technician_id: l.technician_id ? +l.technician_id : null, ...(l.unit_price ? { unit_price: +l.unit_price } : {}) }));
+        const lines = OLN.filter((l) => l.service_id).map((l) => {
+          const sv = DB.SV.find((x) => x.id == l.service_id);
+          const unit = l.unit_price !== "" && +l.unit_price >= 0 ? +l.unit_price : (sv ? +sv.p : 0);
+          return { service_id: +l.service_id, name: l.name || (sv ? sv.n : "Service"), technician_id: l.technician_id ? +l.technician_id : null, unit_price: unit };
+        });
         if (!lines.length) return toast(OERR.NO_LINES);
         if (lines.some((l) => !l.technician_id)) return toast(OERR.TECHNICIAN_REQUIRED);
         const isDirectPos = !OINV.id, shouldAutoDone = isDirectPos || !!OINV.autoDone;

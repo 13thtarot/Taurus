@@ -746,7 +746,11 @@ function invoice(id){
   if(a&&(a.customer_id||a.customer_phone))invLoadLoy(a.customer_id,a.customer_phone);
 }
 async function saveInv(payNow=true){
-  const lines=LN.filter(l=>l.service_id).map(l=>({service_id:+l.service_id,technician_id:l.technician_id?+l.technician_id:null,...(l.unit_price?{unit_price:+l.unit_price}:{})}));
+  const lines=LN.filter(l=>l.service_id).map(l=>{
+    const sv=DB.SV.find(x=>x.id==l.service_id);
+    const unit=l.unit_price!==""&&+l.unit_price>=0?+l.unit_price:(sv?+sv.p:0);
+    return {service_id:+l.service_id,name:l.name||(sv?sv.n:"Service"),technician_id:l.technician_id?+l.technician_id:null,unit_price:unit};
+  });
   if(!lines.length)return toast(ERR.NO_LINES);
   if(lines.some(l=>!l.technician_id))return toast(ERR.TECHNICIAN_REQUIRED);
   const isDirectPos=!INV.id,shouldAutoDone=isDirectPos||!!INV.autoDone;
