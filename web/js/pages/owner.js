@@ -1658,7 +1658,7 @@ ${payoutRows(techPayouts)}`;
         const est = Math.max(0, sub - discAmt), paidOnline = OINV && OINV.dep ? OINV.dep : 0, overDisc = discAmt > 0 && est < paidOnline;
         const dep = Math.min(paidOnline, est), due = Math.max(0, est - dep);
         const isFullyPaidOnline = due <= 0 && paidOnline > 0 && est > 0;
-        const payBox = $("#o_inv_paybox"); if (payBox) payBox.style.display = due > 0 ? "block" : "none";
+        const payBox = $("#o_inv_paybox"); if (payBox) payBox.style.display = due > 0 && !(OINV && OINV.ticket) ? "block" : "none";
         const saveOnlyBtn = $("#o_inv_saveonly"); if (saveOnlyBtn) saveOnlyBtn.style.display = due > 0 ? "" : "none";
         const payBtn = $("#o_inv_paybtn"); if (payBtn) payBtn.textContent = due > 0 ? "Pay & Show Receipt" : "Complete & Show Receipt";
         const isCash = !OINV || OINV.method === "cash";
@@ -1785,9 +1785,14 @@ ${payoutRows(techPayouts)}`;
         const a = id && DB.appts.find((x) => x.id === id);
         const depPaid = a ? (a.saleDeposit > 0 ? a.saleDeposit : oDepPaid(a)) : 0;
         OINV = { id: id || null, ticket: !!(ticket && id), dep: depPaid, method: "cash", given: "", gcashRef: "", loyReward: 0, autoDone: true, custId: a ? (a.customerId || null) : null, phone: a ? (a.phone || "") : "" };
-        OLN = a
-          ? (a.rawItems && a.rawItems.length ? a.rawItems : a.items.map((sid) => ({ service_id: sid, name: (DB.SV.find((s) => s.id == sid) || {}).n || "Booked service" })))
-              .map((i) => ({ service_id: i.service_id, name: i.name, technician_id: a.staff || "", unit_price: "", locked: true }))
+        const booked = a ? (a.rawItems && a.rawItems.length ? a.rawItems : a.items.map((sid) => ({ service_id: sid, name: (DB.SV.find((s) => s.id == sid) || {}).n || "Booked service" }))) : [];
+        // A saved bill/ticket is reopened with all its lines (booked services stay locked, added services and add-ons stay editable),
+        // so saving again never drops what was added earlier.
+        const left = booked.map((i) => String(i.service_id));
+        OLN = a && a.saleId && (a.lines || []).length
+          ? a.lines.map((l) => { const k = left.indexOf(String(l.sid)); if (k >= 0) left.splice(k, 1); return { service_id: l.sid, name: l.n, technician_id: l.tech || a.staff || "", unit_price: String(l.u), locked: k >= 0 }; })
+          : a
+          ? booked.map((i) => ({ service_id: i.service_id, name: i.name, technician_id: a.staff || "", unit_price: "", locked: true }))
           : [{ service_id: "", technician_id: "", unit_price: "", locked: false }];
         const initType = a && a.saleDiscType === "loyalty" ? (/10%/.test(a.saleDiscReason || "") ? "loyalty10" : "loyalty5") : "none";
         ODISC = { type: initType };
@@ -1877,8 +1882,24 @@ ${payoutRows(techPayouts)}`;
             toast(doneErr ? "Bill fully paid." + doneNote(doneErr) : payNow && shouldAutoDone ? "Bill settled & appointment completed" : "Bill fully paid.", doneErr ? "err" : undefined);
             return await oRcpt(r.id);
           }
-          modal(); toast(OINV && OINV.ticket ? "Ticket saved. Take payment in Appointments when the service is done." : "Bill saved");
+          if (OINV && OINV.ticket) return oTicketSaved(OINV.id);
+          modal(); toast("Bill saved");
         } catch (e) { fail(e); }
+      }
+      // After Save ticket: offer to go straight to the bill in Appointments, or stay in the queue.
+      function oTicketSaved(id) {
+        const a = DB.appts.find((x) => x.id === id);
+        const rows = a && (a.lines || []).length ? a.lines.map((l) => `<div class="row" style="justify-content:space-between;padding:.15rem 0"><span>${esc(l.n)}</span><b>${oPhp(l.p)}</b></div>`).join("") : "";
+        modal(`<h3>Ticket saved</h3><p class="mute" style="margin-top:0">${a ? esc(a.name) + " · " + esc(a.code) : ""}</p>${rows ? `<div class="card" style="margin:0 0 .6rem;padding:.6rem .85rem">${rows}${a.saleStatus === "open" ? `<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);margin-top:.3rem;padding-top:.35rem"><span>Balance to pay</span><b>${oPhp(a.saleBalance)}</b></div>` : ""}</div>` : ""}<p class="mute">When the service is done, proceed to the bill in Appointments to take payment.</p>${MF(`<button class="btn w" onclick="modal()">Back to queue</button><button class="btn" onclick="oToBill('${id}')">Proceed to bill →</button>`)}`);
+      }
+      // Opens Appointments with this visit's bill (Bill & Pay) ready for payment.
+      function oToBill(id) {
+        modal();
+        go("appts");
+        const a = DB.appts.find((x) => x.id === id);
+        if (!a) return toast("This appointment could not be found. Refresh and try again.", "err");
+        if (a.saleStatus === "paid") return toast("This bill is already paid.");
+        setTimeout(() => oInvoice(id), 0);
       }
       function oPayCalc() {
         const m = $("#o_pm") && $("#o_pm").value, w = $("#o_pt_wrap"), rw = $("#o_pr_wrap"), chg = $("#o_p_chg");
@@ -2507,7 +2528,7 @@ ${payoutRows(techPayouts)}`;
           dur = Math.round((new Date(r.end_at) - new Date(r.start_at)) / 6e4),
           it = r.appointment_items || [],
           sale = Array.isArray(r.sales) ? r.sales[0] : r.sales,
-          lines = sale ? (sale.sale_items || []).map((l) => ({ n: l.name, p: +l.unit_price * l.quantity, tech: l.technician_id, rate: +l.commission_rate, sid: l.service_id })) : [],
+          lines = sale ? (sale.sale_items || []).map((l) => ({ n: l.name, p: +l.unit_price * l.quantity, u: +l.unit_price, tech: l.technician_id, rate: +l.commission_rate, sid: l.service_id })) : [],
           paid = (r.payments || []).filter((x) => x.status === "paid"),
           lo = it.reduce((t, i) => t + +i.unit_price, 0);
         return {

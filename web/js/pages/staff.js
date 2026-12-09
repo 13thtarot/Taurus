@@ -673,7 +673,7 @@ function invSumDraw(){
   const est=Math.max(0,sub-discAmt),paidOnline=INV&&INV.dep?INV.dep:0,overDisc=discAmt>0&&est<paidOnline;
   const dep=Math.min(paidOnline,est),due=Math.max(0,est-dep);
   const isFullyPaidOnline=due<=0&&paidOnline>0&&est>0;
-  const payBox=$("#inv_paybox");if(payBox)payBox.style.display=due>0?"block":"none";
+  const payBox=$("#inv_paybox");if(payBox)payBox.style.display=due>0&&!(INV&&INV.ticket)?"block":"none";
   const saveOnlyBtn=$("#inv_saveonly");if(saveOnlyBtn)saveOnlyBtn.style.display=due>0?"":"none";
   const payBtn=$("#inv_paybtn");if(payBtn)payBtn.textContent=due>0?"Pay & Show Receipt":"Complete & Show Receipt";
   const isCash=!INV||INV.method==="cash";
@@ -800,7 +800,11 @@ function invoice(id,ticket){
   const a=id&&findAppt(id),s=a&&sale(a);
   const depPaid=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0);
   INV={id:id||null,ticket:!!(ticket&&id),dep:depPaid,method:"cash",given:"",gcashRef:"",loyReward:0,autoDone:true,custId:a?(a.customer_id||null):null,phone:a?(a.customer_phone||""):""};
-  LN=a?(a.appointment_items||[]).map(i=>({service_id:i.service_id,name:i.name,technician_id:a.technician_id||"",unit_price:"",locked:true})):[{service_id:"",technician_id:"",unit_price:"",locked:false}];
+  // A saved bill/ticket is reopened with all its lines (booked services locked, added ones editable), so saving again keeps the add-ons.
+  const left=a?(a.appointment_items||[]).map(i=>String(i.service_id)):[];
+  LN=a&&s&&(s.sale_items||[]).length
+    ?s.sale_items.map(l=>{const k=left.indexOf(String(l.service_id));if(k>=0)left.splice(k,1);return {service_id:l.service_id,name:l.name,technician_id:l.technician_id||a.technician_id||"",unit_price:String(+l.unit_price),locked:k>=0};})
+    :a?(a.appointment_items||[]).map(i=>({service_id:i.service_id,name:i.name,technician_id:a.technician_id||"",unit_price:"",locked:true})):[{service_id:"",technician_id:"",unit_price:"",locked:false}];
   const initType=s&&s.discount_type==="loyalty"?(/10%/.test(s.discount_reason||"")?"loyalty10":"loyalty5"):"none";
   DISC={type:initType};
   modal(`<div class="inv-pos">
@@ -887,9 +891,24 @@ async function saveInv(payNow=true){
       toast(doneErr?"Bill fully paid."+doneNote(doneErr):payNow&&shouldAutoDone?"Bill settled & appointment completed":"Bill fully paid.",doneErr?"err":undefined);
       return await rcpt(r.id);
     }
+    if(INV&&INV.ticket)return ticketSaved(INV.id);
     modal();
-    toast(INV&&INV.ticket?"Ticket saved. Take payment in Appointments when the service is done.":"Bill saved");
+    toast("Bill saved");
   }catch(e){fail(e)}
+}
+// After Save ticket: offer to go straight to the bill in Appointments, or stay in the queue.
+function ticketSaved(id){
+  const a=findAppt(id),s=a&&sale(a),items=(s&&s.sale_items)||[];
+  const rows=items.map(l=>`<div class="row" style="justify-content:space-between;padding:.15rem 0"><span>${esc(l.name)}</span><b>${php(+l.unit_price*(l.quantity||1))}</b></div>`).join("");
+  modal(`<h3>Ticket saved</h3><p class="mute" style="margin-top:0">${a?esc(a.customer_name)+" · "+esc(a.code):""}</p>${rows?`<div class="card" style="margin:0 0 .6rem;padding:.6rem .85rem">${rows}${s&&s.status==="open"?`<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);margin-top:.3rem;padding-top:.35rem"><span>Balance to pay</span><b>${php(s.balance_due)}</b></div>`:""}</div>`:""}<p class="mute">When the service is done, proceed to the bill in Appointments to take payment.</p>${MF(`<button class="btn w" onclick="modal()">Back to queue</button><button class="btn" onclick="toBill('${id}')">Proceed to bill →</button>`)}`);
+}
+// Opens Appointments with this visit's bill ready for payment.
+function toBill(id){
+  modal();go("appts");
+  const a=findAppt(id),s=a&&sale(a);
+  if(!a)return toast("This appointment could not be found. Refresh and try again.");
+  if(s&&s.status==="paid")return toast("This bill is already paid.");
+  setTimeout(()=>invoice(id),0);
 }
 function payCalc(){
   const m=$("#pm")&&$("#pm").value,w=$("#pt_wrap"),rw=$("#pr_wrap"),chg=$("#p_chg");
