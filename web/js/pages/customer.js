@@ -74,31 +74,10 @@
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120">${art}</svg>`;
         return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
       };
-      // Real studio nail photos in web/img/<key>.webp mapped to matching services (owner-uploaded image_url still wins).
-      const SVPH = [
-        [/kids/i, "hearts"], [/french/i, "french"], [/cat-eye|velvet/i, "mauve"],
-        [/soft ?gel|extension|polygel/i, "emerald"], [/biab|builder|milky/i, "milky"],
-        [/self-care|spa|paraffin/i, "seashell"], [/full glam|package|combo/i, "berry"],
-        [/glitter|gold|flake/i, "goldflake"], [/hand-painted|painted/i, "candy"],
-        [/complex|burgundy|wine/i, "wine"], [/super|holiday|christmas/i, "holiday"],
-        [/character|custom|anime|cartoon/i, "fruit"], [/3d floral|floral|flower/i, "florals"],
-        [/charm|pearl|lace|ribbon/i, "lace"], [/3d|emboss|sculpt/i, "dark"],
-        [/sticker|decal|star/i, "star"], [/chrome|mirror|aurora/i, "cobalt"],
-        [/ombre|gradient|aura/i, "ombre"], [/gel/i, "blue"],
-        [/pedi/i, "seashell"], [/mani|classic|regular|basic/i, "milky"],
-      ];
-      const SVPOOL = ["french", "milky", "florals", "mauve", "goldflake", "ombre", "seashell", "berry", "blue", "candy", "cobalt", "emerald", "fruit", "hearts", "holiday", "lace", "star", "wine", "dark"];
-      const svPhoto = (s) => {
-        const text = `${s.n || ""} ${s.g || ""}`;
-        const h = SVPH.find(([re]) => re.test(text));
-        const key = h ? h[1] : SVPOOL[Math.abs(Number(s.id) || 0) % SVPOOL.length];
-        return `img/${key}.webp`;
-      };
-      const svImg = (s, big) => {
-        const candidate = s.image_url || s.imageUrl || s.photo_url || s.img || "";
-        return typeof candidate === "string" && /^(https?:\/\/|data:image\/)/i.test(candidate)
-          ? candidate
-          : svPhoto(s, big) || svgArt(s);
+      // Service pictures come from service-photos.js, shared with the Owner Portal so both show the same picture
+      // (owner-uploaded image_url wins, otherwise a matching studio photo).
+      const svImg = (s) => {
+        return (window.svPictureFor && window.svPictureFor(s)) || svgArt(s);
       };
       function togglePassword(id, button) {
         const input = document.getElementById(id);

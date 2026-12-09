@@ -70,11 +70,9 @@
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120">${art}</svg>`;
         return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
       };
+      // Same picture as the customer site (service-photos.js): the uploaded one, otherwise the matching studio photo.
       const svImg = (s) => {
-        const candidate = s.image_url || s.imageUrl || s.photo_url || s.img || "";
-        return typeof candidate === "string" && /^(https?:\/\/|data:image\/)/i.test(candidate)
-          ? candidate
-          : svgArt(s);
+        return (window.svPictureFor && window.svPictureFor(s)) || svgArt(s);
       };
       function togglePassword(id, button) {
         const input = document.getElementById(id);

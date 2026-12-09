@@ -214,8 +214,13 @@ for (const portal of portals) {
 }
 
 // Verify every photo in customer.js SVPOOL exists on disk
-const custJs = fs.readFileSync(path.join(WEB, "js", "pages", "customer.js"), "utf8");
-const poolMatch = custJs.match(/const SVPOOL = \[([^\]]+)\]/);
+const photoJs = fs.readFileSync(path.join(WEB, "js", "pages", "service-photos.js"), "utf8");
+const poolMatch = photoJs.match(/var SVPOOL = \[([^\]]+)\]/);
+for (const [page, script] of [["customer-ui-enhanced.html", "customer.js"], ["owner-ui-enhanced.html", "owner.js"]]) {
+  const html = fs.readFileSync(path.join(WEB, page), "utf8");
+  const a = html.indexOf("js/pages/service-photos.js"), b = html.indexOf(`js/pages/${script}`);
+  check(`${page} loads service-photos.js before ${script} (same service pictures in both)`, a > -1 && a < b);
+}
 const keys = poolMatch ? [...poolMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
 check("SVPOOL photo keys parsed (19 photos)", keys.length === 19, `found ${keys.length}`);
 for (const k of keys) {
