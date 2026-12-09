@@ -15,7 +15,7 @@ export async function allAppointments() {
 }
 /** Any appointments currently in service across all dates so unfinished bills are never hidden by the day picker. */
 export async function openActiveAppointments() {
-  return must(await sb.from("appointments").select(APPT).eq("status", "service").order("start_at", { ascending: false }).limit(50));
+  return must(await sb.from("appointments").select(APPT).in("status", ["waiting", "service"]).order("start_at", { ascending: false }).limit(50));
 }
 export const appointmentHistory = async (id) =>
   must(await sb.from("appointment_history").select("*").eq("appointment_id", id).order("created_at"));

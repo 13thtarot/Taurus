@@ -337,7 +337,7 @@ function appts(){
 }
 function activeQueue(){
   const seen=new Set(),all=[];
-  [...(DB.appts||[]),...(DB.openSvc||[])].forEach(a=>{if(a&&["waiting","service"].includes(a.status)&&!seen.has(a.id)){seen.add(a.id);all.push(a);}});
+  [...(DB.appts||[]),...(DB.openSvc||[]),...(DB.allAppts||[])].forEach(a=>{if(a&&["waiting","service"].includes(a.status)&&!seen.has(a.id)){seen.add(a.id);all.push(a);}});
   const nSvc=all.filter(a=>a.status==="service").length,
     nWait=all.filter(a=>a.status==="waiting").length,
     nOpen=all.filter(a=>{const s=sale(a);return a.status==="service"&&(!s||s.status!=="paid");}).length;
