@@ -111,9 +111,7 @@ check("Unified single login page redirects Owner & Staff straight to their porta
 check("Google OAuth login & auto-profile sync wired in Login & Sign-up",
   customerPageTxt.includes("doGoogleLogin()") && customerPageTxt.includes("Continue with Google") &&
   fs.readFileSync(path.join(WEB, "js", "auth.js"), "utf8").includes("signInWithGoogle") &&
-  fs.readFileSync(path.join(WEB, "js", "auth.js"), "utf8").includes("syncOAuthProfile") &&
-  fs.readFileSync(path.join(WEB, "js", "auth.js"), "utf8").includes("verifyGoogle2faCode") &&
-  customerPageTxt.includes("2-Step Verification"));
+  fs.readFileSync(path.join(WEB, "js", "auth.js"), "utf8").includes("syncOAuthProfile"));
 check("Chrome/browser notifications & near-schedule alerts wired for customers",
   customerPageTxt.includes("enableBrowserNotifs()") && customerPageTxt.includes("checkNearAppts()") &&
   customerPageTxt.includes("QUICK.includes(P) && !hasSession"));

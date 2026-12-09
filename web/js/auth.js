@@ -91,12 +91,7 @@ export async function syncOAuthProfile() {
 }
 
 export async function signOut() {
-  try {
-    localStorage.removeItem("ft-owner-auth");
-    localStorage.removeItem("ft-staff-auth");
-    sessionStorage.removeItem("ft_google_2fa_ok");
-    sessionStorage.removeItem("ft_google_2fa_need");
-  } catch (e) { /* ignore */ }
+  try { localStorage.removeItem("ft-owner-auth"); localStorage.removeItem("ft-staff-auth"); } catch (e) { /* ignore */ }
   return sb.auth.signOut();
 }
 export const currentUser = async () => (await sb.auth.getSession()).data.session?.user ?? null;
@@ -233,76 +228,27 @@ export async function oauthFromUrl() {
     return { error: String(errDesc).replace(/\+/g, " ") };
   }
 
-  const is2faReturn = q.get("g2fa") === "ok";
-
   // PKCE flow (?code=...)
   const code = q.get("code");
   if (code) {
-    const { data, error } = await sb.auth.exchangeCodeForSession(code);
-    q.delete("code"); q.delete("g2fa");
+    const { error } = await sb.auth.exchangeCodeForSession(code);
+    q.delete("code");
     const qs = q.toString();
     history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
     if (error) return { error: error.message || "Google sign-in could not be completed. Please try again." };
-    if (is2faReturn && data && data.user) {
-      try { sessionStorage.setItem("ft_google_2fa_ok", data.user.id); sessionStorage.removeItem("ft_google_2fa_need"); } catch (e) {}
-      return "2fa_verified";
-    }
     return true;
   }
 
   // Implicit flow (#access_token=...&refresh_token=...)
   const at = h.get("access_token");
   if (at) {
-    const { data, error } = await sb.auth.setSession({ access_token: at, refresh_token: h.get("refresh_token") || "" });
-    q.delete("g2fa");
-    const qs = q.toString();
-    history.replaceState(null, "", location.pathname + (qs ? "?" + qs : ""));
+    const { error } = await sb.auth.setSession({ access_token: at, refresh_token: h.get("refresh_token") || "" });
+    history.replaceState(null, "", location.pathname + location.search);
     if (error) return { error: error.message || "Google sign-in could not be completed. Please try again." };
-    if (is2faReturn && data && data.user) {
-      try { sessionStorage.setItem("ft_google_2fa_ok", data.user.id); sessionStorage.removeItem("ft_google_2fa_need"); } catch (e) {}
-      return "2fa_verified";
-    }
     return true;
   }
 
   return null;
-}
-
-/** Sends a one-time verification code to the user's Google email for 2-step double-safety sign-in. */
-export async function sendGoogle2faCode(email) {
-  const clean = String(email || "").trim().toLowerCase();
-  if (!clean) throw new Error("No email found on this Google account.");
-  const { error } = await sb.auth.signInWithOtp({
-    email: clean,
-    options: {
-      shouldCreateUser: false,
-      emailRedirectTo: location.origin + location.pathname + "?g2fa=ok",
-    },
-  });
-  if (error) {
-    const m = (error.message || "").toLowerCase();
-    if (m.includes("rate limit") || m.includes("seconds") || m.includes("too many")) {
-      throw new Error("A code was just sent. Please wait a minute before requesting a new one.");
-    }
-    throw new Error(error.message || "Could not send verification code. Please try again.");
-  }
-  return true;
-}
-
-/** Verifies the email OTP code entered by the user to complete Google 2-step authentication. */
-export async function verifyGoogle2faCode(email, token) {
-  const cleanEmail = String(email || "").trim().toLowerCase();
-  const cleanToken = String(token || "").replace(/\D/g, "").slice(0, 8);
-  if (cleanToken.length < 6) throw new Error("Enter the 6-digit verification code sent to your email.");
-  const { data, error } = await sb.auth.verifyOtp({ email: cleanEmail, token: cleanToken, type: "email" });
-  if (error) {
-    const m = (error.message || "").toLowerCase();
-    if (m.includes("expired") || m.includes("invalid")) {
-      throw new Error("That verification code is invalid or expired. Check your Gmail or click Resend code.");
-    }
-    throw new Error(error.message || "Verification failed. Please try again.");
-  }
-  return data.user;
 }
 
 /** Saves the new password for the signed-in (recovering) user. */
