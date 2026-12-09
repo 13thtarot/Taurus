@@ -4,7 +4,8 @@ export { portalUrl };
 export async function signUp({ email, password, username, phone, fullName = "" }) {
   const { data, error } = await sb.auth.signUp({
     email, password,
-    options: { data: { username, phone, full_name: fullName } },
+    // The confirmation email's link comes back to this page (it also carries the 6-digit code).
+    options: { data: { username, phone, full_name: fullName }, emailRedirectTo: location.origin + location.pathname + "?confirmed=1" },
   });
   if (error) {
     const m = (error.message || "").toLowerCase();
@@ -14,7 +15,40 @@ export async function signUp({ email, password, username, phone, fullName = "" }
     if (m.includes("email")) throw new Error("Please enter a valid email address.");
     throw new Error("We couldn't create your account right now. Please try again.");
   }
+  // With email confirmation on, Supabase answers a sign-up for an already confirmed email with an empty user.
+  if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    throw new Error("An account with this email already exists. Log in instead.");
+  }
   return data;            // { user, session } (session is null when email confirmation is required)
+}
+
+/** Confirms a new account with the 6-digit code from the confirmation email, then signs the customer in. */
+export async function verifySignupCode(email, code) {
+  const token = String(code || "").replace(/\D/g, "");
+  if (token.length < 6) throw new Error("Enter the full code from the email.");
+  let { data, error } = await sb.auth.verifyOtp({ email, token, type: "signup" });
+  if (error) {
+    const retry = await sb.auth.verifyOtp({ email, token, type: "email" });
+    if (!retry.error) ({ data, error } = retry);
+  }
+  if (error) {
+    const m = (error.message || "").toLowerCase();
+    if (m.includes("expired")) throw new Error("That code has expired. Send a new code and try again.");
+    if (m.includes("rate limit") || m.includes("too many")) throw new Error("Too many tries. Please wait a few minutes and try again.");
+    if (m.includes("invalid") || m.includes("token") || m.includes("otp")) throw new Error("That code isn't right. Check the latest email and try again.");
+    throw new Error("We couldn't check the code right now. Please try again.");
+  }
+  return data;
+}
+
+/** Sends the confirmation email (code and link) again. */
+export async function resendSignupCode(email) {
+  const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.origin + location.pathname + "?confirmed=1" } });
+  if (error) {
+    const m = (error.message || "").toLowerCase();
+    if (m.includes("rate limit") || m.includes("too many") || m.includes("seconds")) throw new Error("Please wait a minute before asking for another code.");
+    throw new Error("We couldn't send a new code right now. Please try again.");
+  }
 }
 
 /** Accepts email OR username, like the existing portals. */
@@ -28,7 +62,12 @@ export async function signIn(identifier, password) {
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
   if (error) {
     const m = (error.message || "").toLowerCase();
-    if (m.includes("not confirmed")) throw new Error("Please confirm your email first. Check your inbox for the confirmation link, then log in.");
+    if (m.includes("not confirmed")) {
+      // The page shows the code screen for this email instead of a plain error.
+      const e = new Error("Please confirm your email first. Enter the code we emailed you.");
+      e.code = "EMAIL_NOT_CONFIRMED"; e.email = email;
+      throw e;
+    }
     if (m.includes("invalid login")) throw new Error("Incorrect email, username or password. Please try again.");
     if (m.includes("rate limit") || m.includes("too many")) throw new Error("Too many attempts. Please wait a few minutes and try again.");
     throw new Error("We couldn't log you in right now. Please try again.");
@@ -234,9 +273,18 @@ export async function oauthFromUrl() {
   const h = new URLSearchParams(location.hash.replace(/^#/, ""));
   if (h.get("type") === "recovery") return null;
 
+  // A link from the "confirm your email" message (not Google): ?confirmed=1 is added by signUp / resendSignupCode.
+  const fromEmail = q.get("confirmed") === "1" || h.get("type") === "signup";
+  if (q.has("confirmed")) {
+    q.delete("confirmed");
+    const qs = q.toString();
+    history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+  }
+
   const errDesc = q.get("error_description") || h.get("error_description") || q.get("error") || h.get("error");
   if (errDesc) {
     history.replaceState(null, "", location.pathname);
+    if (fromEmail) return { confirmed: true, error: "This confirmation link has expired or was already used. Log in, or enter the code from the email." };
     return { error: String(errDesc).replace(/\+/g, " ") };
   }
 
@@ -247,8 +295,10 @@ export async function oauthFromUrl() {
     q.delete("code");
     const qs = q.toString();
     history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+    // A confirmation link opened in another browser: the email is confirmed, but this browser can't sign in by itself.
+    if (error && fromEmail) return { confirmed: true, error: "Your email is confirmed. Please log in to continue." };
     if (error) return { error: error.message || "Google sign-in could not be completed. Please try again." };
-    return true;
+    return fromEmail ? { confirmed: true } : true;
   }
 
   // Implicit flow (#access_token=...&refresh_token=...)
@@ -256,8 +306,9 @@ export async function oauthFromUrl() {
   if (at) {
     const { error } = await sb.auth.setSession({ access_token: at, refresh_token: h.get("refresh_token") || "" });
     history.replaceState(null, "", location.pathname + location.search);
+    if (error && fromEmail) return { confirmed: true, error: "Your email is confirmed. Please log in to continue." };
     if (error) return { error: error.message || "Google sign-in could not be completed. Please try again." };
-    return true;
+    return fromEmail ? { confirmed: true } : true;
   }
 
   return null;

@@ -487,7 +487,53 @@ ${reviewsSection()}
         } catch (e) { err(e.message); }
       }
       const googleBtn = (label) => `<button type="button" class="btn-google" onclick="doGoogleLogin()"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>${label}</span></button><div class="auth-or"><span>or</span></div>`;
-      const login = () =>
+      /* ---------- email confirmation by code: after sign-up, or when an unconfirmed account tries to log in ---------- */
+      let VF = null; // { email, err, info, busy, until (resend allowed after this time) }
+      const VF_WAIT = 60; // seconds before another code can be sent
+      const vfLeft = () => (VF && VF.until ? Math.max(0, Math.ceil((VF.until - Date.now()) / 1000)) : 0);
+      const verifyScreen = () =>
+        W(`<div class="card auth"><h2>Confirm your email</h2><p>We sent a 6-digit code to <b>${esc(VF.email)}</b>. Enter it below to finish setting up your account.</p>${VF.info ? `<div class="msg ok">${esc(VF.info)}</div>` : ""}<label for="vf_c">Verification code</label><input id="vf_c" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" style="letter-spacing:.3em;font-size:1.2rem;text-align:center" oninput="this.value=this.value.replace(/\\D/g,'')" onkeydown="if(event.key==='Enter')doVerify()">${VF.err ? `<div class="msg">${esc(VF.err)}</div>` : ""}<p><button class="btn" style="width:100%" ${VF.busy ? "disabled" : ""} onclick="doVerify()">${VF.busy ? "Checking..." : "Confirm email"}</button></p><p class="mute" style="margin:.3rem 0"><small>No email after a few minutes? Check your spam or promotions folder.</small></p><p style="margin:.3rem 0"><button id="vf_rs" type="button" class="btn w sm" ${vfLeft() ? "disabled" : ""} onclick="doResendCode()">${vfLeft() ? `Send a new code in ${vfLeft()}s` : "Send a new code"}</button></p><small>Wrong email? <a class="pr" href="#/signup" onclick="event.preventDefault();VF=null;go('signup')">Sign up again</a> · <a class="pr" href="#/login" onclick="event.preventDefault();VF=null;go('login')">Back to log in</a></small></div>`, 460);
+      let vfTimer = null;
+      function vfTick() { // keeps the "Send a new code in Ns" button counting down
+        clearInterval(vfTimer);
+        vfTimer = setInterval(() => {
+          const b = document.getElementById("vf_rs"), s = vfLeft();
+          if (!VF || !b) { clearInterval(vfTimer); return; }
+          b.disabled = s > 0; b.textContent = s > 0 ? `Send a new code in ${s}s` : "Send a new code";
+          if (!s) clearInterval(vfTimer);
+        }, 1000);
+      }
+      function startVerify(email, info) {
+        VF = { email, info: info || "", err: "", busy: false, until: Date.now() + VF_WAIT * 1000 };
+        go(P === "signup" ? "signup" : "login"); render(); vfTick();
+        setTimeout(() => { const c = document.getElementById("vf_c"); if (c) c.focus(); }, 50);
+      }
+      async function doVerify() {
+        if (!VF || VF.busy) return;
+        const code = ((document.getElementById("vf_c") || {}).value || "").trim();
+        if (!/^\d{6,10}$/.test(code)) { VF.err = "Enter the code from the email (numbers only)."; render(); return; }
+        VF.busy = true; VF.err = ""; render();
+        try {
+          await FN.verifySignupCode(VF.email, code);
+          VF = null;
+          if (!(await startSession())) { await FN.signOut(); return go("login"); }
+          notice("Your email is confirmed. Welcome to Fairytale Nails!", { title: "Account ready", tone: "ok" });
+          afterLogin();
+        } catch (e) {
+          if (VF) { VF.busy = false; VF.err = (e && e.message) || "That code isn't right."; render(); }
+        }
+      }
+      async function doResendCode() {
+        if (!VF || vfLeft()) return;
+        VF.err = ""; VF.info = "";
+        try {
+          await FN.resendSignupCode(VF.email);
+          VF.info = "A new code is on its way. Use the code in the newest email.";
+          VF.until = Date.now() + VF_WAIT * 1000;
+        } catch (e) { VF.err = (e && e.message) || "We couldn't send a new code."; }
+        render(); vfTick();
+      }
+      const login = () => VF ? verifyScreen() :
         W(
           `<div class="card auth"><h2>Welcome back</h2><p class="mute">Log in with your Fairytale Nails account or continue with Google.</p>${googleBtn("Continue with Google")}<label for="li_u">Email or username</label><input id="li_u" type="text" autocomplete="username" autocapitalize="none" placeholder="you@example.com"><label for="li_p">Password</label><div class="pwrow"><input id="li_p" type="password" autocomplete="current-password" placeholder="Enter your password" onkeydown="if(event.key==='Enter')doLogin()"><button class="eye" type="button" onclick="togglePassword('li_p',this)">Show</button></div><p style="margin:.4rem 0 0;text-align:right"><a class="pr" href="#/forgot-password" onclick="event.preventDefault();FG={};go('forgot')"><small>Forgot password?</small></a></p><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doLogin()">Log in</button></p><small>New here? <a class="pr" href="#/signup" onclick="event.preventDefault();go('signup')">Create an account</a></small></div>`,
           460,
@@ -637,7 +683,7 @@ ${reviewsSection()}
         <p>Final prices for custom, character, or 3D hand-painted nail art are confirmed after our nail artists review your reference photo. Registered loyalty card members earn <b>5% off on their 5th completed visit</b> and <b>10% off on their 10th completed visit</b> (repeating 10-visit cycle).</p>
         <p style="margin-top:1.2rem"><button class="btn w sm" onclick="go('privacy')">Read Privacy Policy →</button> <button class="btn sm" onclick="go('home')">Back to Home</button></p>
       </div>`, 760);
-      const signup = () =>
+      const signup = () => VF ? verifyScreen() :
         W(
           `<div class="card auth"><h2>Create your account</h2><p class="mute">Sign up with Google (auto-fills your name &amp; username) or with email below.</p>${googleBtn("Sign up with Google")}<label for="su_n">Full name</label><input id="su_n" autocomplete="name" placeholder="e.g. Maria Santos" maxlength="60" oninput="pwCheck()"><label for="su_e">Email address</label><input id="su_e" type="email" autocomplete="email" placeholder="you@example.com" oninput="pwCheck()">${phoneFld("su_p", "Mobile number", "")}<label for="su_w">Password</label><div class="pwrow"><input id="su_w" type="password" autocomplete="new-password" placeholder="Create a strong password" maxlength="72" oninput="pwCheck()"><button class="eye" type="button" onclick="togglePassword('su_w',this)">Show</button></div><div class="pwm" id="pwm" data-s="0"><i></i><i></i><i></i><i></i><b></b></div><ul class="pwl" id="pwl">${PWR.map(([t]) => `<li>• ${t}</li>`).join("")}</ul><label for="su_w2">Confirm password</label><div class="pwrow"><input id="su_w2" type="password" autocomplete="new-password" placeholder="Type it again" maxlength="72" oninput="pwCheck()" onkeydown="if(event.key==='Enter')doSignup()"><button class="eye" type="button" onclick="togglePassword('su_w2',this)">Show</button></div><small class="fhint" id="su_w2_h">Type the same password again.</small><label class="agree" style="margin-top:.8rem"><input type="checkbox" id="su_ag"> I agree to the <a class="pr" href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy (RA 10173)</a> and <a class="pr" href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a>.</label><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doSignup()">Create account</button></p><small>Already have an account? <a class="pr" href="#/login" onclick="event.preventDefault();go('login')">Log in</a></small></div>`,
           480,
@@ -1688,7 +1734,11 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           if (rec) { RS = rec; P = "reset"; }
           else {
             const oa = await (FN.raw || FN).oauthFromUrl().catch((e) => ({ error: (e && e.message) || "Google sign-in failed." }));
-            if (oa && oa.error) {
+            if (oa && oa.confirmed) {
+              // Came back from the link in the confirmation email.
+              if (oa.error) { P = "login"; setTimeout(() => notice(oa.error, { title: "Email confirmation", tone: /confirmed/i.test(oa.error) ? "ok" : "warn" }), 250); }
+              else setTimeout(() => notice("Your email is confirmed. Welcome to Fairytale Nails!", { title: "Account ready", tone: "ok" }), 250);
+            } else if (oa && oa.error) {
               setTimeout(() => notice(oa.error, { title: "Google Sign-In", tone: "err" }), 250);
             } else if (oa === true) {
               if (window.Loader) Loader.setLabel("Finishing Google sign-in…");
@@ -1768,6 +1818,12 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           afterLogin();
         } catch (e) {
           const m = String((e && e.message) || "");
+          if (e && e.code === "EMAIL_NOT_CONFIRMED" && e.email) {
+            // Send a fresh code (the first one may have expired) and show the code screen.
+            let info = "Your email isn't confirmed yet. We sent you a new code.";
+            try { await FN.resendSignupCode(e.email); } catch (x) { info = "Your email isn't confirmed yet. Enter the code from your email, or send a new one in a minute."; }
+            return startVerify(e.email, info);
+          }
           if (/invalid login credentials/i.test(m)) {
             err("Wrong email/username or password. If you created this account with Google, click “Continue with Google” above — you can then set a password in Account to log in with email & password too.");
           } else err(m);
@@ -1786,7 +1842,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         if (bad) { err(bad[1]); shake(bad[0]); document.getElementById(bad[0]).focus(); pwCheck(); return; }
         try {
           const r = await FN.signUp({ email: e, password: w, phone: p, fullName: n });
-          if (!r.session) return ($("#ae").innerHTML = '<div class="msg ok">Account created. Check your email to confirm it, then log in.</div>');
+          if (!r.session) return startVerify(e, "Account created. Check your email for the code.");
           await startSession();
           afterLogin();
         } catch (x) {
