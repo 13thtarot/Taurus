@@ -26,7 +26,7 @@ Everyone signs in from one page, `/#/login`, with one shared Supabase Auth sessi
 ### Customer Portal (`/`)
 - **Services & Prices** with real studio nail photography, duration estimates, package deals, and prices with no VAT added.
 - **Online Booking** with server-side slot locking (`get_available_slots`, `create_booking_hold`), optional nail art reference photo upload, and 15-minute payment hold.
-- **GCash-only Receipt Upload** (₱250 down payment for ₱500+ bookings; full payment under ₱500; on a loyalty reward visit the 5% / 10% comes off a full payment). The 13-digit numeric GCash reference number is read from the screenshot on the customer's device (OCR, including dark-mode screenshots) and can always be corrected by hand. Re-upload is supported if staff ask for a clearer screenshot.
+- **GCash-only Receipt Upload** (₱250 down payment for ₱250+ bookings; full payment under ₱250; on a loyalty reward visit the 5% / 10% comes off a full payment). The 13-digit numeric GCash reference number is read from the screenshot on the customer's device (OCR, including dark-mode screenshots) and can always be corrected by hand. Re-upload is supported if staff ask for a clearer screenshot.
 - **Profile pictures**, booking details with the uploaded receipt, and a GPS map of the studio on the Home and About Us pages.
 - **Digital Loyalty Card** (10-stamp repeating cycle: **5% off on 5th visit**, **10% off on 10th visit**). A reward that couldn't be taken off because that visit was already paid in full in advance is kept for the next visit.
 - **Verified Reviews & Ratings** on completed visits, displayed on the Home & About Us pages.
@@ -65,7 +65,7 @@ Taurus/
 ├── scripts/
 │   └── verify.mjs                  # Smoke tests & regression checks
 ├── supabase/
-│   ├── migrations/                 # Ordered SQL migrations (20260101000008 .. 20260101000041)
+│   ├── migrations/                 # Ordered SQL migrations (20260101000008 .. 20260101000042)
 │   └── functions/
 │       └── send-notification/      # Emails booking notices (confirmed, cancelled, reminders) via Gmail SMTP or Resend
 └── web/
@@ -89,7 +89,7 @@ Taurus/
 ## Setup & Deployment
 
 ### 1. Supabase Database Migrations
-Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` through `0041`) inside the **Supabase SQL Editor**. Recent ones:
+Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` through `0042`) inside the **Supabase SQL Editor**. Recent ones:
 - `0024_downpayment_threshold.sql` — Full payment under ₱500, ₱250 down payment from ₱500
 - `0025_profile_pictures.sql` — Customer profile pictures (`avatars` storage bucket)
 - `0026_priority1_salon_flow.sql` — Staff reschedule & receipt re-upload grace window
@@ -108,6 +108,7 @@ Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` throug
 - `0039_realtime_settings_catalog.sql` — Live updates for services, technicians, business settings, days off, gallery, end-of-day closings and reviews
 - `0040_two_hour_reminders.sql` — A second reminder about 2 hours before the booking (the day-before one stays); the reminder job runs every 15 minutes
 - `0041_services_through_lunch.sql` — Long services may run through the lunch break; a booking just can't start during lunch
+- `0042_downpayment_from_250.sql` — Down payment threshold lowered to ₱250: under ₱250 is paid in full, ₱250 and up may pay the down payment
 
 ### 2. Automated Verification
 Run the built-in smoke test suite to check JS syntax, `vercel.json` routes & CSP, HTML metadata, asset links, and regression guards:

@@ -409,7 +409,7 @@
         const steps = [
           "Choose your services",
           "Pick a technician and a free time",
-          `Pay by GCash: a ₱${DB.deposit} down payment for ₱500+ bookings, the full amount below that`,
+          `Pay by GCash: a ₱${DB.deposit} down payment for ₱${DP_MIN}+ bookings, the full amount below that`,
           "We confirm once we've checked your payment",
         ];
         const addr = c.address || "16 Holy Spirit Drive, Don Antonio, Quezon City";
@@ -610,7 +610,7 @@ ${reviewsSection()}
       const services = () => {
         const fams = SVT === "All" ? FAM : FAM.filter((f) => f[0] === SVT);
         return W(
-          `<h2>Services &amp; Prices</h2><p class="mute">Prices are in Philippine pesos. Bookings of ₱500 or more can be held with a ₱${DB.deposit} down payment; bookings under ₱500 are paid in full. Either way, your payment is deducted from your bill. Nail art prices are confirmed after the salon reviews your reference design.</p>
+          `<h2>Services &amp; Prices</h2><p class="mute">Prices are in Philippine pesos. Bookings of ₱${DP_MIN} or more can be held with a ₱${DB.deposit} down payment; bookings under ₱${DP_MIN} are paid in full. Either way, your payment is deducted from your bill. Nail art prices are confirmed after the salon reviews your reference design.</p>
 <div class="svnav"><div class="svfam" role="tablist">${["All", ...FAM.map((f) => f[0])].map((t) => `<button role="tab" class="chip ${SVT === t ? "on" : ""}" onclick="SVT='${t}';render()">${t}${t === "All" ? "" : ` <small>(${SVA().filter((s) => FAM.find((f) => f[0] === t)[1](s.g || "")).length})</small>`}</button>`).join("")}</div>${SVT === "Services" ? `<div class="svjump" aria-label="Jump to a type of service"><span class="mute">Jump to:</span>${fams.flatMap(([, test]) => GR.filter(test)).filter((g) => SVA().some((s) => s.g === g)).map((g) => `<button class="jchip" data-g="g-${g.replace(/\W+/g, "-")}" onclick="svTo(this.dataset.g)">${esc(g)}</button>`).join("")}</div>` : ""}</div>
 ${fams.map(([name, test, blurb]) => {
             const groups = GR.filter(test).map(groupBlock).join("");
@@ -763,8 +763,9 @@ ${reviewsSection()}
             ? durT(dmax())
             : durT(sm("d")) + " to " + durT(dmax());
       // TC-01: what the customer pays now. The down payment never exceeds the booking's estimated total.
-      // Down payment threshold: bookings under ₱500 are paid in full (no down payment option); ₱500 and up may pay the down payment.
-      const DP_MIN = 500, needsDown = (lo) => lo >= DP_MIN;
+      // Down payment threshold: bookings under ₱250 are paid in full (no down payment option); ₱250 and up may pay the down payment.
+      // Must match submit_payment_receipt (migration 0042) and PB_DP_MIN in phonebook.js.
+      const DP_MIN = 250, needsDown = (lo) => lo >= DP_MIN;
       // The payment choice that applies: under the threshold it is always the full amount, whatever was picked before.
       const payOptFor = (lo, opt) => (needsDown(lo) ? opt || "down" : "full");
       // A loyalty reward (5% / 10%) comes off a full online payment; the database works out the same amount.

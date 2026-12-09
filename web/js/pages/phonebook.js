@@ -47,7 +47,7 @@ function pbSalonClosed() {
   if (nowM < h.o || nowM >= h.c) return "Salon is currently outside operating hours (" + pbTime(h.o) + " – " + pbTime(h.c) + ").";
   return "";
 }
-var PB_DP_MIN = 500;
+var PB_DP_MIN = 250; // same threshold as DP_MIN in customer.js and migration 0042
 function pbDefaultDep(price) {
   var base = (typeof DB !== "undefined" && +DB.dep > 0) ? +DB.dep : 250;
   return price > 0 ? Math.min(base, price) : base;
