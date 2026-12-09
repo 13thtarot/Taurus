@@ -42,14 +42,15 @@ export const removeWalkin = (queueId) => sb.rpc("walkin_remove", { p_queue: queu
 /** lines: [{ service_id, unit_price?, technician_id }]; appointmentId null => manual walk-in sale (optional customerId for Loyalty). */
 export async function createInvoice(appointmentId, walkinName, lines, discount = null, customerId = null) {
   const args = { p_appt: appointmentId || null, p_walkin_name: walkinName || null, p_lines: lines, p_discount: discount || null };
+  const unwrap = (d) => (d && d.sale ? d.sale : d);
   if (customerId) {
     const res = await sb.rpc("create_invoice", { ...args, p_customer: customerId });
     if (res.error && /Could not find the function|function public\.create_invoice/i.test(res.error.message || "")) {
-      return sb.rpc("create_invoice", args).then(must);
+      return sb.rpc("create_invoice", args).then(must).then(unwrap);
     }
-    return must(res);
+    return unwrap(must(res));
   }
-  return sb.rpc("create_invoice", args).then(must);
+  return sb.rpc("create_invoice", args).then(must).then(unwrap);
 }
 
 let payKey = null;                                     // reuse the same key across retries of one click-flow
