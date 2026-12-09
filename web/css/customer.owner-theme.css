@@ -666,3 +666,119 @@ hr { border: 0; border-top: 1px solid var(--line); }
 .btn-google:hover{background:#faf8f4;border-color:var(--deep);box-shadow:0 2px 8px rgba(42,56,33,.08)}
 .auth-or{display:flex;align-items:center;gap:.7rem;margin:1rem 0 .8rem;color:var(--mute);font-size:.78rem;text-transform:uppercase;letter-spacing:.08em}
 .auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* ============================== Mobile Polish (<= 760px) ============================== */
+.hslide:not(.on) { opacity: 0 !important; visibility: hidden; pointer-events: none; }
+.hslide.on { opacity: 1; visibility: visible; }
+@media (max-width: 760px) {
+  .topbar {
+    font-size: 0.7rem;
+    line-height: 1.35;
+    padding: 0.35rem 0.8rem;
+    justify-content: center;
+    text-align: center;
+  }
+  .top, .top.scrolled {
+    padding: 0.55rem 0.95rem;
+    gap: 0.5rem;
+  }
+  .top .logo img, .top.scrolled .logo img { height: 34px; }
+  .top .mnav {
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 11px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .top.open .mnav { background: var(--sage); border-color: var(--deep); color: var(--deep); }
+  /* Sleek botanical mobile drawer (no harsh divider lines, aligned touch pills, styled auth CTAs) */
+  .top nav {
+    margin: 0.55rem 0 0;
+    padding: 0.65rem 0 0.35rem;
+    gap: 0.25rem;
+    border-top: 1px solid var(--line);
+  }
+  .top nav a {
+    display: flex;
+    align-items: center;
+    padding: 0.68rem 0.9rem;
+    border-radius: 11px;
+    border-bottom: 0 !important;
+    font-size: 0.94rem;
+    font-weight: 500;
+    color: var(--ink);
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .top nav a:hover { background: var(--soft); color: var(--deep); }
+  .top nav a.on {
+    background: var(--sage);
+    color: var(--deep);
+    font-weight: 600;
+  }
+  .top nav a.mo {
+    justify-content: center;
+    padding: 0.72rem 1rem;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 0.92rem;
+    text-align: center;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    margin-top: 0.45rem;
+  }
+  .top nav a.mo + a.mo {
+    margin-top: 0.4rem;
+    background: var(--deep);
+    border-color: var(--deep);
+    color: #fff;
+  }
+  .top nav a.mo + a.mo:hover { background: var(--deep-hover); color: #fff; }
+  /* Clean, balanced mobile hero with zero ghosted text or oversized gaps */
+  .hero, .hero.ab {
+    padding: 2.5rem 1.15rem 2.6rem;
+  }
+  .hero .hin::before {
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    line-height: 1.5;
+    margin-bottom: 0.85rem;
+    max-width: 260px;
+  }
+  .hslides { min-height: 0; }
+  .hslide { transition: opacity 0.35s ease; }
+  .hslide h1.script, .hslide h2.script {
+    font-size: clamp(2rem, 8.5vw, 2.55rem);
+    line-height: 1.12;
+    margin: 0;
+  }
+  .hero p {
+    font-size: 0.94rem;
+    line-height: 1.55;
+    margin: 0.75rem auto 0;
+    max-width: 21rem;
+  }
+  .hero .ctas {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+    max-width: 270px;
+    margin: 1.45rem auto 0;
+  }
+  .hero .ctas .btn {
+    width: 100%;
+    padding: 0.78rem 1.2rem;
+    font-size: 0.92rem;
+    border-radius: 12px;
+  }
+  .harr {
+    top: 42%;
+    font-size: 1.55rem;
+    padding: 0.25rem 0.35rem;
+    opacity: 0.5;
+  }
+  .harr.prev { left: 0.2rem; }
+  .harr.next { right: 0.2rem; }
+}
