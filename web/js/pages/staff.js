@@ -569,8 +569,31 @@ async function setDay(d){if(!d)return;DAY=d;PG_NO.appts=1;PG_NO.bill=1;try{await
 function addW(){const n=$("#wn").value.trim(),s=$("#ws").value;if(n.length<2||!s)return toast("Enter a name and pick a service.");act(()=>FN.addWalkin(n,+s),"Added to the queue")}
 async function findC(){DB.q=$("#cq").value.trim();PG_NO.cust=1;try{DB.cust=await FN.customers(DB.q)}catch(e){return fail(e)}render()}
 async function viewC(id,name){
-  try{const r=await FN.customerAppointments(id);
-    modal(`<h3>${esc(name)}</h3>${r.length?`<div class="tbl"><table><tr><th>Date / Time</th><th>Services</th><th>Status</th></tr>${r.map(a=>`<tr><td class="nowrap">${dtInline(a.start_at)}</td><td>${esc(svcs(a))}</td><td>${pill(a.status)}</td></tr>`).join("")}</table></div>`:'<p class="mute">No appointments yet.</p>'}${MF('<button class="btn w" onclick="modal()">Close</button>')}`)}catch(e){fail(e)}
+  try{
+    const r=await FN.customerAppointments(id);
+    const doneCnt=r.filter(a=>a.status==="completed").length;
+    const rows=r.map(a=>{
+      const s=sale(a);
+      const paid=(a.payments||[]).filter(p=>p.status==="paid").reduce((t,p)=>t+ +p.amount,0);
+      const amt=s&&+s.total>0?php(s.total):paid>0?php(paid):a.est_subtotal?`<span class="mute">est. ${php(a.est_subtotal)}</span>`:"—";
+      const rcptBtn=s&&(s.status==="paid"||a.status==="completed")?`<button type="button" class="btn sm w" onclick="rcpt('${s.id}')">Receipt</button>`:"";
+      return `<tr>
+        <td class="nowrap"><b>${dtInline(a.start_at)}</b><br><small class="mute">${esc(a.code||"")}</small></td>
+        <td class="svc-col">${esc(svcs(a))}</td>
+        <td class="nowrap">${esc(who(a.technician_id))}</td>
+        <td class="nowrap"><b>${amt}</b></td>
+        <td class="nowrap">${pill(a.status)}</td>
+        <td style="text-align:right;white-space:nowrap">${rcptBtn||"—"}</td>
+      </tr>`;
+    }).join("");
+    modal(`<div class="cust-hist">
+      <div class="row" style="justify-content:space-between;align-items:baseline;margin-bottom:.6rem">
+        <div><h3 style="margin:0">${esc(name)} · Appointment History</h3><small class="mute">${r.length} record${r.length===1?"":"s"} · ${doneCnt} completed</small></div>
+      </div>
+      ${r.length?`<div class="tbl" style="max-height:60vh;overflow:auto"><table><tr><th>Date / Time</th><th>Services</th><th>Technician</th><th>Amount</th><th>Status</th><th style="text-align:right">Receipt</th></tr>${rows}</table></div>`:'<p class="mute">No appointments yet.</p>'}
+      ${MF('<button class="btn w" onclick="modal()">Close</button>')}
+    </div>`);
+  }catch(e){fail(e)}
 }
 let LN=[];
 function invSvcOpts(sel){

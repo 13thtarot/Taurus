@@ -542,6 +542,9 @@ input, select, textarea { width: 100%; padding: 0.52rem 0.72rem; border-radius: 
 .mc:has(.pb) { width: min(650px, 100%); }
 .mc:has(.inv-pos) { width: min(680px, 100%); }
 .mc:has(.rcp-sheet) { width: min(620px, 100%); }
+.mc:has(.cust-hist) { width: min(920px, 100%); }
+.cust-hist .tbl table { min-width: 0; }
+.cust-hist .tbl td.svc-col { min-width: 160px; max-width: 280px; white-space: normal; }
 .rcp-sheet {
   background: #fffdf9;
   border: 1px solid #dfd8c7;

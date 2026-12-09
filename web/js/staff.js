@@ -24,7 +24,7 @@ export const walkinQueue = async () =>
 export const customers = async (q = "") =>
   must(await sb.from("profiles").select("*").or(`full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`).limit(100));
 export const customerAppointments = async (customerId) =>
-  must(await sb.from("appointments").select("*, appointment_items(name)").eq("customer_id", customerId).order("start_at", { ascending: false }));
+  must(await sb.from("appointments").select(APPT).eq("customer_id", customerId).order("start_at", { ascending: false }));
 
 export const completeAppointment = (id) => sb.rpc("staff_complete_appointment", { p_appt: id }).then(must);
 export const reopenNoshow = (id) => sb.rpc("staff_reopen_noshow", { p_appt: id }).then(must);
