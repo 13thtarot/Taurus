@@ -91,8 +91,20 @@ export async function syncOAuthProfile() {
 }
 
 export async function signOut() {
-  try { localStorage.removeItem("ft-owner-auth"); localStorage.removeItem("ft-staff-auth"); } catch (e) { /* ignore */ }
-  return sb.auth.signOut();
+  try { await sb.auth.signOut({ scope: "local" }); } catch (e) { /* ignore */ }
+  try {
+    localStorage.removeItem("ft-owner-auth");
+    localStorage.removeItem("ft-staff-auth");
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && /^sb-.*-auth-token/i.test(k)) localStorage.removeItem(k);
+    }
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k && /^sb-.*-auth-token/i.test(k)) sessionStorage.removeItem(k);
+    }
+  } catch (e) { /* ignore */ }
+  return true;
 }
 export const currentUser = async () => (await sb.auth.getSession()).data.session?.user ?? null;
 

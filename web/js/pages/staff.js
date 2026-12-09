@@ -183,8 +183,11 @@ const act=async(fn,ok)=>{try{await fn();if(window.FN_SYNC)FN_SYNC.emit("appts",{
 /* ---------- sign in (unified via customer /#/login) ---------- */
 const plHTML=()=>`<section class="sec"><div class="wrap" style="max-width:420px;text-align:center"><div class="lg" style="width:56px;height:56px;font-size:2rem;margin:0 auto 1rem">f</div><div class="card auth"><h2>Redirecting to sign in…</h2><p class="mute">All accounts sign in through the main Fairytale Nails login page.</p><p><a class="btn" style="width:100%" href="${FN.portalUrl("login")}">Go to login page</a></p></div></div></section>`;
 async function doSignOut(){
-  if(unwatch)unwatch();unwatch=null;
-  await FN.signOut();ST=null;LAST_MOD="";DB.appts=[];
+  try{
+    if(unwatch)unwatch();unwatch=null;
+    await FN.signOut();
+  }catch(e){/* always continue redirect */}
+  ST=null;LAST_MOD="";DB.appts=[];
   if(window.Loader)Loader.begin("Signing you out…");
   location.replace(FN.portalUrl("login"));
 }
