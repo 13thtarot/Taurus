@@ -219,9 +219,13 @@
       }
       const SVA = () => DB.SV.filter((s) => s.on !== false),
         DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      // The built-in hours are only a fallback; the banner and footer wait for the salon settings so they never show the wrong days.
+      let HOURS_LIVE = false;
+      const hoursLine = () => (HOURS_LIVE ? `Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}` : "");
       const openTxt = () => {
-        const d = [...DB.openDays].sort((a, b) => a - b),
+        const d = [...new Set(DB.openDays)].sort((a, b) => a - b),
           r = [];
+        if (d.length === 7) return "every day";
         d.forEach((x) => {
           const l = r[r.length - 1];
           if (l && l[1] === x - 1) l[1] = x;
@@ -837,16 +841,30 @@ ${reviewsSection()}
         const f = raw.filter((t) => !myConflict(date, t, dur, skipId));
         if (!f.length) return raw.length ? '<div class="msg">You already have an appointment overlapping the remaining times on this day. Pick another day.</div>' : '<div class="msg">No times left that day. Pick another day.</div>';
         const h = DB.hours, all = [], n = new Date(), now = date === today() ? n.getHours() * 60 + n.getMinutes() : -1;
-        for (let t = h.o; t + dur <= h.c; t += 30) all.push(t);
-        const why = (t) => (t < h.le && t + dur > h.ls ? "Lunch break" : t <= now ? "Already passed" : myConflict(date, t, dur, skipId) ? "You already have an appointment at this time" : "Already booked");
-        const hasMyConflict = all.some((t) => myConflict(date, t, dur, skipId));
+        // Every start time until closing is listed; a greyed-out time shows why it can't be picked.
+        for (let t = h.o; t < h.c; t += 30) all.push(t);
+        const why = (t) =>
+          t <= now ? ["Passed", "This time has already passed"]
+          : t + dur > h.c ? ["Past closing", `Your services would end after closing (${m2t(h.c)})`]
+          : t < h.le && t + dur > h.ls ? ["Lunch break", `Your services would run into the lunch break (${m2t(h.ls)} to ${m2t(h.le)})`]
+          : myConflict(date, t, dur, skipId) ? ["Your booking", "You already have an appointment at this time"]
+          : ["Booked", "No technician is free for the whole service at this time"];
+        const used = new Set(all.filter((t) => !f.includes(t)).map((t) => why(t)[0]));
         const grp = [["Morning", (x) => x < 720], ["Afternoon", (x) => x >= 720 && x < 1020], ["Evening", (x) => x >= 1020]];
+        const reasons = [
+          used.has("Booked") && "already booked",
+          used.has("Your booking") && "overlap your existing appointment",
+          used.has("Lunch break") && `would run into the lunch break (${m2t(h.ls)} to ${m2t(h.le)})`,
+          used.has("Past closing") && `would end after closing (${m2t(h.c)})`,
+          used.has("Passed") && "have already passed",
+        ].filter(Boolean);
+        const long = used.has("Lunch break") || used.has("Past closing");
         return grp.map(([g, fn]) => {
           const L = all.filter(fn);
           return L.length ? `<h3 style="font-size:1rem;margin:.8rem 0 .2rem">${g}</h3><div class="chips" style="margin-top:0">${L.map((t) => f.includes(t)
             ? `<button class="chip ${cur === t ? "on" : ""}" onclick="${pick}${t};render()">${m2t(t)}</button>`
-            : `<button class="chip taken" disabled title="${why(t)}">${m2t(t)}</button>`).join("")}</div>` : "";
-        }).join("") + `<p class="daynote"><small>Greyed-out times are already booked${hasMyConflict ? ", overlap your existing appointment" : ""}, during the lunch break, or already passed.</small></p>`;
+            : `<button class="chip taken" disabled title="${why(t)[1]}">${m2t(t)}<small class="why">${why(t)[0]}</small></button>`).join("")}</div>` : "";
+        }).join("") + (reasons.length ? `<p class="daynote"><small>Greyed-out times ${reasons.join(", ").replace(/, ([^,]*)$/, " or $1")}.${long ? ` Your services take up to <b>${durT(dur)}</b>, and the whole service has to fit before the lunch break or before closing.` : ""}</small></p>` : "");
       }
       function dayNote(days, dur, tid) {
         const L = days.map((d) => [d, dayInfo(fmt(d), dur, tid)]).filter(([, i]) => !i.ok && i.why);
@@ -952,12 +970,19 @@ ${reviewsSection()}
             return SL[sk] && SL[sk].v === null;
           });
           if (B.tech && !L0.some((t) => t.id === B.tech)) B.tech = 0;
+          // TC-01: technicians who can't take this time stay in the list, greyed out with the reason, and can't be picked.
+          const offList = loadingTechs ? [] : TE.filter((t) => !L0.includes(t));
+          const offCard = (t) => {
+            const tag = isTechOff(B.date, t) ? "Not working this day" : `Booked at ${m2t(B.slot)}`;
+            return `<button class="opt off" type="button" disabled aria-disabled="true" title="${esc(t.n)} can't take ${m2t(B.slot)} on ${bfl(B.date)}"><span class="tech-opt-in"><span class="tech-opt-av">${esc(initialsOf(t.n))}</span><span class="tech-opt-body"><span class="offTag">${tag}</span><br><b>${esc(t.n)}</b><br><small>${esc(t.sp)}</small></span></span></button>`;
+          };
+          const offHtml = offList.length ? `<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Not available at ${m2t(B.slot)}</h3><div class="sg">${offList.map(offCard).join("")}</div>` : "";
           if (loadingTechs && !L0.length) {
             ok = false;
             h = `<h3>Technicians available at ${m2t(B.slot)}</h3><p class="mute">Checking available technicians…</p>`;
           } else if (!L0.length) {
             ok = false;
-            h = `<h3>Technicians available at ${m2t(B.slot)}</h3><div class="msg">No technicians are available for ${bfl(B.date)} at ${m2t(B.slot)}. Please go back and choose another date or time.</div>`;
+            h = `<h3>Technicians available at ${m2t(B.slot)}</h3><div class="msg">No technicians are available for ${bfl(B.date)} at ${m2t(B.slot)}. Please go back and choose another date or time.</div>${offHtml}`;
           } else {
             // Rank only available technicians by how many of the chosen services match their specialty; off-duty and full technicians are excluded.
             const picked = sel(), sc = Object.fromEntries(L0.map((t) => [t.id, techFit(t, picked)]));
@@ -971,7 +996,7 @@ ${reviewsSection()}
                 : `<div class="tech-rate-row"><small class="mute">${starSvg(false, 13)} No reviews yet</small></div>`;
               return `<button class="opt ${B.tech === t.id ? "on" : ""}${b === 2 ? " best" : ""}" onclick="pickT(${t.id})"><span class="tech-opt-in"><span class="tech-opt-av">${esc(initialsOf(t.n))}</span><span class="tech-opt-body">${b === 2 ? '<span class="bestTag">★ Best match</span><br>' : ""}<b>${esc(t.n)}</b><br><small>${esc(t.sp)}</small>${starLine}${b ? `<small class="bestWhy" style="display:block;margin-top:.2rem">${b === 2 ? "Great" : "Good"} for ${esc(sc[t.id].names.join(", "))}</small>` : ""}</span></span></button>`;
             };
-            h = `<h3>Technicians available on ${bfl(B.date)} at ${m2t(B.slot)}</h3><small class="mute">Only technicians who are on duty and free at this time are shown.</small>${best.length ? `<p class="mute" style="margin:.4rem 0 .6rem">Recommended for your services</p><div class="sg">${best.map((t) => card(t, 2)).join("")}</div>${good.length ? `<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Also a good fit</h3><div class="sg">${good.map((t) => card(t, 1)).join("")}</div>` : ""}<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Other available technicians</h3>` : ""}<div class="sg" style="margin-top:.6rem"><button class="opt ${!B.tech ? "on" : ""}" onclick="pickT(0)"><span><b>Any available technician</b><br><small>We will assign the best fit</small></span></button>${(best.length ? rest : L).map((t) => card(t, 0)).join("")}</div>`;
+            h = `<h3>Technicians available on ${bfl(B.date)} at ${m2t(B.slot)}</h3><small class="mute">Specialties are suggestions: every technician you can pick here can do your services. Technicians who are booked or not working are greyed out below.</small>${best.length ? `<p class="mute" style="margin:.4rem 0 .6rem">Recommended for your services</p><div class="sg">${best.map((t) => card(t, 2)).join("")}</div>${good.length ? `<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Also a good fit</h3><div class="sg">${good.map((t) => card(t, 1)).join("")}</div>` : ""}<h3 style="font-size:1rem;margin:1.1rem 0 .4rem">Other available technicians</h3>` : ""}<div class="sg" style="margin-top:.6rem"><button class="opt ${!B.tech ? "on" : ""}" onclick="pickT(0)"><span><b>Any available technician</b><br><small>We will assign the best fit</small></span></button>${(best.length ? rest : L).map((t) => card(t, 0)).join("")}</div>${offHtml}`;
           }
         }
         if (k === "time") {
@@ -1280,7 +1305,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         const logo =
           '<a class="logo" href="#/" onclick="event.preventDefault();go(\'home\')" aria-label="Fairytale Nails, home"><img src="img/logo.png" alt="Fairytale Nails, nail art studio" width="448" height="168"></a>';
         const ct = DB.contact || {};
-        const topbar = P !== "home" ? "" : `<div class="topbar noprint"><span>${ct.address ? ic("map-pin") + " " + esc(ct.address) + " · " : ""}Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}</span>${ct.phone ? `<a href="tel:${esc(ct.phone.replace(/[^\d+]/g, ""))}">${ic("phone")} ${esc(ct.phone)}</a>` : ""}</div>`;
+        const topbar = P !== "home" ? "" : `<div class="topbar noprint"><span>${ct.address ? ic("map-pin") + " " + esc(ct.address) + " · " : ""}${hoursLine()}</span>${ct.phone ? `<a href="tel:${esc(ct.phone.replace(/[^\d+]/g, ""))}">${ic("phone")} ${esc(ct.phone)}</a>` : ""}</div>`;
         const L = [
           ["home", "Home"],
           ["services", "Services & Prices"],
@@ -1290,7 +1315,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         const animCls = MOD_ANIM || (LAST_MOD && LAST_MOD !== P) ? "mod-in" : "";
         MOD_ANIM = false; LAST_MOD = P;
         const app = $("#app"),
-          shellKey = [P, U ? U.id : "", U ? U.name : "", U ? U.avatar : "", unreadN(), ct.address || "", ct.phone || ""].join("|"),
+          shellKey = [P, U ? U.id : "", U ? U.name : "", U ? U.avatar : "", unreadN(), ct.address || "", ct.phone || "", hoursLine()].join("|"),
           pageHtml = (PG()[P] || home)(),
           existingMain = app && app._shell === shellKey ? app.querySelector(":scope > main") : null;
         if (existingMain) {
@@ -1307,7 +1332,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           app._shell = shellKey;
         }
         // The footer lives outside #app and is only rewritten when its content changes, so the map does not reload on every click.
-        const fh = `${locationHtml()}<div class="foot-in">${logo}<span class="mute">Open ${openTxt()}, ${m2t(DB.hours.o)} to ${m2t(DB.hours.c)}<br>Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon · <a href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy</a> · <a href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a></small></div>`, ft = document.getElementById("foot");
+        const fh = `${locationHtml()}<div class="foot-in">${logo}<span class="mute">${hoursLine() ? hoursLine() + "<br>" : ""}Soft care, thoughtful details, and a little magic, every visit.</span>${contactHtml()}<small>© 2026 Fairytale Nails Salon · <a href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy</a> · <a href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a></small></div>`, ft = document.getElementById("foot");
         if (ft && ft._h !== fh) { ft.innerHTML = fh; ft._h = fh; }
         if (ft) ft.classList.toggle("onhome", P === "home"); // the map + directions strip shows on the landing page only
         if (y && Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y); // same-page updates keep your place without jitter
@@ -1816,7 +1841,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           Object.keys(GN).forEach((k) => delete GN[k]);
           Object.assign(GN, c.GN);
           DB.SV = c.SV; TE.splice(0, TE.length, ...c.TE);
-          DB.hours = c.hours; DB.openDays = c.openDays; DB.off = c.off; DB.deposit = c.depositAmount; DB.test = c.testMode; DB.hold = c.holdMinutes || 15; DB.pay = c.pay || {}; if (c.contact) DB.contact = c.contact;
+          DB.hours = c.hours; DB.openDays = c.openDays; HOURS_LIVE = true; DB.off = c.off; DB.deposit = c.depositAmount; DB.test = c.testMode; DB.hold = c.holdMinutes || 15; DB.pay = c.pay || {}; if (c.contact) DB.contact = c.contact;
           tab = GR[0];
           PUB_REV = await api.featuredReviews(100).catch(() => []);
           if (P !== "reset" && (await api.currentUser())) {

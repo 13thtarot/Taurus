@@ -369,6 +369,9 @@
         border-color: var(--deep);
         box-shadow: 0 0 0 2px var(--deep);
       }
+      .opt.off { opacity: .5; filter: grayscale(1); cursor: not-allowed; background: var(--bg, #f6f3ec); }
+      .opt.off:hover { transform: none; box-shadow: none; }
+      .opt .offTag { display: inline-block; font-size: .7rem; font-weight: 600; padding: .05rem .45rem; border-radius: 999px; background: #ece7dc; color: #6f6a5e; margin-bottom: .15rem; }
       .sp {
         display: flex;
         gap: 0.8rem;
@@ -941,6 +944,7 @@ body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: col
 .note.new { border-left: 3px solid var(--red); padding-left: .6rem; }
 /* Booking times: taken ones stay visible but greyed out */
 .chips .chip.taken, .chips .chip:disabled { opacity: .38; text-decoration: line-through; cursor: not-allowed; }
+.chips .chip .why { display: inline-block; width: 100%; font-size: .62rem; line-height: 1.1; margin-top: .1rem; text-decoration: none; white-space: nowrap; }
 /* Payment: choose GCash or Maya first */
 .paym { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .6rem; }
 .paymb { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; text-align: left; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; cursor: pointer; }

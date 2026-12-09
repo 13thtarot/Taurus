@@ -1,5 +1,5 @@
 const $=q=>document.querySelector(q),pad=n=>String(n).padStart(2,"0"),
-php=n=>"₱"+Number(n||0).toLocaleString(undefined,{maximumFractionDigits:2}),
+php=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2}),
 esc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const MN=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Manila",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}),
 parts=d=>Object.fromEntries(MN.formatToParts(new Date(d)).map(x=>[x.type,x.value])),
@@ -140,10 +140,18 @@ function liveStaffInp(id,setter){
   const nx=document.getElementById(id);
   if(nx){nx.focus();if(pos!=null)try{nx.setSelectionRange(pos,pos)}catch(e){}}
 }
-function stSetTechStatus(id,val){
+function stSetTechStatus(id,val,force){
   const t=DB.TE.find(x=>x.id===id);
   if(!t||!window.FN_SYNC)return;
   const st=["on","break","off"].includes(val)?val:"on";
+  // Warn before taking a technician off duty while they still have bookings today (Cancel leaves the dropdown as it was).
+  if(st==="off"&&!force){
+    const L=(DB.appts||[]).filter(a=>a.technician_id===id&&["confirmed","waiting","service"].includes(a.status)).sort((a,b)=>String(a.start_at).localeCompare(String(b.start_at)));
+    if(L.length){
+      modal(`<h3>Mark ${esc(t.n)} as Off Duty?</h3><p class="mute" style="margin-top:0">${esc(t.n)} still has ${L.length} active booking${L.length===1?"":"s"} today:</p><ul style="margin:.3rem 0 .7rem;padding-left:1.2rem">${L.map(a=>`<li><b>${hm(a.start_at)}</b> · ${esc(a.customer_name||"")} · ${esc(a.code||"")} <small class="mute">(${a.status==="confirmed"?"waiting to arrive":a.status==="waiting"?"checked in":"in service"})</small></li>`).join("")}</ul><div class="msg" style="margin:0 0 .6rem">Reassign or reschedule these bookings first (open each one in Appointments), or the customers will arrive with no technician.</div>${MF(`<button class="btn w" onclick="modal();render()">Cancel</button><button class="btn danger" onclick="modal();stSetTechStatus(${id},'off',true)">Mark Off Duty anyway</button>`)}`);
+      return;
+    }
+  }
   FN_SYNC.setTechStatus(DAY,id,st);
   toast(`${t.n}: ${st==="on"?"On Duty":st==="break"?"On Break":"Off Duty"}`);
   render();
@@ -530,7 +538,7 @@ function confirmNoshow(id){
 const askSt=(id,s)=>{
   if(s==="noshow")return askNoshow1(id);
   const a=findAppt(id),lbl="Cancel this booking";
-  modal(`<h3>${lbl}?</h3><p>${a?esc(a.customer_name)+" · "+esc(a.code)+" · "+esc(svcs(a)):""}</p><p class="mute">The booking will be cancelled and the time slot released.</p>${MF(`<button class="btn" onclick="apptInfo('${id}')">Keep booking</button><button class="btn danger" onclick="modal();setSt('${id}','${s}')">${lbl}</button>`)}`);
+  modal(`<h3>${lbl}?</h3><p>${a?esc(a.customer_name)+" · "+esc(a.code)+" · "+esc(svcs(a)):""}</p><p class="mute">The booking will be cancelled, the time slot released, and the customer notified.</p>${a&&depPaidOf(a)>0?`<div class="msg" style="margin:.4rem 0">This booking has a paid down payment of <b>${php(depPaidOf(a))}</b>. Cancelling does not refund it automatically, so settle any refund with the customer.</div>`:""}${MF(`<button class="btn w" onclick="apptInfo('${id}')">Keep booking</button><button class="btn danger" onclick="modal();setSt('${id}','${s}')">${lbl}</button>`)}`);
 };
 function salonClosedReason(){
   const t=today(),p=parts(Date.now()),nowM=+p.hour*60+ +p.minute,dow=new Date(t+"T00:00:00+08:00").getDay();
@@ -885,7 +893,11 @@ function payCalc(){
 }
 function payM(sid,bal,apptId){
   FN.newPaymentAttempt();
-  modal(`<h3>Take payment</h3>
+  // Summary of what is being paid, shown before the payment is recorded.
+  const ps=(DB.sales||[]).find(x=>x.id===sid),pa=apptId?findAppt(apptId):null,dep=ps&&+ps.deposit_applied>0?+ps.deposit_applied:0;
+  const sr=(l,v,st)=>`<div class="row" style="justify-content:space-between;padding:.2rem 0${st?";"+st:""}"><span>${l}</span><b>${v}</b></div>`;
+  const summary=`<div class="card" style="margin:0 0 .7rem;padding:.7rem .9rem">${ps&&(ps.sale_items||[]).length?`<div style="margin-bottom:.3rem">${pa?`<small class="mute">${esc(pa.customer_name||"")} · ${esc(pa.code||"")}</small><br>`:""}<b>${esc(ps.sale_items.map(i=>i.name).join(", "))}</b></div>`:""}${ps&&+ps.total>0?sr("Bill total",php(ps.total)):""}${dep?sr("Less: down payment paid online","− "+php(dep),"color:var(--deep)"):""}${sr("Balance due",php(bal),"border-top:1px solid var(--line);margin-top:.2rem;padding-top:.35rem")}</div>`;
+  modal(`<h3>Take payment</h3>${summary}
   <label for="pm">Payment method</label>
   <select id="pm" onchange="payCalc()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select>
   <label for="pa">Amount to apply (balance ${php(bal)})</label>
@@ -1039,7 +1051,9 @@ async function openEod(){
     const expTot=(+e.cash||0)+(+e.gcash||0);
     EOD={day:DAY,exp:{cash:+e.cash||0,gcash:+e.gcash||0,total:expTot,count:e.count||0}};
     const row=(k,lbl)=>`<tr><td>${lbl}</td><td style="text-align:right">${php(EOD.exp[k])}</td><td><input id="eod_${k}" type="number" min="0" step="0.01" value="${c?c["actual_"+k]:EOD.exp[k]}" oninput="eodCalc()" style="width:110px"></td></tr>`;
-    modal(`<h3>End-of-Day Closing · ${esc(DAY)}</h3><p class="mute" style="margin-top:0">${EOD.exp.count} paid payment${EOD.exp.count===1?"":"s"} recorded.${c?" Previously closed on "+new Date(c.closed_at).toLocaleTimeString("en-PH",{timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit"})+" (you can update it below).":""}</p>
+    const dayA=(DB.appts||[]),doneN=dayA.filter(x=>x.status==="completed").length,openA=dayA.filter(x=>["pending","confirmed","waiting","service"].includes(x.status));
+    const daySum=`<div class="card" style="margin:0 0 .7rem;padding:.7rem .9rem"><div class="row" style="justify-content:space-between"><span>Total collected (expected)</span><b>${php(EOD.exp.total)}</b></div><div class="row" style="justify-content:space-between"><span>Completed visits</span><b>${doneN}</b></div><div class="row" style="justify-content:space-between"><span>Bookings still open</span><b style="color:${openA.length?"var(--red)":"inherit"}">${openA.length}</b></div></div>${openA.length?`<div class="msg" style="margin:0 0 .7rem">${openA.length} booking${openA.length===1?" is":"s are"} still open: ${openA.slice(0,5).map(x=>`${hm(x.start_at)} ${esc(x.customer_name||"")}`).join(", ")}${openA.length>5?"…":""}. Finish, mark as no-show or cancel ${openA.length===1?"it":"them"} before closing so the day is complete.</div>`:""}`;
+    modal(`<h3>End-of-Day Closing · ${esc(DAY)}</h3>${daySum}<p class="mute" style="margin-top:0">${EOD.exp.count} paid payment${EOD.exp.count===1?"":"s"} recorded.${c?" Previously closed on "+new Date(c.closed_at).toLocaleTimeString("en-PH",{timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit"})+" (you can update it below).":""}</p>
     <div class="tbl"><table><tr><th>Method</th><th style="text-align:right">Expected</th><th>Counted / Actual</th></tr>${row("cash","Cash")}${row("gcash","GCash")}<tr><td><b>Total</b></td><td style="text-align:right"><b>${php(EOD.exp.total)}</b></td><td><b id="eod_at">${php(c?(+c.actual_cash||0)+(+c.actual_gcash||0):EOD.exp.total)}</b></td></tr></table></div>
     <p id="eod_var" style="margin:.6rem 0;font-weight:600"></p>
     <label for="eod_n">Closing notes (optional)</label><input id="eod_n" maxlength="500" placeholder="e.g. Petty cash, drawer notes, or variance explanation" value="${esc(c?c.notes:"")}">

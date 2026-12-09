@@ -1,5 +1,5 @@
       const $ = (q) => document.querySelector(q),
-        php = (n) => "₱" + Math.round(n).toLocaleString(),
+        php = (n) => "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
         pad = (n) => String(n).padStart(2, "0"),
         fmt = (d) =>
           d.getFullYear() +
@@ -313,10 +313,21 @@
           }
         }
       }
-      function oSetTechStatus(id, val) {
+      function oSetTechStatus(id, val, force) {
         const t = TE.find((x) => x.id === id);
         if (!t || !window.FN_SYNC) return;
         const st = ["on", "break", "off"].includes(val) ? val : "on";
+        // Warn before taking a technician off duty while they still have bookings today (Cancel leaves the dropdown as it was).
+        if (st === "off" && !force) {
+          const L = DB.appts.filter((a) => a.date === today() && a.staff === id && ["confirmed", "waiting", "service"].includes(a.status)).sort((a, b) => a.start - b.start);
+          if (L.length) {
+            modal(`<h3>Mark ${esc(t.n)} as Off Duty?</h3><p class="mute" style="margin-top:0">${esc(t.n)} still has ${L.length} active booking${L.length === 1 ? "" : "s"} today:</p>
+              <ul style="margin:.3rem 0 .7rem;padding-left:1.2rem">${L.map((a) => `<li><b>${m2t(a.start)}</b> · ${esc(a.name)} · ${esc(a.code)} <small class="mute">(${a.status === "confirmed" ? "waiting to arrive" : a.status === "waiting" ? "checked in" : "in service"})</small></li>`).join("")}</ul>
+              <div class="msg" style="margin:0 0 .6rem">Reassign or reschedule these bookings first (open each one with Details), or the customers will arrive with no technician.</div>
+              ${MF(`<button class="btn w" onclick="modal();render()">Cancel</button><button class="btn danger" onclick="modal();oSetTechStatus(${id},'off',true)">Mark Off Duty anyway</button>`)}`);
+            return;
+          }
+        }
         FN_SYNC.setTechStatus(today(), id, st);
         toast(`${t.n}: ${st === "on" ? "On Duty" : st === "break" ? "On Break" : "Off Duty"}`);
         render();
@@ -548,7 +559,8 @@
           pct = (n, d) => (d ? Math.round((n / d) * 100) : 0) + "%",
           per = PD === 1 ? "today" : "in the last " + PD + " days",
           todaysAll = DB.appts.filter((a) => a.date === t0 && !["expired"].includes(a.status)).sort((a, b) => a.start - b.start),
-          todays = todaysAll.filter(live),
+          // Active = still to be served today: confirmed (waiting to arrive), checked in, or in service.
+          todays = todaysAll.filter((a) => ["confirmed", "waiting", "service"].includes(a.status)),
           now = todays.filter((a) => ["waiting", "service"].includes(a.status)).length,
           techs = TE.filter((t) => t.on !== false),
           techOv = window.FN_SYNC ? FN_SYNC.getTechStatuses(t0) : {},
@@ -593,14 +605,14 @@
         return `<div class="dhead row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">Salon Overview</h2><small class="mute">Follow your salon workflow from approvals to closing · Hover any metric for details.</small></div><div class="row" style="gap:.45rem"><select aria-label="Period" style="width:auto" onchange="PD=+this.value;render()">${[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([n, l]) => `<option value="${n}" ${PD === n ? "selected" : ""}>${l}</option>`).join("")}</select><button class="btn w sm" data-tip="See every transaction, customer, and shift closing for any specific date" onclick="HIST_DAY=today();go('daily')">Daily History</button><button class="btn sm" data-tip="Open printable executive report with technician performance and payment methods" onclick="openDashReport()">Detailed Report</button></div></div>
 <div class="flow-wrap"><div class="flow-head"><b>Salon Management Flow</b><small class="mute">Click any stage to jump straight to that workspace</small></div><div class="flow-bar">${flowSteps}</div></div>
 <section class="dsec">
-<div class="stats">${card("dk", "Completed sales revenue", php(totRev), "Completed paid visits & walk-ins " + per, `Completed & paid sales ${per}:\n• Appointments: ${php(apptRevOnly)}\n• Walk-ins: ${php(walkRevOnly)}\nNote: Upcoming & forfeited deposits are shown separately in Reports & EOD.`)}${card("", "Appointments", booked.length, `Booked ${per} · ${uniqClients} client${uniqClients === 1 ? "" : "s"}`, `New bookings ${per}: ${booked.length}\n• Pending hold: ${pendCnt}\n• Cancelled: ${canCnt}\n• Unique customers on record: ${uniqClients}`)}${card("", "Completed", done.length, pct(done.length, due.length) + " completion rate" + (walkDone.length ? " · +" + walkDone.length + " walk-in" + (walkDone.length === 1 ? "" : "s") : ""), `${done.length} of ${due.length} scheduled appointments finished ${per}, plus ${walkDone.length} standalone walk-in sale(s).`)}${card("", "No-show rate", pct(ns, due.length), ns + " no-show" + (ns === 1 ? "" : "s") + " " + per, `${ns} customer(s) missed their confirmed booking out of ${due.length} scheduled ${per}.`)}</div>
+<div class="stats">${card("dk", "Completed sales revenue", php(totRev), "Completed paid visits & walk-ins " + per, `Completed & paid sales ${per}:\n• Appointments: ${php(apptRevOnly)}\n• Walk-ins: ${php(walkRevOnly)}\nNote: Upcoming & forfeited deposits are shown separately in Reports & EOD.`)}${card("", "Appointments", booked.length, `Booked ${per} · ${due.length} scheduled for these dates`, `New bookings ${per}: ${booked.length}\n• Pending hold: ${pendCnt}\n• Cancelled: ${canCnt}\n• Unique customers on record: ${uniqClients}`)}${card("", "Completed", done.length, pct(done.length, due.length) + " of " + due.length + " scheduled" + (walkDone.length ? " · +" + walkDone.length + " walk-in" + (walkDone.length === 1 ? "" : "s") : ""), `Completion rate = ${done.length} completed ÷ ${due.length} appointments scheduled ${per} (cancelled and expired holds not counted). The Appointments card counts bookings made ${per}, so it can differ. Plus ${walkDone.length} standalone walk-in sale(s).`)}${card("", "No-show rate", pct(ns, due.length), ns + " of " + due.length + " scheduled " + per, `No-show rate = ${ns} no-show(s) ÷ ${due.length} appointments scheduled ${per} (cancelled and expired holds not counted).`)}</div>
 <div class="dash-grid">
   <div class="card clk" onclick="openDashReport()" data-tip="Click anywhere on this chart to open the full Detailed Report"><div class="row" style="margin-bottom:.45rem"><b>${PD === 1 ? "Today's hourly revenue" : "Revenue trend (" + per + ")"}</b><b style="color:var(--deep)">${php(totRev)}</b></div>${dashRevChart(allDone, f, t0)}<div class="row" style="margin-top:.35rem"><small class="mute">Hover points for totals · Click for detailed report.</small><small class="mute">Peak hour: <b>${bh ? m2t(bh[0] * 60) : "—"}</b></small></div></div>
   <div class="card"><div class="row" style="margin-bottom:.45rem"><b>Top services (${per})</b><small class="mute">Most availed</small></div>${topSvcs.length ? topSvcs.map(([id, cnt]) => { const nm = (DB.SV.find((s) => s.id == id) || { n: "(removed)" }).n; const share = Math.round((cnt / Math.max(allDone.length, 1)) * 100); return `<div class="hbar-row" data-tip="${esc(`${nm}: availed ${cnt} time(s) ${per} (~${share}% of completed visits)`)}"><div class="hbar-top"><span>${esc(nm)}</span><b>${cnt}</b></div><div class="hbar-track"><div class="hbar-fill" style="width:${Math.round((cnt / maxSvc) * 100)}%"></div></div></div>`; }).join("") : '<p class="mute">No completed services in this period yet.</p>'}</div>
 </div></section>
 <section class="dsec"><div class="card"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">Working technicians today</h3><small class="mute">${workingCount} of ${techs.length} on duty · ${now} client${now === 1 ? "" : "s"} waiting or in service right now</small></div><button class="btn w sm" onclick="go('team')">Manage team →</button></div><div class="tech-grid">${techCards || '<p class="mute">No active technicians configured.</p>'}</div></div></section>
 <section class="dsec"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:.6rem"><div><h3 style="margin:0">Appointed today (${todaysAll.length})</h3><small class="mute">${t0} · ${todays.length} active, ${todaysAll.filter((a) => a.status === "completed").length} completed</small></div><div class="row" style="gap:.4rem"><button class="btn w sm" onclick="HIST_DAY='${t0}';go('daily')">View day's full log</button><button class="btn sm" onclick="pbOpen()">+ New booking</button></div></div>
-${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${tpg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Complete</button>` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm" onclick="oPayM('${a.saleId}',${a.saleBalance},'${a.id}')">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`).join("")}</table></div>${tpg.html}` : '<p class="mute" style="margin:0">No appointments scheduled for today yet.</p>'}</div></section>`;
+${tpg.items.length ? `<div class="tbl"><table><tr><th>Date / Time</th><th>Customer</th><th>Services</th><th>Technician</th><th>Status</th><th style="text-align:right">Actions</th></tr>${tpg.items.map((a) => `<tr><td class="nowrap"><b>${a.date}</b><br><small class="mute">${m2t(a.start)}</small></td><td class="nowrap"><b>${esc(a.name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.phone ? " · Tel: " + esc(a.phone) : ""}</small></td><td class="svc-col">${esc(a.svc)}</td><td class="nowrap">${esc(te(a.staff))}</td><td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td><td><div class="row" style="justify-content:flex-end;gap:.35rem">${a.status === "service" && a.saleStatus === "paid" ? `<button class="btn sm" onclick="askDone('${a.id}')">Complete</button>` : a.status === "service" && a.saleStatus === "open" && a.saleBalance > 0 ? `<button class="btn sm" onclick="oPayM('${a.saleId}',${a.saleBalance},'${a.id}')">Pay ${oPhp(a.saleBalance)}</button>` : a.status === "service" ? `<button class="btn sm" onclick="oInvoice('${a.id}')">Bill &amp; Pay</button>` : a.status === "confirmed" ? `<button class="btn sm" onclick="oSetSt('${a.id}','waiting')">Check in</button>` : a.status === "waiting" ? `<button class="btn sm" onclick="oSetSt('${a.id}','service')">Start service</button>` : ""}<button class="btn sm w" onclick="showH('${a.id}')">Details</button></div></td></tr>`).join("")}</table></div>${tpg.html}` : '<p class="mute" style="margin:0">No appointments scheduled for today yet.</p>'}</div></section>`;
       }
       function shiftHistDay(delta) {
         const d = new Date(HIST_DAY + "T00:00");
@@ -721,7 +733,11 @@ ${eodCard()}`;
           const expTot = (+e.cash || 0) + (+e.gcash || 0);
           OEOD = { day: dStr, exp: { cash: +e.cash || 0, gcash: +e.gcash || 0, total: expTot, count: e.count || 0 } };
           const row = (k, lbl) => `<tr><td>${lbl}</td><td style="text-align:right">${oPhp(OEOD.exp[k])}</td><td><input id="oeod_${k}" type="number" min="0" step="0.01" value="${c ? c["actual_" + k] : OEOD.exp[k]}" oninput="oEodCalc()" style="width:120px"></td></tr>`;
-          modal(`<h3>End-of-Day Closing · ${esc(dStr)}</h3><p class="mute" style="margin-top:0">${OEOD.exp.count} paid payment${OEOD.exp.count === 1 ? "" : "s"} recorded.${c ? " Previously closed on " + new Date(c.closed_at).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" }) + " (you can update it below)." : ""}</p>
+          // Day summary: visits finished and bookings still open, so nothing is closed by mistake.
+          const dayA = DB.appts.filter((x) => x.date === dStr), doneN = dayA.filter((x) => x.status === "completed").length + (DB.walkSales || []).filter((w) => w.date === dStr && w.status === "completed").length;
+          const openA = dayA.filter((x) => ["pending", "confirmed", "waiting", "service"].includes(x.status));
+          const daySum = `<div class="card" style="margin:0 0 .7rem;padding:.7rem .9rem"><div class="row" style="justify-content:space-between"><span>Total collected (expected)</span><b>${oPhp(OEOD.exp.total)}</b></div><div class="row" style="justify-content:space-between"><span>Completed visits</span><b>${doneN}</b></div><div class="row" style="justify-content:space-between"><span>Bookings still open</span><b style="color:${openA.length ? "var(--red)" : "inherit"}">${openA.length}</b></div></div>${openA.length ? `<div class="msg" style="margin:0 0 .7rem">${openA.length} booking${openA.length === 1 ? " is" : "s are"} still open: ${openA.slice(0, 5).map((x) => `${m2t(x.start)} ${esc(x.name)}`).join(", ")}${openA.length > 5 ? "…" : ""}. Finish, mark as no-show or cancel ${openA.length === 1 ? "it" : "them"} before closing so the day is complete.</div>` : ""}`;
+          modal(`<h3>End-of-Day Closing · ${esc(dStr)}</h3>${daySum}<p class="mute" style="margin-top:0">${OEOD.exp.count} paid payment${OEOD.exp.count === 1 ? "" : "s"} recorded.${c ? " Previously closed on " + new Date(c.closed_at).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" }) + " (you can update it below)." : ""}</p>
           <div class="tbl"><table><tr><th>Method</th><th style="text-align:right">Expected</th><th>Counted / Actual</th></tr>${row("cash", "Cash")}${row("gcash", "GCash")}<tr><td><b>Total</b></td><td style="text-align:right"><b>${oPhp(OEOD.exp.total)}</b></td><td><b id="oeod_at">${oPhp(c ? (+c.actual_cash || 0) + (+c.actual_gcash || 0) : OEOD.exp.total)}</b></td></tr></table></div>
           <p id="oeod_var" style="margin:.6rem 0;font-weight:600"></p>
           <label for="oeod_n">Closing notes (optional)</label><input id="oeod_n" maxlength="500" placeholder="e.g. Petty cash, drawer notes, or variance explanation" value="${esc(c ? c.notes : "")}">
@@ -1600,7 +1616,7 @@ ${payoutRows(techPayouts)}`;
         render();
       }
       /* ---------- Owner direct billing, payment & receipt (no redirect to Staff) ---------- */
-      const oPhp = (n) => "₱" + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 }),
+      const oPhp = (n) => "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
         oPayLbl = (m) => ({ cash: "Cash", gcash: "GCash", gcash_counter: "GCash", maya: "Maya", maya_counter: "Maya" })[String(m || "").toLowerCase()] || String(m || "—"),
         oDtInline = (iso) => {
           const p = Object.fromEntries(manila.formatToParts(new Date(iso)).map((x) => [x.type, x.value])), h = +p.hour;
@@ -1876,7 +1892,11 @@ ${payoutRows(techPayouts)}`;
       }
       function oPayM(sid, bal, apptId) {
         FN.newPaymentAttempt();
-        modal(`<h3>Take payment</h3>
+        // Summary of what is being paid, shown before the payment is recorded.
+        const pa = apptId ? DB.appts.find((x) => x.id === apptId) : null;
+        const sumRow = (l, v, st) => `<div class="row" style="justify-content:space-between;padding:.2rem 0${st ? ";" + st : ""}"><span>${l}</span><b>${v}</b></div>`;
+        const summary = `<div class="card" style="margin:0 0 .7rem;padding:.7rem .9rem;background:var(--soft, #f6f3ec)">${pa ? `<div style="margin-bottom:.3rem"><small class="mute">${esc(pa.name)} · ${esc(pa.code)}</small><br><b>${esc(pa.svc)}</b></div>` : ""}${pa && pa.total != null ? sumRow("Bill total", oPhp(pa.total)) : ""}${pa && +pa.saleDeposit > 0 ? sumRow("Less: down payment paid online", "− " + oPhp(pa.saleDeposit), "color:var(--deep)") : ""}${sumRow("Balance due", oPhp(bal), "border-top:1px solid var(--line);margin-top:.2rem;padding-top:.35rem")}</div>`;
+        modal(`<h3>Take payment</h3>${summary}
         <label for="o_pm">Payment method</label>
         <select id="o_pm" onchange="oPayCalc()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select>
         <label for="o_pa">Amount to apply (balance ${oPhp(bal)})</label>
