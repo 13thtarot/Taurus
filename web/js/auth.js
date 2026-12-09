@@ -213,6 +213,44 @@ export async function recoveryFromUrl() {
   return error ? "expired" : "reset";
 }
 
+/**
+ * Completes a Google OAuth redirect when detectSessionInUrl is false.
+ * Handles both implicit (#access_token=...) and PKCE (?code=...) callbacks, then cleans the URL.
+ */
+export async function oauthFromUrl() {
+  const q = new URLSearchParams(location.search);
+  const h = new URLSearchParams(location.hash.replace(/^#/, ""));
+  if (h.get("type") === "recovery") return null;
+
+  const errDesc = q.get("error_description") || h.get("error_description") || q.get("error") || h.get("error");
+  if (errDesc) {
+    history.replaceState(null, "", location.pathname);
+    return { error: String(errDesc).replace(/\+/g, " ") };
+  }
+
+  // PKCE flow (?code=...)
+  const code = q.get("code");
+  if (code) {
+    const { error } = await sb.auth.exchangeCodeForSession(code);
+    q.delete("code");
+    const qs = q.toString();
+    history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+    if (error) return { error: error.message || "Google sign-in could not be completed. Please try again." };
+    return true;
+  }
+
+  // Implicit flow (#access_token=...&refresh_token=...)
+  const at = h.get("access_token");
+  if (at) {
+    const { error } = await sb.auth.setSession({ access_token: at, refresh_token: h.get("refresh_token") || "" });
+    history.replaceState(null, "", location.pathname + location.search);
+    if (error) return { error: error.message || "Google sign-in could not be completed. Please try again." };
+    return true;
+  }
+
+  return null;
+}
+
 /** Saves the new password for the signed-in (recovering) user. */
 export async function updatePassword(password) {
   const { error } = await sb.auth.updateUser({ password });

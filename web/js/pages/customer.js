@@ -1557,6 +1557,14 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         try {
           const rec = await (FN.raw || FN).recoveryFromUrl().catch(() => "expired");
           if (rec) { RS = rec; P = "reset"; }
+          else {
+            const oa = await (FN.raw || FN).oauthFromUrl().catch((e) => ({ error: (e && e.message) || "Google sign-in failed." }));
+            if (oa && oa.error) {
+              setTimeout(() => notice(oa.error, { title: "Google Sign-In", tone: "err" }), 250);
+            } else if (oa === true) {
+              if (window.Loader) Loader.setLabel("Finishing Google sign-in…");
+            }
+          }
           await loadStart();
         } finally { done(); }
       }
