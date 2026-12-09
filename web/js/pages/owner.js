@@ -2569,8 +2569,8 @@ ${payoutRows(techPayouts)}`;
         if (unwatch) unwatch();
         unwatch = FN.watchOwnerBoard(async (table) => {
           const jobs = [loadAppts(true), countsLoad()];
-          if (["services", "technicians", "salon_settings"].includes(table)) jobs.push(loadCatalogData());
-          if (table === "gallery_items") jobs.push(loadGal());
+          if (["services", "technicians", "business_settings", "days_off"].includes(table)) jobs.push(loadCatalogData());
+          if (table === "gallery_images") jobs.push(loadGal());
           await Promise.all(jobs); // background refresh: no loading screen
           FINK = "";
           if (typeof pbRefreshSlots === "function") pbRefreshSlots(); // freed / taken times show up in an open phone-booking form

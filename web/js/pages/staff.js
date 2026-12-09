@@ -161,7 +161,7 @@ async function afterLogin(){
   if(unwatch)unwatch();
   unwatch=FN.watchStaffBoard(async(table)=>{ // background refresh: fetch first, then redraw; no loading screen
     const jobs=[loadDay(true),countsLoad()];
-    if(["services","technicians","salon_settings"].includes(table))jobs.push(loadCat());
+    if(["services","technicians","business_settings","days_off"].includes(table))jobs.push(loadCat());
     await Promise.all(jobs);
     if(typeof pbRefreshSlots==="function")pbRefreshSlots();
     if(ST&&!$("#md").innerHTML&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();

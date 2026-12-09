@@ -132,6 +132,7 @@ for (const m of [
   "20260101000036_google_oauth_profile_sync.sql",
   "20260101000037_no_double_booking_no_vat.sql",
   "20260101000038_billing_loyalty_receipt_fixes.sql",
+  "20260101000039_realtime_settings_catalog.sql",
 ]) {
   check(`Migration present: ${m}`, migs.includes(m));
 }
@@ -160,6 +161,14 @@ check("client.js maps CUSTOMER_DOUBLE_BOOKING", fs.readFileSync(path.join(ROOT, 
   const custTxt = fs.readFileSync(path.join(ROOT, "web/js/pages/customer.js"), "utf8");
   check("customer.js blocks overlapping customer slots (myConflict)", custTxt.includes("function myConflict("));
   check("customer.js excludes off-duty/full technicians from booking (isTechOff)", custTxt.includes("function isTechOff("));
+}
+{
+  const rt = fs.readFileSync(path.join(ROOT, "web/js/realtime.js"), "utf8");
+  const m39 = fs.readFileSync(path.join(ROOT, "supabase/migrations/20260101000039_realtime_settings_catalog.sql"), "utf8");
+  check("Live updates watch the real tables (business_settings, gallery_images), not salon_settings / gallery_items",
+    rt.includes("business_settings") && rt.includes("gallery_images") && !/salon_settings|gallery_items/.test(rt));
+  check("0039 switches on live updates for services, technicians, settings, days off, gallery, closings and reviews",
+    ["services", "technicians", "business_settings", "days_off", "gallery_images", "shift_closings", "reviews"].every((t) => m39.includes(`'${t}'`)));
 }
 
 console.log("\n5. Routing, HTML metadata & asset integrity checks");
