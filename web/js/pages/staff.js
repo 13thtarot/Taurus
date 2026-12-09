@@ -1043,7 +1043,7 @@ let MOD_ANIM=false,LAST_MOD="";
 const go=p=>{MOD_ANIM=p!==P;P=p;render();scrollTo(0,0)};
 function render(){
   if(!ST){$("#app").innerHTML=plHTML();return}
-  const logo='<span class="logo" onclick="go(\'dash\')"><span class="lg">f</span><span><i>fairytale</i><small>NAILS SALON</small></span></span>',
+  const logo='<span class="logo" onclick="go(\'dash\')"><img class="portal-logo-img" src="/img/portal-logo.png" alt="Fairytale Nails — Nail Art Studio"></span>',
   nm=esc(ST.name),init=esc((ST.name||"S").trim().split(/\s+/).map(x=>x[0]).join("").slice(0,2).toUpperCase()),
   pg=(PG[P]||dash)(),
   titleRow=NAV.find(x=>x[0]===P)||NAV[0],

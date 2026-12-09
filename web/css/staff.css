@@ -91,6 +91,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 /* Brand Logo */
 .logo { display: flex; gap: 0.6rem; align-items: center; cursor: pointer; text-decoration: none; }
+.portal-logo-img { display: block; width: 100%; max-width: 176px; height: auto; object-fit: contain; mix-blend-mode: multiply; }
 .logo i { font: italic 1.25rem "DM Serif Display", Georgia, serif; color: var(--head); display: block; line-height: 1; }
 .logo small { font-size: 0.56rem; letter-spacing: 0.15em; display: block; color: var(--mute); }
 .lg, .av {
