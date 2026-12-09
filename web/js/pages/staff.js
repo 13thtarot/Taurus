@@ -282,6 +282,18 @@ function acts(a){
   if(a.status==="service"){const s=sale(a);return (s&&s.status==="paid"?`<span class="pill completed" data-tip="Bill is fully paid — ready to mark completed.">Paid</span><button class="btn sm" data-tip="Finish and close this appointment" onclick="askDone('${a.id}')">Complete</button>`:s&&s.status==='open'&&+s.balance_due>0?`<button class="btn w sm" data-tip="Edit services or discounts on this open invoice" onclick="invoice('${a.id}')">Edit bill</button><button class="btn sm" data-tip="Record remaining counter payment (${php(s.balance_due)})" onclick="payM('${s.id}',${+s.balance_due},'${a.id}')">Pay ${php(s.balance_due)}</button>`:`<button class="btn sm" data-tip="Generate invoice and take payment" onclick="invoice('${a.id}')">Bill</button>`)+det}
   return det;
 }
+// Active Queue buttons: an unpaid in-service visit only gets its ticket (services and add-ons); payment is in Appointments.
+function qActs(a){
+  const s=sale(a);
+  if(a.status!=="service"||(s&&s.status==="paid"))return acts(a);
+  const tip='data-tip="Add services or add-ons. Take payment in Appointments."';
+  return `<button class="btn sm" ${tip} onclick="invoice('${a.id}',true)">${s&&s.status==="open"?"Edit Ticket":"Open Ticket"}</button><button class="btn w sm" onclick="apptInfo('${a.id}')">Details</button>`;
+}
+function qHint(a){
+  const s=sale(a);
+  if(a.status!=="service"||(s&&s.status==="paid"))return stHint(a);
+  return s&&s.status==="open"?"Ticket saved · take payment in Appointments":"In chair · open the ticket to add services";
+}
 function scheduleGrid(){
   const h=DB.hours||{o:540,c:1140,ls:720,le:780},step=30,
     cols=[{id:0,n:"Unassigned"},...DB.TE],
@@ -359,12 +371,12 @@ function activeQueue(){
   const rows=pg.items.map(a=>{const s=sale(a);
     return `<tr><td class="nowrap">${dtCell(a.start_at)}</td><td class="nowrap"><b>${esc(a.customer_name)}</b>${srcTag(a)}<br><small class="mute">Ref: ${esc(a.code)}${a.customer_phone?" · Tel: "+esc(a.customer_phone):""}</small></td><td class="svc-col">${esc(svcs(a))}${s&&s.status==="open"?`<br><span class="pill waiting" style="font-size:.66rem;margin-top:.2rem">Open Ticket · Bal ${php(s.balance_due)}</span>`:s&&s.status==="paid"?'<br><span class="pill completed" style="font-size:.66rem;margin-top:.2rem">Ticket Paid</span>':""}</td>
     <td class="nowrap">${!a.technician_id?`<select onchange="assign('${a.id}',this.value,'')">${opts(DB.TE,a.technician_id,"Unassigned")}</select>`:`<b>${esc(who(a.technician_id))}</b>`}</td>
-    <td class="nowrap">${pill(a.status)}<span class="st-hint">${stHint(a)}</span></td>
-    <td><div class="row" style="justify-content:flex-end;gap:.35rem">${acts(a)}</div></td></tr>`}).join("");
+    <td class="nowrap">${pill(a.status)}<span class="st-hint">${qHint(a)}</span></td>
+    <td><div class="row" style="justify-content:flex-end;gap:.35rem">${qActs(a)}</div></td></tr>`}).join("");
   const tabBar=`<div class="subtabs">${[["all",`All Active (${all.length})`],["service",`In Service (${nSvc})`],["waiting",`Waiting (${nWait})`]].map(([k,l])=>`<button type="button" class="subtab ${Q_TAB===k?"on":""}" onclick="Q_TAB='${k}';PG_NO.queue=1;render()">${l}</button>`).join("")}</div>`;
   const kpis=`<div class="stats" style="margin-bottom:.9rem"><div class="stat dk"><small>In Service</small><b>${nSvc}</b><small>currently being served</small></div><div class="stat"><small>Waiting (Checked-in)</small><b>${nWait}</b><small>ready to start service</small></div><div class="stat"><small>Open Service Tickets</small><b>${nOpen}</b><small>awaiting final checkout</small></div></div>`;
   return `${kpis}${tabBar}<div class="toolbar"><div class="toolbar-l"><input id="st_q_q" type="search" placeholder="Search active guest, ref code, phone, service, tech…" value="${esc(Q_Q)}" oninput="liveStaffInp('st_q_q',v=>{Q_Q=v;PG_NO.queue=1})"></div></div>
-  <div class="card"><p class="mute" style="margin:0 0 .7rem">Unified floor queue combining checked-in <b>Appointments</b> and <b>Walk-ins</b>. Open any active ticket to add mid-service add-ons or proceed to checkout.</p>
+  <div class="card"><p class="mute" style="margin:0 0 .7rem">Unified floor queue combining checked-in <b>Appointments</b> and <b>Walk-ins</b>. Open a ticket to add services or add-ons while the customer is in the chair. Payment is taken in <b>Appointments</b>.</p>
   ${rows?`<div class="tbl"><table><tr><th>Time</th><th>Guest</th><th>Services &amp; Open Ticket</th><th>Technician</th><th>Status &amp; Next Step</th><th style="text-align:right">Actions</th></tr>${rows}</table></div>${pg.html}`:`<p class="mute" style="margin:0">${q?`No active guests match “${esc(Q_Q)}”. <a class="pr" style="cursor:pointer" onclick="Q_Q='';render()">Clear search</a>`:"No guests currently waiting or in service. Check in an appointment or walk-in to start the queue."}</p>`}</div>`;
 }
 function walkins(){
@@ -783,15 +795,16 @@ function invClearCust(){
   if(pillBox)pillBox.innerHTML="";
   invLoadLoy(null);discDraw();
 }
-function invoice(id){
+// ticket=true when opened from Active Queue: services and add-ons only; payment is taken in Appointments.
+function invoice(id,ticket){
   const a=id&&findAppt(id),s=a&&sale(a);
   const depPaid=s&&+s.deposit_applied>0?+s.deposit_applied:(a?depPaidOf(a):0);
-  INV={id:id||null,dep:depPaid,method:"cash",given:"",gcashRef:"",loyReward:0,autoDone:true,custId:a?(a.customer_id||null):null,phone:a?(a.customer_phone||""):""};
+  INV={id:id||null,ticket:!!(ticket&&id),dep:depPaid,method:"cash",given:"",gcashRef:"",loyReward:0,autoDone:true,custId:a?(a.customer_id||null):null,phone:a?(a.customer_phone||""):""};
   LN=a?(a.appointment_items||[]).map(i=>({service_id:i.service_id,name:i.name,technician_id:a.technician_id||"",unit_price:"",locked:true})):[{service_id:"",technician_id:"",unit_price:"",locked:false}];
   const initType=s&&s.discount_type==="loyalty"?(/10%/.test(s.discount_reason||"")?"loyalty10":"loyalty5"):"none";
   DISC={type:initType};
   modal(`<div class="inv-pos">
-    <div class="inv-head"><h3>${a?"Invoice · "+esc(a.customer_name):"Direct Counter Sale (POS)"}</h3><small class="mute">${a?"Review services, enter the customer's payment, and generate the receipt.":"Skip the schedule — record services, optionally link a Loyalty member, enter money given, and print a Fairytale Nails receipt right away."}</small></div>
+    <div class="inv-head"><h3>${a?(INV.ticket?"Ticket · ":"Invoice · ")+esc(a.customer_name):"Direct Counter Sale (POS)"}</h3><small class="mute">${a?(INV.ticket?"Add services or add-ons for this visit. Payment is taken in Appointments.":"Review services, enter the customer's payment, and generate the receipt."):"Skip the schedule — record services, optionally link a Loyalty member, enter money given, and print a Fairytale Nails receipt right away."}</small></div>
     <div id="invloy"></div>
     ${a?"":'<label for="iw_q">Link registered customer <small class="mute">(optional — for Loyalty Card stamps &amp; 5%/10% discount)</small></label><input id="iw_q" type="search" placeholder="Search name, phone or email…" oninput="invFindCust(this.value)"><div id="iw_res"></div><div id="iw_link"></div><label for="iw">Customer name</label><input id="iw" placeholder="e.g. Maria Santos">'}
     <div class="inv-sec">
@@ -805,16 +818,16 @@ function invoice(id){
       <option id="d_opt10" value="loyalty10" ${DISC.type==="loyalty10"?"selected":""} ${DISC.type==="loyalty10"?"":"disabled"}>Loyalty Card — 10% off (10th visit)</option>
     </select>
     <div id="invd">${a&&(a.customer_id||a.customer_phone)?'<small class="mute" style="display:block;margin-top:.3rem">Checking Loyalty Card eligibility…</small>':'<small class="mute" style="display:block;margin-top:.3rem">Loyalty discounts (5% on 5th visit, 10% on 10th visit) are tracked by account or mobile number.</small>'}</div>
-    <div id="inv_paybox">
+    <div id="inv_paybox"${INV.ticket?' style="display:none"':""}>
       <div class="pb-two" style="margin-top:.4rem">
         <div><label for="inv_pm">Payment method</label><select id="inv_pm" onchange="INV.method=this.value;invSumDraw()"><option value="cash">Cash</option><option value="gcash_counter">GCash (at counter)</option></select></div>
         <div id="inv_gwrap"><label id="inv_glbl" for="inv_given">Customer money given (₱)</label><input id="inv_given" type="number" min="0" step="0.01" placeholder="e.g. 1000" value="${esc(INV.given)}" oninput="if(INV&&INV.method==='cash'){INV.given=this.value;invSumDraw()}"></div>
       </div>
       <div id="inv_rwrap" style="display:none;margin-top:.4rem"><label for="inv_ref">GCash Reference No. (13 digits)</label><input id="inv_ref" inputmode="numeric" maxlength="13" placeholder="13-digit GCash reference number" value="${esc(INV.gcashRef)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,13);INV.gcashRef=this.value"></div>
     </div>
-    ${a?'<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(INV)INV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>':""}
+    ${a&&!INV.ticket?'<label style="display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0;cursor:pointer;font-weight:400;font-size:.84rem"><input type="checkbox" checked style="width:auto;margin:0;accent-color:var(--deep)" onchange="if(INV)INV.autoDone=this.checked"><span>Mark appointment as <b>Completed</b> once fully paid (awards Loyalty stamp)</span></label>':""}
     <div id="invs"></div>
-    ${MF(`<button class="btn w" onclick="modal()">Cancel</button>${a?'<button class="btn w" id="inv_saveonly" onclick="saveInv(false)">Save bill only</button>':""}<button class="btn" id="inv_paybtn" onclick="saveInv(true)">Pay &amp; Show Receipt</button>`)}
+    ${MF(INV.ticket?`<button class="btn w" onclick="modal()">Cancel</button><button class="btn" id="inv_saveonly" onclick="saveInv(false)">Save ticket</button>`:`<button class="btn w" onclick="modal()">Cancel</button>${a?'<button class="btn w" id="inv_saveonly" onclick="saveInv(false)">Save bill only</button>':""}<button class="btn" id="inv_paybtn" onclick="saveInv(true)">Pay &amp; Show Receipt</button>`)}
   </div>`);
   invDraw();discDraw();
   if(a&&(a.customer_id||a.customer_phone))invLoadLoy(a.customer_id,a.customer_phone);
@@ -875,7 +888,7 @@ async function saveInv(payNow=true){
       return await rcpt(r.id);
     }
     modal();
-    toast("Bill saved");
+    toast(INV&&INV.ticket?"Ticket saved. Take payment in Appointments when the service is done.":"Bill saved");
   }catch(e){fail(e)}
 }
 function payCalc(){
