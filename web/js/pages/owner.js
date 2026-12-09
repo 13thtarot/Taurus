@@ -2616,8 +2616,14 @@ ${payoutRows(techPayouts)}`;
         if (FIN.error) return `<div class="card" style="margin-bottom:1rem"><div class="msg">${esc(FIN.error)}</div></div>`;
         const net = +FIN.deposits_received + +FIN.balance_payments,
           box = (l, v, n) => `<div class="card stat"><small>${l}</small><b>${php(v)}</b>${n ? `<small>${n}</small>` : ""}</div>`;
-        const methLbl = (m) => ({ cash: "Cash", gcash: "GCash (online)", gcash_counter: "GCash (counter)", maya: "Maya (legacy)", maya_counter: "Maya (legacy)" })[String(m || "").toLowerCase()] || String(m || "—");
-        const meth = Object.entries(FIN.by_method || {}).map(([m, v]) => `<div class="row"><span>${esc(methLbl(m))}</span><b>${php(v)}</b></div>`).join("") || '<small>No payments in this range.</small>';
+        const buckets = { "Cash": 0, "GCash (online)": 0, "GCash (counter)": 0 };
+        Object.entries(FIN.by_method || {}).forEach(([m, v]) => {
+          const k = String(m || "").toLowerCase();
+          if (k === "cash") buckets["Cash"] += +v || 0;
+          else if (k === "gcash" || k === "test_gcash") buckets["GCash (online)"] += +v || 0;
+          else if (k === "gcash_counter") buckets["GCash (counter)"] += +v || 0;
+        });
+        const meth = Object.entries(buckets).filter(([, v]) => v > 0).map(([lbl, v]) => `<div class="row"><span>${esc(lbl)}</span><b>${php(v)}</b></div>`).join("") || '<small>No payments in this range.</small>';
         return `<div class="stats" style="margin-bottom:1rem">${box("Total cash & GCash collected", net, "deposits + balances (incl. upcoming & forfeited)")}${box("Completed sales revenue", FIN.sales_total, FIN.completed_sales + " completed paid sales")}${box("Deposits received", FIN.deposits_received, "online GCash deposits")}${box("Balance payments", FIN.balance_payments, "counter checkout collections")}${box("Outstanding balances", FIN.outstanding_balance, "unpaid open invoices")}${box("Forfeited deposits", FIN.forfeited_deposits, "cancelled / no-show")}</div><div class="card" style="margin-bottom:1rem"><b>Payments by method</b>${meth}</div>`;
       }
       FNready.then(boot);

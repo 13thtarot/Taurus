@@ -660,7 +660,7 @@ ${reviewsSection()}
       </div>`, 760);
       const signup = () =>
         W(
-          `<div class="card auth"><h2>Create your account</h2><p class="mute">Sign up with Google (auto-fills your name &amp; username) or with email below.</p>${googleBtn("Continue with Google")}<label for="su_n">Full name</label><input id="su_n" autocomplete="name" placeholder="e.g. Maria Santos" maxlength="60" oninput="pwCheck()"><label for="su_e">Email address</label><input id="su_e" type="email" autocomplete="email" placeholder="you@example.com" oninput="pwCheck()">${phoneFld("su_p", "Mobile number", "")}<label for="su_w">Password</label><div class="pwrow"><input id="su_w" type="password" autocomplete="new-password" placeholder="Create a strong password" maxlength="72" oninput="pwCheck()"><button class="eye" type="button" onclick="togglePassword('su_w',this)">Show</button></div><div class="pwm" id="pwm" data-s="0"><i></i><i></i><i></i><i></i><b></b></div><ul class="pwl" id="pwl">${PWR.map(([t]) => `<li>• ${t}</li>`).join("")}</ul><label for="su_w2">Confirm password</label><div class="pwrow"><input id="su_w2" type="password" autocomplete="new-password" placeholder="Type it again" maxlength="72" oninput="pwCheck()" onkeydown="if(event.key==='Enter')doSignup()"><button class="eye" type="button" onclick="togglePassword('su_w2',this)">Show</button></div><small class="fhint" id="su_w2_h">Type the same password again.</small><label class="agree" style="margin-top:.8rem"><input type="checkbox" id="su_ag"> I agree to the <a class="pr" href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy (RA 10173)</a> and <a class="pr" href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a>.</label><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doSignup()">Create account</button></p><small>Already have an account? <a class="pr" href="#/login" onclick="event.preventDefault();go('login')">Log in</a></small></div>`,
+          `<div class="card auth"><h2>Create your account</h2><p class="mute">Sign up with Google (auto-fills your name &amp; username) or with email below.</p>${googleBtn("Sign up with Google")}<label for="su_n">Full name</label><input id="su_n" autocomplete="name" placeholder="e.g. Maria Santos" maxlength="60" oninput="pwCheck()"><label for="su_e">Email address</label><input id="su_e" type="email" autocomplete="email" placeholder="you@example.com" oninput="pwCheck()">${phoneFld("su_p", "Mobile number", "")}<label for="su_w">Password</label><div class="pwrow"><input id="su_w" type="password" autocomplete="new-password" placeholder="Create a strong password" maxlength="72" oninput="pwCheck()"><button class="eye" type="button" onclick="togglePassword('su_w',this)">Show</button></div><div class="pwm" id="pwm" data-s="0"><i></i><i></i><i></i><i></i><b></b></div><ul class="pwl" id="pwl">${PWR.map(([t]) => `<li>• ${t}</li>`).join("")}</ul><label for="su_w2">Confirm password</label><div class="pwrow"><input id="su_w2" type="password" autocomplete="new-password" placeholder="Type it again" maxlength="72" oninput="pwCheck()" onkeydown="if(event.key==='Enter')doSignup()"><button class="eye" type="button" onclick="togglePassword('su_w2',this)">Show</button></div><small class="fhint" id="su_w2_h">Type the same password again.</small><label class="agree" style="margin-top:.8rem"><input type="checkbox" id="su_ag"> I agree to the <a class="pr" href="#/privacy" onclick="event.preventDefault();go('privacy')">Privacy Policy (RA 10173)</a> and <a class="pr" href="#/terms" onclick="event.preventDefault();go('terms')">Terms of Service</a>.</label><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doSignup()">Create account</button></p><small>Already have an account? <a class="pr" href="#/login" onclick="event.preventDefault();go('login')">Log in</a></small></div>`,
           480,
         );
       /* booking */
@@ -1049,9 +1049,29 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
 <div class="two-col"><div>${f("a_pv", "Province / region", v.prov, 'list="dl_prov" autocomplete="address-level1" maxlength="60" placeholder="e.g. Metro Manila"')}</div><div>${numFld("a_zip", "ZIP code", v.zip, 4, "e.g. 1101", "4-digit ZIP code")}</div></div>
 <datalist id="dl_city">${opt(NCR)}</datalist><datalist id="dl_prov">${opt(PROVINCES)}</datalist>
 </div>
+<div class="card acct"><h3>Password <small class="mute">(optional for Google accounts)</small></h3>
+<small class="mute" style="display:block;margin-bottom:.5rem">Set or update your password so you can log in using your email/username and password anytime.</small>
+<label for="a_pw">New password</label><div class="pwrow"><input id="a_pw" type="password" autocomplete="new-password" placeholder="At least 8 characters" maxlength="72"><button class="eye" type="button" onclick="togglePassword('a_pw',this)">Show</button></div>
+<label for="a_pw2">Confirm new password</label><div class="pwrow"><input id="a_pw2" type="password" autocomplete="new-password" placeholder="Type it again" maxlength="72"><button class="eye" type="button" onclick="togglePassword('a_pw2',this)">Show</button></div>
+<div id="apwmsg"></div>
+<p style="margin:.7rem 0 0"><button class="btn w sm" type="button" onclick="saveAcctPassword()">Save password</button></p>
+</div>
 <div id="ae"></div><p class="savebar"><button class="btn" onclick="saveA()">Save changes</button> <button class="btn w" onclick="render()">Discard edits</button></p>`,
           560,
         );
+      }
+      async function saveAcctPassword() {
+        const w = ($("#a_pw") || {}).value || "", w2 = ($("#a_pw2") || {}).value || "", msg = $("#apwmsg");
+        const setMsg = (t, ok) => { if (msg) msg.innerHTML = `<div class="msg ${ok ? "ok" : ""}" style="margin-top:.5rem">${t}</div>`; };
+        const failed = pwResults(w).filter((r) => !r[1]).map((r) => r[0]);
+        if (failed.length) return setMsg("Your password still needs: " + failed.map((t) => t[0].toLowerCase() + t.slice(1)).join(", ") + ".", false);
+        if (w !== w2) return setMsg("The two passwords do not match.", false);
+        try {
+          await FN.updatePassword(w);
+          if ($("#a_pw")) $("#a_pw").value = "";
+          if ($("#a_pw2")) $("#a_pw2").value = "";
+          setMsg("✓ Password saved! You can now log in with your email/username and password.", true);
+        } catch (e) { setMsg(esc(e.message || "Could not update password."), false); }
       }
       function avRefresh(msg, ok) {
         const big = document.getElementById("avbig"), rm = document.getElementById("avrm"), m = document.getElementById("avmsg"), hd = document.querySelector(".prof-b .av");
@@ -1753,7 +1773,12 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
             return err("This account does not have active access. Please contact the salon.");
           }
           afterLogin();
-        } catch (e) { err(e.message); }
+        } catch (e) {
+          const m = String((e && e.message) || "");
+          if (/invalid login credentials/i.test(m)) {
+            err("Wrong email/username or password. If you created this account with Google, click “Continue with Google” above — you can then set a password in Account to log in with email & password too.");
+          } else err(m);
+        }
       }
       async function doSignup() {
         const g = (i) => $("#" + i).value.trim(), n = g("su_n").replace(/\s+/g, " "), e = g("su_e").toLowerCase(), p = g("su_p"), w = $("#su_w").value, w2 = $("#su_w2").value;
