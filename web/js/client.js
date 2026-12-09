@@ -64,7 +64,12 @@ const MSG = {
   TOO_LATE_TO_RESCHEDULE: "Appointments can't be moved within 2 hours of the start time. Please call the salon.",
   EMAIL_CHANGE_VIA_AUTH: "Your email can only be changed from the Email field (we send a confirmation link).",
 };
-export const friendly = (m = "") => MSG[(m.match(/[A-Z_]{6,}/) || [""])[0]] || m;
+export const friendly = (m = "") => {
+  if (/permission denied for function/i.test(m)) {
+    return "Your session expired or was signed out in another tab. Please refresh the page and log in again.";
+  }
+  return MSG[(m.match(/[A-Z_]{6,}/) || [""])[0]] || m;
+};
 
 export const newKey = () => crypto.randomUUID();
 export const php = (n) => "₱" + Number(n || 0).toLocaleString("en-PH", { maximumFractionDigits: 2 });
