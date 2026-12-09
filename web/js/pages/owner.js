@@ -2417,7 +2417,7 @@ ${payoutRows(techPayouts)}`;
       }
       function render() {
         const logo =
-          '<span class="logo" onclick="go(\'dash\')"><img class="portal-logo-img" src="/img/portal-logo.png" alt="Fairytale Nails — Nail Art Studio"></span>';
+          '<span class="logo" onclick="go(\'dash\')"><img class="portal-logo-img" src="/img/logo.png" alt="Fairytale Nails — Nail Art Studio"></span>';
         const o = V === "owner";
         if (o ? !OW : !ST) {
           $("#app").innerHTML = plHTML();
