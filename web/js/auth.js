@@ -22,13 +22,55 @@ export async function signUp({ email, password, username, phone, fullName = "" }
   return data;            // { user, session } (session is null when email confirmation is required)
 }
 
+/**
+ * Sign-up step 1: emails a 6-digit code to prove the address is real and belongs to this person.
+ * The account is created (without a password yet) when the code is sent; it is finished by finishSignup().
+ */
+export async function sendSignupCode(email) {
+  const { error } = await sb.auth.signInWithOtp({
+    email: String(email || "").trim().toLowerCase(),
+    options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname + "?confirmed=1" },
+  });
+  if (error) {
+    const m = (error.message || "").toLowerCase();
+    if (m.includes("rate limit") || m.includes("too many") || m.includes("seconds")) throw new Error("Please wait a minute before asking for another code.");
+    if (m.includes("signups not allowed") || m.includes("signup")) throw new Error("New sign-ups are turned off right now. Please contact the salon.");
+    if (m.includes("email")) throw new Error("Please enter a valid email address.");
+    throw new Error("We couldn't send the code right now. Please try again.");
+  }
+}
+
+/** Sign-up step 3: after the email is verified, saves the name, mobile and password on the new account. */
+export async function finishSignup({ fullName, phone, password }) {
+  const { error } = await sb.auth.updateUser({ password, data: { full_name: fullName, phone, signup_done: true } });
+  if (error) {
+    const m = (error.message || "").toLowerCase();
+    if (m.includes("session") || m.includes("jwt") || m.includes("expired")) throw new Error("Your verification has expired. Please verify your email again.");
+    if (m.includes("weak") || m.includes("password")) throw new Error("Please choose a stronger password.");
+    throw new Error("We couldn't finish creating your account. Please try again.");
+  }
+  await saveProfile({ full_name: fullName, phone });
+}
+
+/** The email of a signed-in account whose sign-up was verified but never finished (no name yet), else null. */
+export async function pendingSignupEmail() {
+  const u = await currentUser();
+  if (!u) return null;
+  const meta = u.user_metadata || {};
+  const isOAuth = (u.app_metadata && u.app_metadata.provider && u.app_metadata.provider !== "email")
+    || (Array.isArray(u.identities) && u.identities.some((i) => i.provider && i.provider !== "email"));
+  if (isOAuth || meta.signup_done) return null;
+  const { data } = await sb.from("profiles").select("full_name").eq("id", u.id).maybeSingle();
+  return data && String(data.full_name || "").trim() ? null : (u.email || null);
+}
+
 /** Confirms a new account with the 6-digit code from the confirmation email, then signs the customer in. */
 export async function verifySignupCode(email, code) {
   const token = String(code || "").replace(/\D/g, "");
   if (token.length < 6) throw new Error("Enter the full code from the email.");
-  let { data, error } = await sb.auth.verifyOtp({ email, token, type: "signup" });
+  let { data, error } = await sb.auth.verifyOtp({ email, token, type: "email" });
   if (error) {
-    const retry = await sb.auth.verifyOtp({ email, token, type: "email" });
+    const retry = await sb.auth.verifyOtp({ email, token, type: "signup" });
     if (!retry.error) ({ data, error } = retry);
   }
   if (error) {
