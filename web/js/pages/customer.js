@@ -276,7 +276,7 @@
       V = "customer";
       P = "home";
       /* ---------- page addresses (TC-20): every screen has its own #/… link, so Refresh, Back and shared links keep your place ---------- */
-      const ROUTES = { home: "", services: "services", gallery: "gallery", about: "about", privacy: "privacy", terms: "terms", login: "login", signup: "signup", forgot: "forgot-password", reset: "reset-password", book: "book", mine: "appointments", acct: "account" };
+      const ROUTES = { home: "", services: "services", gallery: "gallery", about: "about", privacy: "privacy", terms: "terms", login: "login", signup: "signup", g2fa: "verify", forgot: "forgot-password", reset: "reset-password", book: "book", mine: "appointments", acct: "account" };
       const PAGE_OF = { ...Object.fromEntries(Object.entries(ROUTES).map(([k, v]) => [v, k])), home: "home", mine: "mine", acct: "acct", forgot: "forgot" }; // older #mine / #acct links still work
       const STEPS = ["svc", "tech", "time", "review", "confirm"]; // booking steps, same order as bord()
       const DRAFT_KEY = "ft_booking_draft";
@@ -508,6 +508,14 @@ ${reviewsSection()}
         } catch (e) { err(e.message); }
       }
       const googleBtn = (label) => `<button type="button" class="btn-google" onclick="doGoogleLogin()"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>${label}</span></button><div class="auth-or"><span>or</span></div>`;
+      let G2FA = null;
+      const g2faPage = () => {
+        const em = G2FA ? G2FA.email : "";
+        return W(
+          `<div class="card auth"><h2>2-Step Verification</h2><p class="mute">For double safety after signing in with Google, check <b>${esc(em)}</b> and either <b>click the verification link</b> in your email or enter the 6-digit code below.</p><label for="g2_code">Verification code (if shown in email)</label><input id="g2_code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter 6-digit code" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,8)" onkeydown="if(event.key==='Enter')verifyGoogle2fa()"><div id="g2_e">${G2FA && G2FA.err ? `<div class="msg">${esc(G2FA.err)}</div>` : ""}</div><p style="margin-top:.9rem"><button class="btn" style="width:100%" ${G2FA && G2FA.busy ? "disabled" : ""} onclick="verifyGoogle2fa()">${G2FA && G2FA.busy ? "Verifying…" : "Verify &amp; Continue"}</button></p><div class="row" style="justify-content:space-between;margin-top:.5rem"><button type="button" class="btn w sm" onclick="resendGoogle2fa()">Resend email</button><button type="button" class="btn w sm" onclick="cancelGoogle2fa()">Cancel &amp; Sign out</button></div><small class="mute" style="display:block;margin-top:.8rem">Check your Gmail inbox (or Spam folder) for the confirmation email from Fairytale Nails.</small></div>`,
+          460,
+        );
+      };
       const login = () =>
         W(
           `<div class="card auth"><h2>Welcome back</h2><p class="mute">Log in with your Fairytale Nails account or continue with Google.</p>${googleBtn("Continue with Google")}<label for="li_u">Email or username</label><input id="li_u" type="text" autocomplete="username" autocapitalize="none" placeholder="you@example.com"><label for="li_p">Password</label><div class="pwrow"><input id="li_p" type="password" autocomplete="current-password" placeholder="Enter your password" onkeydown="if(event.key==='Enter')doLogin()"><button class="eye" type="button" onclick="togglePassword('li_p',this)">Show</button></div><p style="margin:.4rem 0 0;text-align:right"><a class="pr" href="#/forgot-password" onclick="event.preventDefault();FG={};go('forgot')"><small>Forgot password?</small></a></p><div id="ae"></div><p><button class="btn" style="width:100%" onclick="doLogin()">Log in</button></p><small>New here? <a class="pr" href="#/signup" onclick="event.preventDefault();go('signup')">Create an account</a></small></div>`,
@@ -1115,6 +1123,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         terms,
         login,
         signup,
+        g2fa: g2faPage,
         forgot,
         reset,
         book,
@@ -1472,6 +1481,9 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         setU(await FN.myProfile());
         await Promise.all([loadAppts(), loadCustomerExtras()]);
         await loadNotes(true);
+        checkNearAppts();
+        if (window.__nearTimer) clearInterval(window.__nearTimer);
+        window.__nearTimer = setInterval(() => { if (U) checkNearAppts(); }, 5 * 60 * 1000);
         if (unwatch) unwatch();
         unwatch = FN.watchMyBookings(U.id, async () => {
           clearSlots(); // an approved reschedule frees the old time: never show yesterday's availability
@@ -1484,17 +1496,75 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       /* ---------- updates for the customer (#3): payment confirmed / rejected, reschedule answered, receipt ready ---------- */
       let NT = [], NT_SEEN = null; // this customer's notifications; ids already announced in this tab
       const unreadN = () => NT.filter((n) => !n.read_at).length;
+      function fireBrowserNotif(title, body, tag) {
+        if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+        try {
+          const nf = new Notification(title, { body, icon: "/img/favicon.svg", tag: tag || ("fn-" + Date.now()) });
+          nf.onclick = () => { try { window.focus(); go("mine"); nf.close(); } catch (e) {} };
+        } catch (e) { /* ignore */ }
+      }
+      async function enableBrowserNotifs() {
+        if (typeof Notification === "undefined") return notice("Your browser does not support desktop notifications.", { title: "Notifications", tone: "warn" });
+        try {
+          const perm = await Notification.requestPermission();
+          if (perm === "granted") {
+            notice("Chrome/browser notifications enabled! You'll be alerted when your schedule is near, cancelled, or rescheduled.", { title: "Notifications On", tone: "ok" });
+            fireBrowserNotif("Fairytale Nails Notifications Enabled", "You'll receive alerts here when your appointment is near, cancelled, or rescheduled.", "fn-perm-ok");
+            checkNearAppts();
+          } else if (perm === "denied") {
+            notice("Notifications are blocked in your browser settings. Allow notifications for this site in the address bar lock icon.", { title: "Notifications Blocked", tone: "warn" });
+          }
+          if ($("#md").innerHTML && $("#md .nt-head")) openNotes();
+        } catch (e) {}
+      }
+      function checkNearAppts() {
+        if (!U || !DB.appts || !DB.appts.length) return;
+        const nowMs = Date.now();
+        let sent = {};
+        try { sent = JSON.parse(localStorage.getItem("ft_near_notif_v1") || "{}") || {}; } catch (e) { sent = {}; }
+        let changed = false;
+        DB.appts.forEach((a) => {
+          if (a.status !== "confirmed" || !a.date || a.start == null) return;
+          const startMs = new Date(`${a.date}T${String(Math.floor(a.start / 60)).padStart(2, "0")}:${String(a.start % 60).padStart(2, "0")}:00+08:00`).getTime();
+          const diffMin = Math.round((startMs - nowMs) / 60000);
+          if (diffMin <= 0 || diffMin > 24 * 60) return;
+          const bucket = diffMin <= 120 ? "2h" : "24h";
+          const key = `${a.id}:${bucket}`;
+          if (sent[key]) return;
+          sent[key] = nowMs;
+          changed = true;
+          const whenTxt = diffMin <= 60 ? `in ${diffMin} minute${diffMin === 1 ? "" : "s"}` : diffMin <= 120 ? "in less than 2 hours" : `on ${bfl(a.date)} at ${m2t(a.start)}`;
+          const msg = `Reminder: your Fairytale Nails appointment (${a.code}) for ${a.svc} is coming up ${whenTxt}.`;
+          notice(msg, { title: "Upcoming Appointment", tone: "warn", action: "View updates", dur: 10000 });
+          fireBrowserNotif("Upcoming Fairytale Nails Appointment", msg, "fn-near-" + key);
+        });
+        if (changed) { try { localStorage.setItem("ft_near_notif_v1", JSON.stringify(sent)); } catch (e) {} }
+      }
       async function loadNotes(first) {
         try { NT = await (FN.raw || FN).myNotifications(); } catch (e) { return; } // updates are extra: never block the page
         const unread = NT.filter((n) => !n.read_at);
         if (first || !NT_SEEN) {
           NT_SEEN = new Set(NT.map((n) => n.id));
-          if (unread.length) notice(unread.length === 1 ? unread[0].message : `You have ${unread.length} new updates about your bookings.`, { title: "Booking Updates", tone: "ok", action: "View updates", dur: 9000 });
+          if (unread.length) {
+            const topMsg = unread.length === 1 ? unread[0].message : `You have ${unread.length} new updates about your bookings.`;
+            notice(topMsg, { title: "Booking Updates", tone: "ok", action: "View updates", dur: 9000 });
+            if (unread.length === 1 && /cancel|resched|reminder|coming up/i.test(unread[0].message || "")) {
+              const mt = ntMeta(unread[0].message);
+              fireBrowserNotif(`Fairytale Nails · ${mt.lbl}`, unread[0].message, "fn-nt-" + unread[0].id);
+            }
+          }
           return;
         }
         const fresh = unread.filter((n) => !NT_SEEN.has(n.id));
         fresh.forEach((n) => NT_SEEN.add(n.id));
-        if (fresh.length) notice(fresh.length === 1 ? fresh[0].message : `You have ${fresh.length} new updates about your bookings.`, { title: "New Update", tone: "ok", action: "View updates", dur: 9000 });
+        if (fresh.length) {
+          const topMsg = fresh.length === 1 ? fresh[0].message : `You have ${fresh.length} new updates about your bookings.`;
+          notice(topMsg, { title: "New Update", tone: "ok", action: "View updates", dur: 9000 });
+          fresh.slice(0, 2).forEach((n) => {
+            const mt = ntMeta(n.message);
+            fireBrowserNotif(`Fairytale Nails · ${mt.lbl}`, n.message, "fn-nt-" + n.id);
+          });
+        }
         const b = $("#bellN"); // keep the bell count right even on pages that don't redraw in the background
         if (b) { b.textContent = unreadN() || ""; b.hidden = !unreadN(); }
       }
@@ -1541,7 +1611,12 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
             return `<div class="nt-card ${n.read_at ? "" : "unread " + mt.cls}"><span class="nt-card-ic ${n.read_at ? "" : mt.cls}">${mt.ic}</span><div class="nt-card-body"><div class="nt-card-top"><b>${esc(mt.lbl)}</b>${n.read_at ? "" : '<span class="nt-dot" title="New"></span>'}</div><p class="nt-card-txt">${esc(n.message)}</p><div class="nt-card-foot"><small>${esc(ntAgo(n.created_at))}</small><span class="row" style="gap:.5rem">${canRate ? `<a class="pr" style="cursor:pointer;font-size:.78rem" onclick="modal();openRate('${a.id}')">Rate visit ★</a>` : ""}${a ? `<a class="pr" style="cursor:pointer;font-size:.78rem" onclick="modal();apptDetails('${a.id}')">View ${esc(a.code)} →</a>` : ""}</span></div></div></div>`;
           }).join("")
           : '<div class="nt-empty"><b>All caught up</b>You\'ll see updates here when the salon verifies your payment, answers a reschedule request, or completes your visit.</div>';
-        modal(`<div class="nt-head"><div class="nt-head-l"><h3>Notifications</h3>${unreadCnt ? `<span class="pill completed">${unreadCnt} new</span>` : '<span class="pill">All read</span>'}</div><button type="button" class="nt-x" aria-label="Close" onclick="modal()">×</button></div><div class="nt-list">${list}</div>${MF('<button class="btn" onclick="modal()">Done</button>')}`);
+        const perm = typeof Notification !== "undefined" ? Notification.permission : "unsupported";
+        const permBar = perm === "unsupported" ? ""
+          : perm === "granted"
+            ? `<div class="msg ok" style="margin:.2rem 0 .75rem;font-size:.82rem"><b>Chrome / Desktop Alerts: On ✓</b> — You'll be notified when your schedule is near, cancelled, or rescheduled.${U && U.email ? `<br><small>Account email: ${esc(U.email)}</small>` : ""}</div>`
+            : `<div class="card" style="margin:.2rem 0 .75rem;padding:.7rem .85rem;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:.65rem;flex-wrap:wrap"><div style="font-size:.82rem"><b>Get instant Chrome / Google alerts</b><br><small class="mute">${perm === "denied" ? "Blocked in browser settings — allow notifications in the address bar." : "Get notified when your appointment is near, cancelled, or rescheduled."}</small></div>${perm !== "denied" ? '<button type="button" class="btn sm" onclick="enableBrowserNotifs()">Enable alerts</button>' : ""}</div>`;
+        modal(`<div class="nt-head"><div class="nt-head-l"><h3>Notifications</h3>${unreadCnt ? `<span class="pill completed">${unreadCnt} new</span>` : '<span class="pill">All read</span>'}</div><button type="button" class="nt-x" aria-label="Close" onclick="modal()">×</button></div>${permBar}<div class="nt-list">${list}</div>${MF('<button class="btn" onclick="modal()">Done</button>')}`);
         if (unreadCnt) {
           const now = new Date().toISOString();
           NT.forEach((n) => { if (!n.read_at) n.read_at = now; });
@@ -1561,17 +1636,90 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
             const oa = await (FN.raw || FN).oauthFromUrl().catch((e) => ({ error: (e && e.message) || "Google sign-in failed." }));
             if (oa && oa.error) {
               setTimeout(() => notice(oa.error, { title: "Google Sign-In", tone: "err" }), 250);
+            } else if (oa === "2fa_verified") {
+              if (window.Loader) Loader.setLabel("Verified! Opening your account…");
+              setTimeout(() => notice("2-Step Verification complete!", { title: "Verified", tone: "ok" }), 400);
             } else if (oa === true) {
-              if (window.Loader) Loader.setLabel("Finishing Google sign-in…");
+              try { sessionStorage.setItem("ft_google_2fa_need", "1"); sessionStorage.removeItem("ft_google_2fa_ok"); } catch (e) {}
+              if (window.Loader) Loader.setLabel("Sending 2-step verification code…");
             }
           }
           await loadStart();
         } finally { done(); }
       }
+      async function startGoogle2fa(u) {
+        G2FA = { uid: u.id, email: u.email || "", busy: false, err: "", sentAt: 0 };
+        P = "g2fa";
+        try {
+          await (FN.raw || FN).sendGoogle2faCode(G2FA.email);
+          G2FA.sentAt = Date.now();
+        } catch (e) {
+          G2FA.err = e.message || "Could not send verification code.";
+        }
+        BOOTED = true;
+        render();
+        window.Loader && Loader.endInitial();
+      }
+      async function resendGoogle2fa() {
+        if (!G2FA || G2FA.busy) return;
+        const wait = Math.ceil((60000 - (Date.now() - (G2FA.sentAt || 0))) / 1000);
+        if (wait > 0) return notice(`Please wait ${wait}s before requesting another code.`, { title: "2-Step Verification", tone: "warn" });
+        G2FA.err = "";
+        try {
+          await FN.sendGoogle2faCode(G2FA.email);
+          G2FA.sentAt = Date.now();
+          notice(`A new verification code was sent to ${G2FA.email}.`, { title: "Code Sent", tone: "ok" });
+        } catch (e) {
+          G2FA.err = e.message;
+          render();
+        }
+      }
+      async function verifyGoogle2fa() {
+        if (!G2FA || G2FA.busy) return;
+        const code = ($("#g2_code") ? $("#g2_code").value : "").replace(/\D/g, "");
+        if (code.length < 6) { G2FA.err = "Enter the 6-digit verification code sent to your Gmail."; return render(); }
+        G2FA.busy = true; G2FA.err = ""; render();
+        try {
+          await FN.verifyGoogle2faCode(G2FA.email, code);
+          try { sessionStorage.setItem("ft_google_2fa_ok", G2FA.uid); sessionStorage.removeItem("ft_google_2fa_need"); } catch (e) {}
+          G2FA = null;
+          const dest = await FN.myHomePortal();
+          if (dest === "owner" || dest === "staff") {
+            if (window.Loader) Loader.begin(dest === "owner" ? "Opening Owner Portal…" : "Opening Staff Portal…");
+            location.replace(FN.portalUrl(dest));
+            return;
+          }
+          if (!(await startSession())) {
+            await FN.signOut();
+            P = "login"; render();
+            return notice("This account does not have active access. Please contact the salon.", { title: "Access Denied", tone: "err" });
+          }
+          P = "mine";
+          afterLogin();
+        } catch (e) {
+          G2FA.busy = false;
+          G2FA.err = e.message || "Invalid or expired code.";
+          render();
+        }
+      }
+      async function cancelGoogle2fa() {
+        G2FA = null;
+        try { sessionStorage.removeItem("ft_google_2fa_need"); sessionStorage.removeItem("ft_google_2fa_ok"); } catch (e) {}
+        await FN.signOut();
+        U = null;
+        go("login");
+      }
       async function loadStart() {
-        const quick = QUICK.includes(P), api = quick && FN.raw ? FN.raw : FN;
+        const curUser = P !== "reset" ? await (FN.raw || FN).currentUser().catch(() => null) : null;
+        const hasSession = !!curUser;
+        // Double-safety 2-step email OTP gate for fresh Google sign-ins
+        let need2fa = false;
+        try { need2fa = hasSession && sessionStorage.getItem("ft_google_2fa_need") === "1" && sessionStorage.getItem("ft_google_2fa_ok") !== curUser.id; } catch (e) {}
+        if (need2fa) { await startGoogle2fa(curUser); return; }
+        // Keep the loading screen until session/profile finishes hydrating so signed-in users never see a "Log in / Sign up" flash.
+        const quick = QUICK.includes(P) && !hasSession, api = quick && FN.raw ? FN.raw : FN;
         // Logged-in Owner / Staff accounts redirect straight to their portal before showing the customer site.
-        if (P !== "reset" && (await (FN.raw || FN).currentUser().catch(() => null))) {
+        if (hasSession) {
           const dest = await (FN.raw || FN).myHomePortal().catch(() => null);
           if (dest === "owner" || dest === "staff") {
             if (window.Loader) Loader.setLabel(dest === "owner" ? "Opening Owner Portal…" : "Opening Staff Portal…");
