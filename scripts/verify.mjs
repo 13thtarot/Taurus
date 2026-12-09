@@ -133,6 +133,7 @@ for (const m of [
   "20260101000037_no_double_booking_no_vat.sql",
   "20260101000038_billing_loyalty_receipt_fixes.sql",
   "20260101000039_realtime_settings_catalog.sql",
+  "20260101000040_two_hour_reminders.sql",
 ]) {
   check(`Migration present: ${m}`, migs.includes(m));
 }

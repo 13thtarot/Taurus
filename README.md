@@ -65,9 +65,9 @@ Taurus/
 ├── scripts/
 │   └── verify.mjs                  # Smoke tests & regression checks
 ├── supabase/
-│   ├── migrations/                 # Ordered SQL migrations (20260101000008 .. 20260101000039)
+│   ├── migrations/                 # Ordered SQL migrations (20260101000008 .. 20260101000040)
 │   └── functions/
-│       └── send-notification/      # Optional Resend email notification Edge Function
+│       └── send-notification/      # Emails booking notices (confirmed, cancelled, reminders) via Gmail SMTP or Resend
 └── web/
     ├── customer-ui-enhanced.html
     ├── staff-ui-enhanced.html
@@ -89,7 +89,7 @@ Taurus/
 ## Setup & Deployment
 
 ### 1. Supabase Database Migrations
-Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` through `0039`) inside the **Supabase SQL Editor**. Recent ones:
+Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` through `0040`) inside the **Supabase SQL Editor**. Recent ones:
 - `0024_downpayment_threshold.sql` — Full payment under ₱500, ₱250 down payment from ₱500
 - `0025_profile_pictures.sql` — Customer profile pictures (`avatars` storage bucket)
 - `0026_priority1_salon_flow.sql` — Staff reschedule & receipt re-upload grace window
@@ -106,6 +106,7 @@ Run the SQL migrations in `supabase/migrations/` in numeric order (`0008` throug
 - `0037_no_double_booking_no_vat.sql` — A customer can't book two overlapping appointments; VAT removed (0%)
 - `0038_billing_loyalty_receipt_fixes.sql` — Billing checks restored and billing moves a booking to In Service; billed bookings never become no-shows; receipts still waiting stay in Approvals after the booking time; loyalty reward on full online payments and kept after a prepaid visit; phone-number auto-link removed. Run it before deploying the matching site changes.
 - `0039_realtime_settings_catalog.sql` — Live updates for services, technicians, business settings, days off, gallery, end-of-day closings and reviews
+- `0040_two_hour_reminders.sql` — A second reminder about 2 hours before the booking (the day-before one stays); the reminder job runs every 15 minutes
 
 ### 2. Automated Verification
 Run the built-in smoke test suite to check JS syntax, `vercel.json` routes & CSP, HTML metadata, asset links, and regression guards:
@@ -113,8 +114,11 @@ Run the built-in smoke test suite to check JS syntax, `vercel.json` routes & CSP
 node scripts/verify.mjs
 ```
 
-### 3. Optional Email Notifications (Edge Function)
-Deploy `supabase/functions/send-notification`, set `RESEND_API_KEY` and `MAIL_FROM` in Supabase Secrets, and create a Database Webhook on `public.notifications` (`INSERT`) pointing to the function.
+### 3. Email Notifications (Edge Function)
+Every in-app notice (booking confirmed, cancelled by the salon, the day-before and 2-hour reminders, rescheduled, receipt ready) can also be emailed:
+1. Deploy `supabase/functions/send-notification` (Dashboard → Edge Functions, or `supabase functions deploy send-notification`) with **JWT verification turned off**, since the webhook calls it.
+2. Set Secrets: either `SMTP_HOST`=`smtp.gmail.com`, `SMTP_PORT`=`465`, `SMTP_USER` (the Gmail address), `SMTP_PASS` (a Google App password), or `RESEND_API_KEY`; plus `MAIL_FROM` and `SITE_URL`. Optional: `WEBHOOK_SECRET`.
+3. Create a Database Webhook on `public.notifications` (`INSERT`) that calls the function (add the `x-webhook-secret` header if you set one).
 
 ### 4. Local Preview
 Serve the `web/` folder over HTTP (ES modules require an HTTP server, not `file://`):
