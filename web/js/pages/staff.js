@@ -1111,13 +1111,21 @@ async function saveEod(){
 }
 
 // New receipts, reschedule requests, and auto no-shows also update without a refresh, even if live updates are off.
+// Receipts are re-checked every 15 s (live updates normally arrive first); auto no-shows once a minute.
+let SAFETY_TICK=0;
 setInterval(async()=>{
-  if(!ST)return;
-  const ns=await (FN.raw||FN).autoMarkNoshows().catch(()=>0);
+  if(!ST||document.hidden)return;
+  const ns=(SAFETY_TICK++%4===0)?await (FN.raw||FN).autoMarkNoshows().catch(()=>0):0;
   const chg=await countsLoad();
-  if(ns>0)await loadDay(true);
+  if(chg||ns>0)await loadDay(true);
   if((chg||ns>0)&&!$("#md").innerHTML&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
-},60000);
+},15000);
+// Coming back to the tab: catch up at once instead of waiting for the next tick.
+document.addEventListener("visibilitychange",async()=>{
+  if(document.hidden||!ST)return;
+  await Promise.all([loadDay(true),countsLoad()]).catch(()=>{});
+  if(!$("#md").innerHTML&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
+});
 
 /* ---------- shell ---------- */
 let MOD_ANIM=false,LAST_MOD="";

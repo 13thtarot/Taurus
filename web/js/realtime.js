@@ -16,5 +16,9 @@ export const watchOwnerBoard = (cb) => watch("owner-board", ["appointments", "pa
 export const watchMyBookings = (uid, cb) =>
   watch("my-" + uid, ["appointments", "payments", "notifications", "sales"], cb,
         { appointments: `customer_id=eq.${uid}`, notifications: `user_id=eq.${uid}` });
+/** The customer's open bookings, watched by booking id. Changes made by staff (approve, reject, cancel, reschedule)
+ *  were seen to reach customers on an id filter but not on the customer_id filter above, so both are kept. */
+export const watchBookingIds = (ids, cb) =>
+  ids.length ? watch("my-bookings-" + Date.now(), ["appointments"], cb, { appointments: `id=in.(${ids.slice(0, 100).join(",")})` }) : () => {};
 
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }

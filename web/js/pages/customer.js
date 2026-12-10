@@ -1491,8 +1491,52 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       async function loadAppts(quiet) {
         if (!U) { DB.appts = []; return; }
         DB.appts = (await (quiet ? FN.raw || FN : FN).myAppointments()).map(mapAppt);
+        watchOpenBookings();
       }
-      let unwatch = null;
+      let unwatch = null, unwatchIds = null, idsKey = "", liveBusy = false, liveAgain = false;
+      const FINAL = ["completed", "cancelled", "noshow", "voided", "expired"];
+      // Follow every open booking by its id (re-subscribing only when the set of open bookings changes).
+      function watchOpenBookings() {
+        if (!U || !FN.watchBookingIds) return;
+        const ids = DB.appts.filter((a) => !FINAL.includes(a.status)).map((a) => a.id).sort();
+        const k = ids.join(",");
+        if (k === idsKey && unwatchIds) return;
+        idsKey = k;
+        if (unwatchIds) unwatchIds();
+        unwatchIds = FN.watchBookingIds(ids, () => liveRefresh());
+      }
+      function stopWatching() {
+        if (unwatch) unwatch();
+        if (unwatchIds) unwatchIds();
+        unwatch = unwatchIds = null; idsKey = "";
+      }
+      // One background refresh at a time; a request that comes in meanwhile makes it go round once more (never dropped).
+      async function liveRefresh() {
+        if (!U) return;
+        if (liveBusy) { liveAgain = true; return; }
+        liveBusy = true;
+        try {
+          do {
+            liveAgain = false;
+            clearSlots(); // an approved reschedule frees the old time: never show yesterday's availability
+            await Promise.all([loadAppts(true), loadCustomerExtras()]); // background refresh: no loading screen
+            await loadNotes();
+          } while (liveAgain);
+          if (!U) return;
+          const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+          const detailsId = openDetailsId();
+          if (detailsId) {
+            // The booking details pop-up only shows data, so redraw it (and the page behind it) with the new status.
+            if (P !== "book" && P !== "acct" && !typing) render();
+            await apptDetails(detailsId, true);
+          } else if (!$("#md").innerHTML && P !== "book" && P !== "acct" && !typing) render();
+        } catch (e) { /* offline for a moment: the next update or check catches up */ }
+        finally { liveBusy = false; }
+      }
+      // Safety net: while a receipt or reschedule request waits for the salon, check every 8 s even if no live update arrives.
+      const waitingOnSalon = () => DB.appts.some((a) => a.status === "verifying" || (a.req && a.req.status === "pending"));
+      setInterval(() => { if (U && !document.hidden && waitingOnSalon()) liveRefresh(); }, 8000);
+      document.addEventListener("visibilitychange", () => { if (U && !document.hidden) liveRefresh(); });
       function setU(p) {
         const keep = U && U.id === p.id ? U.pendingEmail : null;
         U = { id: p.id, name: p.full_name || "", username: p.username || "", user: p.username || p.email, phone: p.phone || "", email: p.email || "", addr: p.address || "", avatar: p.avatar_path ? FN.avatarUrl(p.avatar_path) : "" };
@@ -1677,19 +1721,9 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
         checkNearAppts();
         if (window.__nearTimer) clearInterval(window.__nearTimer);
         window.__nearTimer = setInterval(() => { if (U) checkNearAppts(); }, 5 * 60 * 1000);
-        if (unwatch) unwatch();
-        unwatch = FN.watchMyBookings(U.id, async () => {
-          clearSlots(); // an approved reschedule frees the old time: never show yesterday's availability
-          await Promise.all([loadAppts(true), loadCustomerExtras()]); // background refresh: no loading screen
-          await loadNotes();
-          const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
-          const detailsId = openDetailsId();
-          if (detailsId) {
-            // The booking details pop-up only shows data, so redraw it (and the page behind it) with the new status.
-            if (P !== "book" && P !== "acct" && !typing) render();
-            await apptDetails(detailsId, true);
-          } else if (!$("#md").innerHTML && P !== "book" && P !== "acct" && !typing) render();
-        });
+        stopWatching();
+        unwatch = FN.watchMyBookings(U.id, () => liveRefresh());
+        watchOpenBookings();
         return true;
       }
       /* ---------- updates for the customer (#3): payment confirmed / rejected, reschedule answered, receipt ready ---------- */
@@ -1988,7 +2022,7 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
       // Log out sits away from "Book Appointment" and asks first, so it can't be hit by accident (TC-21).
       const askLogout = () => modal(`<h3>Log out?</h3><p>You'll need to log in again to book or to see your appointments.</p>${MF('<button class="btn w" onclick="modal()">Stay logged in</button><button class="btn danger" onclick="modal();doLogout()">Log out</button>')}`);
       async function doLogout() {
-        if (unwatch) unwatch(); unwatch = null;
+        stopWatching();
         await FN.signOut(); U = null; DB.appts = []; B = { step: 0 }; clearDraft();
         NT = []; NT_SEEN = null; const nt = document.getElementById("ntc"); if (nt) nt.remove();
         go("home");

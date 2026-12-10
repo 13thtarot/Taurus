@@ -21,12 +21,21 @@ function pckAgo(iso) {
 // "Nov 28, 9:15 AM" with "1 day ago" underneath.
 function pckSent(iso) { return pckWhen(iso) + '<br><small class="mute">' + pckAgo(iso) + "</small>"; }
 
+// A reload asked for while one is running is not dropped: the running one goes round once more when it finishes,
+// so a receipt saved halfway through a load (payment row first, receipt details a moment later) still shows up.
 async function pckLoad(quiet) {
-  if (PCK.loading) return;
+  if (PCK.loading) { PCK.again = true; return PCK.running; }
   PCK.loading = true;
-  try { PCK.list = await (quiet ? FN.raw || FN : FN).pendingReceipts(); PCK.err = ""; }
-  catch (e) { PCK.err = (e && e.message) || "Could not load payments."; }
-  PCK.loaded = true; PCK.loading = false;
+  PCK.running = (async function () {
+    do {
+      PCK.again = false;
+      try { PCK.list = await (quiet ? FN.raw || FN : FN).pendingReceipts(); PCK.err = ""; }
+      catch (e) { PCK.err = (e && e.message) || "Could not load payments."; }
+      quiet = true;
+    } while (PCK.again);
+    PCK.loaded = true; PCK.loading = false;
+  })();
+  return PCK.running;
 }
 
 async function pckSyncHost() {
@@ -186,11 +195,18 @@ function rsqSpan(a, b, tech) {
 }
 
 async function rsqLoad(quiet) {
-  if (RSQ.loading) return;
+  if (RSQ.loading) { RSQ.again = true; return RSQ.running; }   // same "go round once more" rule as pckLoad
   RSQ.loading = true;
-  try { RSQ.list = await (quiet ? FN.raw || FN : FN).pendingReschedules(); RSQ.err = ""; }
-  catch (e) { RSQ.err = (e && e.message) || "Could not load reschedule requests."; }
-  RSQ.loaded = true; RSQ.loading = false;
+  RSQ.running = (async function () {
+    do {
+      RSQ.again = false;
+      try { RSQ.list = await (quiet ? FN.raw || FN : FN).pendingReschedules(); RSQ.err = ""; }
+      catch (e) { RSQ.err = (e && e.message) || "Could not load reschedule requests."; }
+      quiet = true;
+    } while (RSQ.again);
+    RSQ.loaded = true; RSQ.loading = false;
+  })();
+  return RSQ.running;
 }
 
 function rsqHTML() {
