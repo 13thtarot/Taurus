@@ -1682,7 +1682,13 @@ ${f("a_st", "House / unit no. and street", v.street, 'autocomplete="address-line
           clearSlots(); // an approved reschedule frees the old time: never show yesterday's availability
           await Promise.all([loadAppts(true), loadCustomerExtras()]); // background refresh: no loading screen
           await loadNotes();
-          if (!$("#md").innerHTML && P !== "book" && P !== "acct" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render();
+          const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+          const detailsId = openDetailsId();
+          if (detailsId) {
+            // The booking details pop-up only shows data, so redraw it (and the page behind it) with the new status.
+            if (P !== "book" && P !== "acct" && !typing) render();
+            await apptDetails(detailsId, true);
+          } else if (!$("#md").innerHTML && P !== "book" && P !== "acct" && !typing) render();
         });
         return true;
       }
@@ -2309,16 +2315,25 @@ ${hasPay ? `<h3 class="payh">2. Send ${php(amt)} via GCash</h3><div class="card 
           : a.status === "pending" && a.rej ? `<div class="msg" style="margin:.5rem 0 0"><b>New receipt requested:</b> ${esc(a.rej)}. Your slot is still held — please upload a clearer receipt before time runs out.</div>` : "";
         return `${rq}${rej}<p class="row" style="justify-content:flex-start;gap:.4rem;margin:.5rem 0 0">${b.join("")}</p>${note}`;
       }
-      async function apptDetails(id) {
+      // The booking whose details pop-up is open right now (null when it is closed or another pop-up replaced it).
+      const openDetailsId = () => { const mc = $("#md .mc[data-appt]"); return mc ? mc.dataset.appt : null; };
+      // quiet = a live update is refreshing a pop-up that is already open: no loading screen, and give up if it was closed meanwhile.
+      async function apptDetails(id, quiet) {
         const a = DB.appts.find((x) => x.id === id);
         if (!a) return;
         let H = [];
-        try { H = await FN.myAppointmentHistory(id); } catch (e) { /* details still show without the timeline */ }
+        try { H = await (quiet ? (FN.raw || FN) : FN).myAppointmentHistory(id); } catch (e) { /* details still show without the timeline */ }
         const rp = a.sentPay || a.paidPay, rpath = rp && rp.path;
         if (rpath && !RCPT[rpath]) { try { RCPT[rpath] = await (FN.raw || FN).receiptUrl(rpath); } catch (e) { RCPT[rpath] = null; } }
+        if (quiet && openDetailsId() !== id) return;
         const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
         const when = (iso) => new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-        modal(`<h3>Appointment details</h3><p style="margin-top:0">${pill(a.status)}</p><dl class="sumlist">${row("Booking number", "<b>" + esc(a.code) + "</b>")}${row("Services", esc(a.svc))}${row("Date & time", bfl(a.date) + " at " + m2t(a.start) + " to " + m2t(a.start + a.dur))}${row("Duration", a.estD)}${row("Technician", a.staff ? esc(te(a.staff)) : "Any available technician")}${row(a.status === "completed" ? "Total" : "Estimated price", a.estP || php(a.price))}${row("Paid", a.paid ? php(a.paid) : "")}${a.req && a.req.status === "pending" ? row("Requested new time", esc(reqWhen(a.req)) + " <small>(waiting for approval)</small>") : ""}${row("Waiting to be checked", a.sent ? php(a.sent) : "")}${row("Notes", esc(a.notes))}${a.status === "cancelled" && a.rej ? row("Payment not accepted", esc(a.rej)) : a.status === "pending" && a.rej ? row("New receipt requested", esc(a.rej)) : ""}</dl>${rpath ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">Your uploaded payment receipt</h3><p class="mute" style="margin:0 0 .4rem"><small>${php(rp.amount)} · ${rp.opt === "full" ? "full payment" : "down payment"} via GCash</small></p>${rcptHtml({ path: rpath })}` : ""}${["pending", "verifying", "confirmed"].includes(a.status) ? `<p class="mute policy"><small><b>Changes and cancellations:</b> ${POLICY}</small></p>` : ""}${H.length ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">History</h3>${H.map((h) => `<div style="border-top:1px solid var(--line);padding:.4rem 0"><small class="mute">${when(h.created_at)}</small><br>${esc(h.action)}</div>`).join("")}` : ""}${MF(`${a.sale && a.sale.status === "paid" ? `<button class="btn w" onclick="viewOfficialReceipt('${a.id}')">Official receipt</button>` : ""}${canMove(a) ? `<button class="btn w" onclick="modal();openResched('${a.id}')">Reschedule</button>` : ""}<button class="btn" onclick="modal()">Close</button>`)}`);
+        const html = `<h3>Appointment details</h3><p style="margin-top:0">${pill(a.status)}</p><dl class="sumlist">${row("Booking number", "<b>" + esc(a.code) + "</b>")}${row("Services", esc(a.svc))}${row("Date & time", bfl(a.date) + " at " + m2t(a.start) + " to " + m2t(a.start + a.dur))}${row("Duration", a.estD)}${row("Technician", a.staff ? esc(te(a.staff)) : "Any available technician")}${row(a.status === "completed" ? "Total" : "Estimated price", a.estP || php(a.price))}${row("Paid", a.paid ? php(a.paid) : "")}${a.req && a.req.status === "pending" ? row("Requested new time", esc(reqWhen(a.req)) + " <small>(waiting for approval)</small>") : ""}${row("Waiting to be checked", a.sent ? php(a.sent) : "")}${row("Notes", esc(a.notes))}${a.status === "cancelled" && a.rej ? row("Payment not accepted", esc(a.rej)) : a.status === "pending" && a.rej ? row("New receipt requested", esc(a.rej)) : ""}</dl>${rpath ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">Your uploaded payment receipt</h3><p class="mute" style="margin:0 0 .4rem"><small>${php(rp.amount)} · ${rp.opt === "full" ? "full payment" : "down payment"} via GCash</small></p>${rcptHtml({ path: rpath })}` : ""}${["pending", "verifying", "confirmed"].includes(a.status) ? `<p class="mute policy"><small><b>Changes and cancellations:</b> ${POLICY}</small></p>` : ""}${H.length ? `<h3 style="font-size:1rem;margin:1rem 0 .3rem">History</h3>${H.map((h) => `<div style="border-top:1px solid var(--line);padding:.4rem 0"><small class="mute">${when(h.created_at)}</small><br>${esc(h.action)}</div>`).join("")}` : ""}${MF(`${a.sale && a.sale.status === "paid" ? `<button class="btn w" onclick="viewOfficialReceipt('${a.id}')">Official receipt</button>` : ""}${canMove(a) ? `<button class="btn w" onclick="modal();openResched('${a.id}')">Reschedule</button>` : ""}<button class="btn" onclick="modal()">Close</button>`)}`;
+        // Live refresh: swap the contents in place, so the pop-up keeps its scroll position and does not fade in again.
+        if (quiet) { $("#md .mc").innerHTML = html; return; }
+        modal(html);
+        const mc = $("#md .mc");
+        if (mc) mc.dataset.appt = id;
       }
       function viewOfficialReceipt(id) {
         const a = DB.appts.find((x) => x.id === id);
